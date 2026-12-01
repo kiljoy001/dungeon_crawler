@@ -1431,3 +1431,9 @@ deviations from the sections above, for review:
   through the two-slot `Save` module.  The Menu screen and automatic
   save-on-descent are still app-layer work.  `loadrun` is named that way
   because `load` is a Limbo keyword.
+- **Battle action flow is headless.**  `Flow` turns Attack, Magic,
+  Psycho, Item, Guard and Flee into validated `Battle` actions, filters
+  magic/psycho abilities by class, pool cost and stat requirement, lists
+  living targets, runs enemy turns after the party action, and supports
+  cancel.  The Battle screen's command buttons are still visual-only;
+  connecting screen taps to `Flow` is app-layer work.

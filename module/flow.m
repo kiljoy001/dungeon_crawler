@@ -1,0 +1,29 @@
+include "battle.m";
+
+Flow: module
+{
+	PATH: con "/dis/lib/vault/flow.dis";
+
+	COMMAND, ABILITY, ITEM, TARGET, OVER: con iota;
+
+	State: adt
+	{
+		st: ref Battle->State;
+		mode, cmd, target: int;
+		ability, item, message: string;
+	};
+
+	new:	fn(st: ref Battle->State): ref State;
+	modeof:	fn(f: ref State): int;
+	current:	fn(f: ref State): int;
+
+	command:	fn(f: ref State, cmd: int): list of ref Battle->Event;
+	ability:	fn(f: ref State, id: string): list of ref Battle->Event;
+	item:	fn(f: ref State, id: string): list of ref Battle->Event;
+	target:	fn(f: ref State, i: int): list of ref Battle->Event;
+	cancel:	fn(f: ref State): int;
+
+	abilities:	fn(f: ref State): list of string;
+	items:	fn(f: ref State): list of string;
+	targets:	fn(f: ref State): list of int;
+};

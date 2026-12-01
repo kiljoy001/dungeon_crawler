@@ -210,6 +210,7 @@ unitok(st: ref State, i: int): int
 
 side(st: ref State, i: int): int
 {
+	inits();
 	if(!unitok(st, i))
 		return -1;
 	return st.units[i].side;
@@ -217,6 +218,7 @@ side(st: ref State, i: int): int
 
 current(st: ref State): int
 {
+	inits();
 	if(st == nil || st.result != ONGOING)
 		return -1;
 	if(st.turn < 0 || st.turn >= len st.order)
@@ -226,6 +228,7 @@ current(st: ref State): int
 
 result(st: ref State): int
 {
+	inits();
 	if(st == nil)
 		return DEFEAT;
 	return st.result;
@@ -745,6 +748,7 @@ validtarget(st: ref State, actor: int, target: int, want: int, allowdown: int): 
 
 valid(st: ref State, a: ref Action): string
 {
+	inits();
 	if(st == nil || a == nil)
 		return "bad action";
 	if(st.result != ONGOING)
@@ -806,6 +810,7 @@ valid(st: ref State, a: ref Action): string
 
 act(st: ref State, a: ref Action): list of ref Event
 {
+	inits();
 	if(st == nil)
 		return nil;
 	err := valid(st, a);
@@ -911,6 +916,7 @@ abilitykind(ab: ref Rules->Ability): int
 
 enemyact(st: ref State): list of ref Event
 {
+	inits();
 	if(st == nil)
 		return nil;
 	actor := current(st);
