@@ -1467,3 +1467,9 @@ deviations from the sections above, for review:
   encounter groups.  `content_test` checks class/target/cost/effect
   coherence, positive enemy XP/health, floor encounter references,
   group sizes and the final boss, on top of the geometry validator.
+- **A thin wm9 entry exists.**  `appl/cmd/vaultfall.b` opens the
+  per-app `/dev/draw/new` and `/dev/mouse`, reads draw geometry and the
+  input lines, draws the title/explore screens through `Ui`/`Draw9`,
+  and moves the current `Explore.Walk`.  It has a `-check` data-only
+  mode used by `app_test`; save/menu, battle transitions and the other
+  screens are not wired into the live loop yet.

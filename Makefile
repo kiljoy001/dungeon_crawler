@@ -2,7 +2,7 @@ EMUROOT ?= /home/scott/Repo/limbo-caldav/.ref/infernode-bin
 ROOT := build/root
 LIMBO := $(EMUROOT)/limbo
 MODULES := rng vtab rules data battle explore save input draw9 ui screen game flow
-TESTS := rng_test vtab_test rules_test data_test battle_test explore_test save_test input_test draw9_test ui_test screen_test game_test flow_test content_test
+TESTS := rng_test vtab_test rules_test data_test battle_test explore_test save_test input_test draw9_test ui_test screen_test game_test flow_test content_test app_test
 PRECIOUS := $(MODULES:%=$(ROOT)/module/%.m) $(TESTS:%=$(ROOT)/t/%.b)
 
 .PHONY: all check root dis clean FORCE
@@ -10,7 +10,7 @@ PRECIOUS := $(MODULES:%=$(ROOT)/module/%.m) $(TESTS:%=$(ROOT)/t/%.b)
 
 all: check
 
-check: root dis
+check: root dis app
 	@mkdir -p build
 	@cp -a module/. $(ROOT)/module/
 	@cp -a t/. $(ROOT)/t/
@@ -41,6 +41,10 @@ $(ROOT)/dis/lib/vault/%.dis: appl/lib/%.b $(ROOT)/module/%.m FORCE
 
 $(ROOT)/t/%.b: t/%.b $(ROOT)/.stamp
 	cp $< $@
+
+app: root dis
+	mkdir -p $(ROOT)/dis/vault
+	$(LIMBO) -I $(EMUROOT)/module -I module -o $(ROOT)/dis/vault/vaultfall.dis appl/cmd/vaultfall.b
 
 FORCE:
 
