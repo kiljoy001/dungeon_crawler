@@ -1462,3 +1462,8 @@ deviations from the sections above, for review:
   scaled atlases exist.  The atlas covers the supported ASCII subset
   with `?` fallback.  Byte-level tests cover the upload and string
   operations; pixel rendering under draw9d/drawrec is still pending.
+- **Step 7 content expanded.**  The libtab tables now carry eight
+  abilities, four effects, six enemies, three floors and two fixed
+  encounter groups.  `content_test` checks class/target/cost/effect
+  coherence, positive enemy XP/health, floor encounter references,
+  group sizes and the final boss, on top of the geometry validator.

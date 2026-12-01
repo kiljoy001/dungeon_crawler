@@ -39,4 +39,14 @@ id=warded
 	chance=100
 	text="Incoming damage is reduced by a third."
 
+id=dazed
+	name=Dazed
+	kind=skip
+	stat=
+	delta=0
+	magnitude=0
+	turns=1
+	chance=35
+	text="Loses the next turn."
+
 # end

@@ -67,4 +67,55 @@ id=ash-warden
 	boss=1
 	text="It keeps the last door and counts the keys."
 
+id=cistern-eel
+	name=Cistern eel
+	physical=16
+	agility=14
+	willpower=12
+	charisma=10
+	intelligence=8
+	health=random:[28,36]
+	abilities=bite
+	ai=skirmisher
+	target=weakest
+	loot=salve:10
+	xp=14
+	gold=random:[3,8]
+	boss=0
+	text="A wet rope that bites."
+
+id=hollow-pilgrim
+	name=Hollow pilgrim
+	physical=12
+	agility=12
+	willpower=22
+	charisma=18
+	intelligence=14
+	health=random:[40,50]
+	abilities=ember-lance dread-note
+	ai=caster
+	target=strongest
+	loot=ash-tonic:15
+	xp=22
+	gold=random:[8,15]
+	boss=0
+	text="It carries a lantern with no flame."
+
+id=vault-sentinel
+	name=Vault sentinel
+	physical=24
+	agility=10
+	willpower=18
+	charisma=10
+	intelligence=8
+	health=random:[65,75]
+	abilities=cleave sunder
+	ai=guardian
+	target=strongest
+	loot=ward-plate:20
+	xp=40
+	gold=random:[15,25]
+	boss=0
+	text="A door that learned to close on people."
+
 # end

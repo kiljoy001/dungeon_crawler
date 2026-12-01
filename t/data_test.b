@@ -61,12 +61,12 @@ init(nil: ref Draw->Context, nil: list of string)
 		return;
 	}
 	t.assert(cat != nil, "catalog not nil");
-	t.asserteq(len cat.abilities, 5, "five abilities");
-	t.asserteq(len cat.effects, 3, "three effects");
+	t.asserteq(len cat.abilities, 8, "eight abilities");
+	t.asserteq(len cat.effects, 4, "four effects");
 	t.asserteq(len cat.items, 5, "five items");
-	t.asserteq(len cat.enemies, 3, "three enemies");
+	t.asserteq(len cat.enemies, 6, "six enemies");
 	t.asserteq(len cat.floors, 3, "three floors");
-	t.asserteq(len cat.encounters, 1, "one fixed encounter");
+	t.asserteq(len cat.encounters, 2, "two fixed encounters");
 	t.assert(data->check(cat) == nil, "shipped data validates");
 
 	lance := data->findability(cat, "ember-lance");

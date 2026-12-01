@@ -77,4 +77,43 @@ id=cleave
 	requires=physical:20
 	text="A heavy, committed cut."
 
+id=cinder-burst
+	name=Cinder burst
+	class=magic
+	stat=intelligence
+	power=5
+	scale=55
+	cost=9
+	accuracy=88
+	target=all-enemies
+	effect=sear
+	requires=intelligence:20
+	text="A ring of sparks; every enemy may catch."
+
+id=hollow-chime
+	name=Hollow chime
+	class=psycho
+	stat=charisma
+	power=4
+	scale=45
+	cost=8
+	accuracy=86
+	target=all-enemies
+	effect=dazed
+	requires=charisma:20
+	text="A tone that makes the next moment hard to hold."
+
+id=sunder
+	name=Sunder
+	class=physical
+	stat=physical
+	power=9
+	scale=50
+	cost=0
+	accuracy=84
+	target=one
+	effect=
+	requires=physical:22
+	text="A committed blow that leaves the guard open."
+
 # end
