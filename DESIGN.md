@@ -1457,27 +1457,30 @@ deviations from the sections above, for review:
   show the shared bag, selected item detail and weapon/armor/charm
   slots; `Screen.logLayout`/`drawLog` show a selectable message log.
   Equip/use actions and the dialog runner are not wired yet.
-- **The 5x7 atlas font is now uploaded once per batch.**  Scale-1 text
-  uses `w`/`i`/`l`/`s`; scales 2-3 still use per-pixel rectangles until
-  scaled atlases exist.  The atlas covers the supported ASCII subset
-  with `?` fallback.  Byte-level tests cover the upload and string
-  operations; pixel rendering under draw9d/drawrec is still pending.
+- **The 5x7 atlas fonts are uploaded once per scale per batch.**  Each
+  scale uses `w`/`i`/`l`/`s`; the per-pixel text path is gone.  The
+  atlas covers the supported ASCII subset with `?` fallback.  Byte-level
+  tests cover uploads and string operations; pixel rendering under
+  draw9d/drawrec is still pending.
 - **Step 7 content expanded.**  The libtab tables now carry eight
   abilities, four effects, six enemies, three floors and two fixed
   encounter groups.  `content_test` checks class/target/cost/effect
   coherence, positive enemy XP/health, floor encounter references,
   group sizes and the final boss, on top of the geometry validator.
-- **A thin wm9 entry exists.**  `appl/cmd/vaultfall.b` opens the
-  per-app `/dev/draw/new` and `/dev/mouse`, reads draw geometry and the
-  input lines, draws the title/explore screens through `Ui`/`Draw9`,
-  and moves the current `Explore.Walk`.  It has a `-check` data-only
-  mode used by `app_test`; save/menu, battle transitions and the other
-  screens are not wired into the live loop yet.
+- **The thin wm9 entry is now self-contained.**  `appl/cmd/vaultfall.b`
+  opens `/dev/draw/new` and `/dev/mouse`, starts or loads a `Game`, and
+  draws its own explore/bag/log layouts through `Draw9`.  Explore taps
+  move the party, bag taps select/equip/use through
+  `Game.bagAction`, log taps select a row, Back returns to the map and
+  Menu saves.  It has a `-check` data-only mode used by `app_test`.
+  `Game.newrun` supplies the initial three-member party and bag.
+  Battle transitions, the screen stack and drawrec stills are still
+  outside the live loop.
 - **Inventory actions are wired.**  `Game.equip` moves an item into the
   weapon/armor/charm slot, returns the old item to the bag, and
   recomputes equipment bonuses; `Game.use` applies heal, magic/psycho
-  restore, cleanse and revive consumables.  The bag screen itself still
-  needs tap-to-action wiring in the live app.
+  restore, cleanse and revive consumables.  `app_test` now exercises
+  the app's bag dispatcher for equip and use.
 - **Scaled atlases are generated per batch.**  Scales 1–3 each get
   their own 5x7 atlas image/font pair and use `s`; the per-pixel text
   path is gone.  The tests still exercise bytes, not pixels.

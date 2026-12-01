@@ -12,10 +12,14 @@ Game: module
 		rng: ref Rng->State;
 	};
 
+	BAG_USE, BAG_EQUIP: con iota;
+
+	newrun:	fn(cat: ref Data->Catalog, seed: big): (ref State, string);
 	loadrun:	fn(cat: ref Data->Catalog, dir: string): (ref State, string);
 	save:	fn(g: ref State, dir: string): string;
 	move:	fn(g: ref State, dx, dy: int): ref Explore->Step;
 	menu:	fn(g: ref State, action, dir: string): (ref State, string);
 	equip:	fn(g: ref State, member: int, item: string): string;
 	use:	fn(g: ref State, member: int, item: string): string;
+	bagAction:	fn(g: ref State, kind, index, member: int): string;
 };

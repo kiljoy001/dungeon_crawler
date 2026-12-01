@@ -9,12 +9,17 @@ include "testing.m";
 	testing: Testing;
 	T: import testing;
 
+include "game.m";
+	game: Game;
+	data: Data;
+
 AppTest: module {
 	init: fn(ctxt: ref Draw->Context, args: list of string);
 };
 
 Cmd: module {
 	init: fn(ctxt: ref Draw->Context, args: list of string);
+	bagTap: fn(g: ref Game->State, kind, index, member: int): string;
 };
 
 stderr: ref Sys->FD;
@@ -38,6 +43,29 @@ init(nil: ref Draw->Context, nil: list of string)
 		} exception e {
 		"*" =>
 			t.assert(0, "app check: "+e);
+		}
+	}
+
+	game = load Game Game->PATH;
+	data = load Data Data->PATH;
+	t.assert(game != nil && data != nil, "game modules load");
+	if(game != nil && data != nil){
+		(cat, err) := data->loaddir("/data");
+		t.assert(err == nil, "data for run");
+		if(err == nil){
+			(g, e2) := game->newrun(cat, big 5);
+			t.assert(g != nil && e2 == nil, "new run");
+			if(g != nil && cmd != nil){
+				# bag order: salve, iron-shard, ward-plate, ash-tonic
+				t.assert(cmd->bagTap(g, Game->BAG_EQUIP, 1, 0) == nil,
+					"app equip dispatch");
+				t.assertseq(g.run.party[0].c.weapon, "iron-shard",
+					"equipped weapon");
+				g.run.party[0].c.hp = 10;
+				t.assert(cmd->bagTap(g, Game->BAG_USE, 0, 0) == nil,
+					"app use dispatch");
+				t.assert(g.run.party[0].c.hp > 10, "salve healed");
+			}
 		}
 	}
 	finish(t);

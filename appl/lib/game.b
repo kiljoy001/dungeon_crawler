@@ -77,6 +77,59 @@ loadrun(cat: ref Data->Catalog, dir: string): (ref State, string)
 	return (ref State(cat, run, walk, rng), nil);
 }
 
+newrun(cat: ref Data->Catalog, seed: big): (ref State, string)
+{
+	inits();
+	if(cat == nil || rulesmod == nil || exploremod == nil || rngmod == nil)
+		return (nil, "game: cannot load modules");
+	fl := datamod->findfloor(cat, "upper-stair");
+	if(fl == nil)
+		return (nil, "game: missing upper-stair");
+	walk := exploremod->new(fl);
+	rng := rngmod->new(seed);
+	if(walk == nil || rng == nil)
+		return (nil, "game: cannot start run");
+	party := array[3] of ref Save->Member;
+	party[0] = ref Save->Member(rulesmod->newcharacter("Bram", "warden",
+		Rules->Stats(26, 16, 20, 14, 14), "cleave"), "cleave" :: nil);
+	party[1] = ref Save->Member(rulesmod->newcharacter("Ily", "emberwright",
+		Rules->Stats(12, 16, 20, 16, 28), "ember-lance"),
+		"ember-lance" :: "ash-ward" :: nil);
+	party[2] = ref Save->Member(rulesmod->newcharacter("Maud", "bellringer",
+		Rules->Stats(14, 18, 20, 28, 14), "dread-note"),
+		"dread-note" :: nil);
+	bag := ("salve", 2) :: ("iron-shard", 1) ::
+		("ward-plate", 1) :: ("ash-tonic", 1) :: nil;
+	run := ref Save->Run(seed, rngmod->save(rng), 0, fl.id,
+		walk.x, walk.y, walk.steps, walk.calm, 0, big 0,
+		party, bag, walk.state :: nil);
+	return (ref State(cat, run, walk, rng), nil);
+}
+
+bagid(bag: list of (string, int), index: int): string
+{
+	for(; bag != nil && index > 0; bag = tl bag)
+		index--;
+	if(bag == nil)
+		return "";
+	return (hd bag).t0;
+}
+
+bagAction(g: ref State, kind, index, member: int): string
+{
+	inits();
+	if(g == nil || g.run == nil)
+		return "no run";
+	id := bagid(g.run.bag, index);
+	if(id == "")
+		return "no such item";
+	if(kind == BAG_USE)
+		return use(g, member, id);
+	if(kind == BAG_EQUIP)
+		return equip(g, member, id);
+	return "unknown bag action";
+}
+
 save(g: ref State, dir: string): string
 {
 	inits();
@@ -103,6 +156,13 @@ bagcount(bag: list of (string, int), id: string): int
 	return 0;
 }
 
+appendstack(l: list of (string, int), kv: (string, int)): list of (string, int)
+{
+	if(l == nil)
+		return kv :: nil;
+	return hd l :: appendstack(tl l, kv);
+}
+
 bagadd(bag: list of (string, int), id: string, n: int): list of (string, int)
 {
 	out: list of (string, int);
@@ -110,13 +170,13 @@ bagadd(bag: list of (string, int), id: string, n: int): list of (string, int)
 	for(l := bag; l != nil; l = tl l){
 		(sid, cnt) := hd l;
 		if(sid == id){
-			out = (sid, cnt+n) :: out;
+			out = appendstack(out, (sid, cnt+n));
 			found = 1;
 		}else
-			out = hd l :: out;
+			out = appendstack(out, hd l);
 	}
 	if(!found)
-		out = (id, n) :: out;
+		out = appendstack(out, (id, n));
 	return out;
 }
 
@@ -130,7 +190,7 @@ bagtake(bag: list of (string, int), id: string, n: int): list of (string, int)
 			if(cnt <= 0)
 				continue;
 		}
-		out = (sid, cnt) :: out;
+		out = appendstack(out, (sid, cnt));
 	}
 	return out;
 }
