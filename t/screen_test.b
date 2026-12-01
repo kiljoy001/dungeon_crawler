@@ -13,6 +13,8 @@ include "screen.m";
 	screen: Screen;
 	PartyMember: import screen;
 	PartyLayout: import screen;
+	BagLayout: import screen;
+	LogLayout: import screen;
 	Rect: import screen;
 
 ScreenTest: module {
@@ -91,6 +93,20 @@ init(nil: ref Draw->Context, nil: list of string)
 	one := screen->partyLayout(600, 1024, 1);
 	t.asserteq(len one.tab, 1, "one tab");
 
+	# Bag/equipment and log layouts.
+	bag := ("salve", 2) :: ("iron-shard", 1) :: nil;
+	bagl := screen->bagLayout(1024, 600, 2);
+	checkBag(t, bagl, 1024, 600, 2);
+	b = draw9->new(1024, 600);
+	screen->drawBag(b, bagl, bag, cat, party, 0);
+	t.assert(len draw9->bytes(b) > 0, "bag draws");
+	lg := screen->logLayout(600, 1024, 4);
+	checkLog(t, lg, 600, 1024, 4);
+	b = draw9->new(600, 1024);
+	loglines := "first line" :: "second line" :: "third line" :: nil;
+	screen->drawLog(b, lg, loglines, 1);
+	t.assert(len draw9->bytes(b) > 0, "log draws");
+
 	# Battle layout and drawing with pools and six commands.
 	bp := array[1] of ref Battle->Member;
 	bp[0] = ref Battle->Member(party[0].c, "cleave" :: nil);
@@ -140,6 +156,37 @@ init(nil: ref Draw->Context, nil: list of string)
 	t.assert(mst.units[0].c.magic < mp0, "magic cost from screen flow");
 
 	finish(t);
+}
+
+checkBag(t: ref T, l: ref BagLayout, w, h, n: int)
+{
+	t.assert(l != nil, "bag layout");
+	if(l == nil)
+		return;
+	t.asserteq(l.w, w, "bag width");
+	t.asserteq(l.h, h, "bag height");
+	t.asserteq(inrect(l.header, w, h), 1, "bag header");
+	t.asserteq(inrect(l.entries, w, h), 1, "bag entries");
+	t.asserteq(inrect(l.detail, w, h), 1, "bag detail");
+	t.asserteq(len l.rows, n, "bag rows");
+	for(i := 0; i < n; i++)
+		t.asserteq(inrect(l.rows[i], w, h), 1, "bag row inside");
+	for(i = 0; i < 3; i++)
+		t.asserteq(inrect(l.equip[i], w, h), 1, "equipment row");
+}
+
+checkLog(t: ref T, l: ref LogLayout, w, h, n: int)
+{
+	t.assert(l != nil, "log layout");
+	if(l == nil)
+		return;
+	t.asserteq(l.w, w, "log width");
+	t.asserteq(l.h, h, "log height");
+	t.asserteq(inrect(l.header, w, h), 1, "log header");
+	t.asserteq(inrect(l.body, w, h), 1, "log body");
+	t.asserteq(len l.rows, n, "log rows");
+	for(i := 0; i < n; i++)
+		t.asserteq(inrect(l.rows[i], w, h), 1, "log row inside");
 }
 
 checkBattle(t: ref T, l: ref screen->BattleLayout, w, h: int)

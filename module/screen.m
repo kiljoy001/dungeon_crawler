@@ -26,6 +26,21 @@ Screen: module
 		abilities: Rect;
 	};
 
+	BagLayout: adt
+	{
+		w, h: int;
+		header, body, entries, detail: Rect;
+		rows: array of Rect;
+		equip: array of Rect;	# weapon, armor, charm
+	};
+
+	LogLayout: adt
+	{
+		w, h: int;
+		header, body: Rect;
+		rows: array of Rect;
+	};
+
 	BattleLayout: adt
 	{
 		w, h: int;
@@ -34,6 +49,15 @@ Screen: module
 		overlay: Rect;			# ability/item overlay
 		overlayrows: array of Rect;	# up to 8 rows
 	};
+
+	bagLayout:	fn(w, h, items: int): ref BagLayout;
+	drawBag:	fn(b: ref Draw9->Batch, l: ref BagLayout,
+			bag: list of (string, int), cat: ref Data->Catalog,
+			party: array of ref PartyMember, selected: int);
+
+	logLayout:	fn(w, h, lines: int): ref LogLayout;
+	drawLog:	fn(b: ref Draw9->Batch, l: ref LogLayout,
+			lines: list of string, selected: int);
 
 	partyLayout:	fn(w, h, members: int): ref PartyLayout;
 	drawParty:	fn(b: ref Draw9->Batch, l: ref PartyLayout,

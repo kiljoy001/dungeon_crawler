@@ -42,6 +42,122 @@ clamp(v, lo, hi: int): int
 	return v;
 }
 
+bagLayout(w, h, items: int): ref BagLayout
+{
+	if(w < 1) w = 1;
+	if(h < 1) h = 1;
+	if(items < 1) items = 1;
+	if(items > 10) items = 10;
+	hh := clamp(h/14, 28, 44);
+	g := 10;
+	header := rect(0, 0, w, hh);
+	body := rect(g, hh + 10, w - 2*g, h - hh - 20);
+	lw := body.w * 3 / 5;
+	if(lw < 180) lw = body.w;
+	entries := rect(body.x, body.y, lw, body.h);
+	detail := rect(body.x + lw + 10, body.y, body.w - lw - 10, body.h);
+	rows := array[items] of Rect;
+	rw := entries.w;
+	rh := clamp(entries.h / items, 22, 38);
+	for(i := 0; i < items; i++)
+		rows[i] = rect(entries.x, entries.y + i*rh, rw, rh - 2);
+	equip := array[3] of Rect;
+	ey := detail.y + detail.h - 3*34 - 8;
+	for(i = 0; i < 3; i++)
+		equip[i] = rect(detail.x + 8, ey + i*34, detail.w - 16, 28);
+	return ref BagLayout(w, h, header, body, entries, detail, rows, equip);
+}
+
+drawBag(b: ref d9->Batch, l: ref BagLayout, bag: list of (string, int),
+	cat: ref Data->Catalog, party: array of ref PartyMember, selected: int)
+{
+	inits();
+	if(b == nil || l == nil)
+		return;
+	d9->rect(b, 0, 0, l.w, l.h, BG);
+	d9->rect(b, 0, 0, l.w, l.header.h, ACCENT);
+	d9->text(b, 10, 8, 2, FG, "BAG");
+	d9->rect(b, l.entries.x, l.entries.y, l.entries.w, l.entries.h, CARD);
+	d9->rect(b, l.detail.x, l.detail.y, l.detail.w, l.detail.h, CARD);
+
+	selitem := "";
+	i := 0;
+	for(bl := bag; bl != nil && i < len l.rows; bl = tl bl){
+		(id, n) := hd bl;
+		it := datamod->finditem(cat, id);
+		name := id;
+		if(it != nil)
+			name = it.name;
+		col := DIM;
+		if(i == selected){
+			col = ACCENT;
+			selitem = id;
+		}
+		d9->rect(b, l.rows[i].x, l.rows[i].y, l.rows[i].w, l.rows[i].h, col);
+		d9->text(b, l.rows[i].x + 6, l.rows[i].y + 8, 1, FG,
+			name + "  x" + string n);
+		i++;
+	}
+
+	if(selitem != ""){
+		it := datamod->finditem(cat, selitem);
+		if(it != nil){
+			d9->text(b, l.detail.x + 8, l.detail.y + 8, 1, FG, it.name);
+			d9->text(b, l.detail.x + 8, l.detail.y + 28, 1, DIM,
+				"slot " + it.slot + "  use " + it.use);
+			d9->text(b, l.detail.x + 8, l.detail.y + 48, 1, FG, it.text);
+		}
+	}
+	if(party != nil && selected >= 0 && selected < len party &&
+		party[selected] != nil && party[selected].c != nil){
+		c := party[selected].c;
+		labels := array[3] of string;
+		labels[0] = "WEAPON " + c.weapon;
+		labels[1] = "ARMOR " + c.armor;
+		labels[2] = "CHARM " + c.charm;
+		for(i = 0; i < 3; i++){
+			d9->rect(b, l.equip[i].x, l.equip[i].y, l.equip[i].w,
+				l.equip[i].h, DIM);
+			d9->text(b, l.equip[i].x + 6, l.equip[i].y + 8, 1, FG,
+				labels[i]);
+		}
+	}
+}
+
+logLayout(w, h, lines: int): ref LogLayout
+{
+	if(w < 1) w = 1;
+	if(h < 1) h = 1;
+	if(lines < 1) lines = 1;
+	if(lines > 14) lines = 14;
+	hh := clamp(h/14, 28, 44);
+	body := rect(10, hh + 10, w - 20, h - hh - 20);
+	rows := array[lines] of Rect;
+	rh := clamp(body.h / lines, 18, 34);
+	for(i := 0; i < lines; i++)
+		rows[i] = rect(body.x, body.y + i*rh, body.w, rh - 2);
+	return ref LogLayout(w, h, rect(0, 0, w, hh), body, rows);
+}
+
+drawLog(b: ref d9->Batch, l: ref LogLayout, lines: list of string, selected: int)
+{
+	inits();
+	if(b == nil || l == nil)
+		return;
+	d9->rect(b, 0, 0, l.w, l.h, BG);
+	d9->rect(b, 0, 0, l.w, l.header.h, ACCENT);
+	d9->text(b, 10, 8, 2, FG, "LOG");
+	d9->rect(b, l.body.x, l.body.y, l.body.w, l.body.h, CARD);
+	i := 0;
+	for(; lines != nil && i < len l.rows; lines = tl lines){
+		col := FG;
+		if(i == selected)
+			col = ACCENT;
+		d9->text(b, l.rows[i].x + 8, l.rows[i].y + 7, 1, col, hd lines);
+		i++;
+	}
+}
+
 partyLayout(w, h, members: int): ref PartyLayout
 {
 	if(w < 1) w = 1;

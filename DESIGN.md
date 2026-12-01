@@ -1453,3 +1453,7 @@ deviations from the sections above, for review:
   select entries; unit rows select targets.  `Screen.drawFlow` draws the
   overlay.  The screen still needs the screen stack, Back handling and
   the live wm9 loop.
+- **Bag/equipment and log screens are in.**  `Screen.bagLayout`/`drawBag`
+  show the shared bag, selected item detail and weapon/armor/charm
+  slots; `Screen.logLayout`/`drawLog` show a selectable message log.
+  Equip/use actions and the dialog runner are not wired yet.
