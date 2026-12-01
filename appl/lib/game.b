@@ -22,6 +22,15 @@ inits()
 		rulesmod = load Rules Rules->PATH;
 }
 
+tofloor(f: ref Data->Floor): ref Explore->Floor
+{
+	if(f == nil)
+		return nil;
+	return ref Explore->Floor(f.id, f.name, f.depth, f.width, f.height,
+		f.rate, f.calm, f.encounters, f.fixedgroup, f.chests,
+		f.boss, f.map);
+}
+
 replacefloor(l: list of ref Explore->FloorState,
 	st: ref Explore->FloorState): list of ref Explore->FloorState
 {
@@ -59,7 +68,7 @@ loadrun(cat: ref Data->Catalog, dir: string): (ref State, string)
 	rng := rngmod->restore(run.rng);
 	if(rng == nil)
 		return (nil, "game: bad rng");
-	fl := datamod->findfloor(cat, run.floor);
+	fl := tofloor(datamod->findfloor(cat, run.floor));
 	if(fl == nil)
 		return (nil, "game: unknown floor "+run.floor);
 	fs: ref Explore->FloorState;
@@ -82,7 +91,7 @@ newrun(cat: ref Data->Catalog, seed: big): (ref State, string)
 	inits();
 	if(cat == nil || rulesmod == nil || exploremod == nil || rngmod == nil)
 		return (nil, "game: cannot load modules");
-	fl := datamod->findfloor(cat, "upper-stair");
+	fl := tofloor(datamod->findfloor(cat, "upper-stair"));
 	if(fl == nil)
 		return (nil, "game: missing upper-stair");
 	walk := exploremod->new(fl);
@@ -310,7 +319,7 @@ move(g: ref State, dx, dy: int): ref Explore->Step
 	inits();
 	if(g == nil || g.walk == nil || g.rng == nil)
 		return nil;
-	step := exploremod->move(g.walk, dx, dy, g.rng);
+	step := exploremod->move(g.walk, dx, dy, rngmod->range(g.rng, 1000000));
 	sync(g);
 	return step;
 }

@@ -1,4 +1,5 @@
 include "vtab.m";
+include "flow.m";
 include "explore.m";
 
 Save: module

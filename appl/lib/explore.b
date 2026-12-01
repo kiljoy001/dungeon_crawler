@@ -2,14 +2,6 @@ implement Explore;
 
 include "explore.m";
 
-rngmod: Rng;
-
-inits()
-{
-	if(rngmod == nil)
-		rngmod = load Rng Rng->PATH;
-}
-
 splitrows(s: string): array of string
 {
 	out := array[0] of string;
@@ -72,7 +64,7 @@ reveal(w: ref Walk)
 		}
 }
 
-new(f: ref Data->Floor): ref Walk
+new(f: ref Floor): ref Walk
 {
 	if(f == nil)
 		return nil;
@@ -83,7 +75,7 @@ new(f: ref Data->Floor): ref Walk
 	return newat(f, x, y);
 }
 
-newat(f: ref Data->Floor, x, y: int): ref Walk
+newat(f: ref Floor, x, y: int): ref Walk
 {
 	if(f == nil)
 		return nil;
@@ -130,31 +122,14 @@ step(kind, index, count: int, item, encounter: string): ref Step
 	return ref Step(kind, index, count, item, encounter);
 }
 
-randomencounter(w: ref Walk, rng: ref Rng->State): string
-{
-	total := 0;
-	for(l := w.f.encounters; l != nil; l = tl l)
-		total += (hd l).t1;
-	if(total <= 0 || rng == nil)
-		return "";
-	roll := rngmod->range(rng, total);
-	for(l = w.f.encounters; l != nil; l = tl l){
-		(id, weight) := hd l;
-		if(roll < weight)
-			return id;
-		roll -= weight;
-	}
-	return "";
-}
-
-descend(w: ref Walk, next: ref Data->Floor): ref Walk
+descend(w: ref Walk, next: ref Floor): ref Walk
 {
 	if(w == nil || next == nil)
 		return nil;
 	return new(next);
 }
 
-newstate(f: ref Data->Floor, st: ref FloorState, x, y, steps, calm: int): ref Walk
+newstate(f: ref Floor, st: ref FloorState, x, y, steps, calm: int): ref Walk
 {
 	if(f == nil || st == nil)
 		return nil;
@@ -166,10 +141,9 @@ newstate(f: ref Data->Floor, st: ref FloorState, x, y, steps, calm: int): ref Wa
 	return ref Walk(f, rows, x, y, st, steps, calm);
 }
 
-move(w: ref Walk, dx, dy: int, rng: ref Rng->State): ref Step
+move(w: ref Walk, dx, dy: int, roll: int): ref Step
 {
-	inits();
-	if(w == nil || rng == nil)
+	if(w == nil)
 		return step(BLOCKED, -1, 1, "", "");
 	nx := w.x + dx;
 	ny := w.y + dy;
@@ -197,12 +171,25 @@ move(w: ref Walk, dx, dy: int, rng: ref Rng->State): ref Step
 	if(cell == '>')
 		return step(STAIRS, index, 1, "", "");
 
-	if(w.f.rate > 0 && w.calm >= w.f.calm){
-		if(rngmod->range(rng, 100) < w.f.rate){
-			id := randomencounter(w, rng);
+	if(w.f.rate > 0 && w.calm >= w.f.calm && roll % 100 < w.f.rate){
+		total := 0;
+		for(l := w.f.encounters; l != nil; l = tl l)
+			total += (hd l).t1;
+		if(total > 0){
+			sel := (roll / 100) % total;
+			id := "";
+			for(l = w.f.encounters; l != nil; l = tl l){
+				(eid, weight) := hd l;
+				if(sel < weight){
+					id = eid;
+					break;
+				}
+				sel -= weight;
+			}
 			if(id != ""){
 				w.calm = 0;
-				return step(ENCOUNTER, index, 1 + rngmod->range(rng, 4), "", id);
+				count := 1 + ((roll / 1000) % 4);
+				return step(ENCOUNTER, index, count, "", id);
 			}
 		}
 	}

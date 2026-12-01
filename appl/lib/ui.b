@@ -245,7 +245,7 @@ action(kind, dx, dy: int): ref Action
 }
 
 exploreTap(l: ref Layout, w: ref Explore->Walk, ev: ref Input->Event,
-	rng: ref Rng->State): (ref Action, ref Explore->Step)
+	roll: int): (ref Action, ref Explore->Step)
 {
 	if(l == nil || w == nil || ev == nil)
 		return (nil, nil);
@@ -264,7 +264,7 @@ exploreTap(l: ref Layout, w: ref Explore->Walk, ev: ref Input->Event,
 			}
 			if(exploremod == nil)
 				exploremod = load Explore Explore->PATH;
-			return (action(A_MOVE, dx, dy), exploremod->move(w, dx, dy, rng));
+			return (action(A_MOVE, dx, dy), exploremod->move(w, dx, dy, roll));
 		}
 	if(inrect(l.party, ev.x, ev.y))
 		return (action(A_PARTY, 0, 0), nil);
@@ -286,7 +286,7 @@ exploreTap(l: ref Layout, w: ref Explore->Walk, ev: ref Input->Event,
 			return (nil, nil);
 		if(exploremod == nil)
 			exploremod = load Explore Explore->PATH;
-		return (action(A_MOVE, dx, dy), exploremod->move(w, dx, dy, rng));
+		return (action(A_MOVE, dx, dy), exploremod->move(w, dx, dy, roll));
 	}
 	return (nil, nil);
 }

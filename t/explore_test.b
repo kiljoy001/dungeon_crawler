@@ -15,13 +15,14 @@ include "explore.m";
 	Step: import explore;
 	BLOCKED, MOVED, CHEST, FIXED, BOSS, STAIRS, ENCOUNTER: import explore;
 
+include "data.m";
+	data: Data;
+
 ExploreTest: module {
 	init: fn(ctxt: ref Draw->Context, args: list of string);
 };
 
 stderr: ref Sys->FD;
-data: Data;
-rng: Rng;
 cat: ref Data->Catalog;
 
 init(nil: ref Draw->Context, nil: list of string)
@@ -44,11 +45,6 @@ init(nil: ref Draw->Context, nil: list of string)
 		sys->fprint(stderr, "explore_test: cannot load %s: %r\n", Data->PATH);
 		raise "fail:load";
 	}
-	rng = load Rng Rng->PATH;
-	if(rng == nil){
-		sys->fprint(stderr, "explore_test: cannot load %s: %r\n", Rng->PATH);
-		raise "fail:load";
-	}
 	(cat0, err) := data->loaddir("/data");
 	cat = cat0;
 	if(err != nil){
@@ -59,7 +55,7 @@ init(nil: ref Draw->Context, nil: list of string)
 	}
 
 	t := testing->newT("explore");
-	fl := data->findfloor(cat, "upper-stair");
+	fl := tofloor(data->findfloor(cat, "upper-stair"));
 	t.assert(fl != nil, "floor loaded");
 	if(fl == nil){
 		finish(t);
@@ -85,43 +81,43 @@ init(nil: ref Draw->Context, nil: list of string)
 	t.assert(w.state.seen[1][9] == ' ', "distance is fogged");
 
 	# Movement and walls.
-	ret := explore->move(w, 1, 0, rng->new(big 1));
+	ret := explore->move(w, 1, 0, 12345);
 	t.asserteq(ret.kind, MOVED, "move right");
 	t.asserteq(w.x, 2, "x moved");
 	t.asserteq(w.state.seen[1][3] != ' ', 1, "adjacent seen");
 	before := w.x;
-	ret = explore->move(w, -2, 0, rng->new(big 1));
+	ret = explore->move(w, -2, 0, 12345);
 	t.asserteq(ret.kind, BLOCKED, "wall blocks");
 	t.asserteq(w.x, before, "blocked keeps position");
-	ret = explore->move(w, -10, 0, rng->new(big 1));
+	ret = explore->move(w, -10, 0, 12345);
 	t.asserteq(ret.kind, BLOCKED, "out of bounds blocks");
 
 	# Chest, fixed battle, stairs.
 	w = explore->newat(fl, 6, 3);
-	ret = explore->move(w, 0, 1, rng->new(big 1));
+	ret = explore->move(w, 0, 1, 12345);
 	t.asserteq(ret.kind, CHEST, "chest trigger");
 	t.assertseq(ret.item, "salve", "chest item");
 	t.assert(ret.index == 50, "chest index");
-	ret = explore->move(w, 0, 1, rng->new(big 1));
+	ret = explore->move(w, 0, 1, 12345);
 	t.asserteq(ret.kind, MOVED, "chest does not retrigger");
 
 	w = explore->newat(fl, 6, 2);
-	ret = explore->move(w, 0, 1, rng->new(big 1));
+	ret = explore->move(w, 0, 1, 12345);
 	t.asserteq(ret.kind, FIXED, "fixed battle trigger");
 	t.assertseq(ret.encounter, "stair-ambush", "fixed group");
 	explore->markbattle(w, ret.index, 0);
-	ret = explore->move(w, 0, -1, rng->new(big 1));
-	ret = explore->move(w, 0, 1, rng->new(big 1));
+	ret = explore->move(w, 0, -1, 12345);
+	ret = explore->move(w, 0, 1, 12345);
 	t.asserteq(ret.kind, FIXED, "lost fixed battle can be retried");
 	explore->markbattle(w, ret.index, 1);
-	ret = explore->move(w, 0, -1, rng->new(big 1));
-	ret = explore->move(w, 0, 1, rng->new(big 1));
+	ret = explore->move(w, 0, -1, 12345);
+	ret = explore->move(w, 0, 1, 12345);
 	t.asserteq(ret.kind, MOVED, "won fixed battle is one-shot");
 
 	w = explore->newat(fl, 7, 4);
-	ret = explore->move(w, 0, 1, rng->new(big 1));
+	ret = explore->move(w, 0, 1, 12345);
 	t.asserteq(ret.kind, STAIRS, "stairs trigger");
-	cis := data->findfloor(cat, "cistern");
+	cis := tofloor(data->findfloor(cat, "cistern"));
 	next := explore->descend(w, cis);
 	t.assert(next != nil, "descend returns next walk");
 	if(next != nil){
@@ -131,16 +127,16 @@ init(nil: ref Draw->Context, nil: list of string)
 	}
 
 	# Boss on the last floor.
-	bossf := data->findfloor(cat, "ash-vault");
+	bossf := tofloor(data->findfloor(cat, "ash-vault"));
 	t.assert(bossf != nil, "boss floor");
 	bossf.rate = 0;
 	w = explore->newat(bossf, 7, 2);
-	ret = explore->move(w, 0, 1, rng->new(big 1));
+	ret = explore->move(w, 0, 1, 12345);
 	t.asserteq(ret.kind, BOSS, "boss trigger");
 	t.assertseq(ret.encounter, "ash-warden", "boss enemy");
 	explore->markboss(w, 1);
-	ret = explore->move(w, 0, -1, rng->new(big 1));
-	ret = explore->move(w, 0, 1, rng->new(big 1));
+	ret = explore->move(w, 0, -1, 12345);
+	ret = explore->move(w, 0, 1, 12345);
 	t.asserteq(ret.kind, MOVED, "boss is one-shot after win");
 
 	# Random encounter and cooldown.  Force the rate so the test is
@@ -148,7 +144,7 @@ init(nil: ref Draw->Context, nil: list of string)
 	fl.rate = 100;
 	fl.calm = 0;
 	w = explore->newat(fl, 1, 2);
-	ret = explore->move(w, 0, 1, rng->new(big 5));
+	ret = explore->move(w, 0, 1, 54321);
 	t.asserteq(ret.kind, ENCOUNTER, "random encounter");
 	t.assert(ret.encounter != "", "encounter id");
 	t.assert(ret.count >= 1 && ret.count <= 4, "encounter group size");
@@ -157,11 +153,19 @@ init(nil: ref Draw->Context, nil: list of string)
 	# Same seed and same moves choose the same encounter.
 	w = explore->newat(fl, 1, 2);
 	w2 := explore->newat(fl, 1, 2);
-	r1 := explore->move(w, 0, 1, rng->new(big 5));
-	r2 := explore->move(w2, 0, 1, rng->new(big 5));
+	r1 := explore->move(w, 0, 1, 54321);
+	r2 := explore->move(w2, 0, 1, 54321);
 	t.assertseq(r1.encounter, r2.encounter, "deterministic encounter");
 
 	finish(t);
+}
+
+tofloor(f: ref Data->Floor): ref Explore->Floor
+{
+	if(f == nil)
+		return nil;
+	return ref Explore->Floor(f.id, f.name, f.depth, f.width, f.height,
+		f.rate, f.calm, f.encounters, f.fixedgroup, f.chests, f.boss, f.map);
 }
 
 finish(t: ref T)

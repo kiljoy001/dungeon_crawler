@@ -13,6 +13,10 @@ include "ui.m";
 	ui: Ui;
 	draw9: Draw9;
 	explore: Explore;
+
+include "data.m";
+	data: Data;
+
 	Layout: import ui;
 	Action: import ui;
 	A_MOVE, A_PARTY, A_INSPECT: import ui;
@@ -27,8 +31,6 @@ UiTest: module {
 };
 
 stderr: ref Sys->FD;
-data: Data;
-rng: Rng;
 
 init(nil: ref Draw->Context, nil: list of string)
 {
@@ -44,8 +46,7 @@ init(nil: ref Draw->Context, nil: list of string)
 	ui = load Ui Ui->PATH;
 	explore = load Explore Explore->PATH;
 	data = load Data Data->PATH;
-	rng = load Rng Rng->PATH;
-	if(draw9 == nil || ui == nil || explore == nil || data == nil || rng == nil){
+	if(draw9 == nil || ui == nil || explore == nil || data == nil){
 		sys->fprint(stderr, "ui_test: cannot load a module: %r\n");
 		raise "fail:load";
 	}
@@ -57,7 +58,7 @@ init(nil: ref Draw->Context, nil: list of string)
 		finish(t);
 		return;
 	}
-	fl := data->findfloor(cat, "upper-stair");
+	fl := tofloor(data->findfloor(cat, "upper-stair"));
 	t.assert(fl != nil, "floor");
 	if(fl == nil){
 		finish(t);
@@ -81,7 +82,7 @@ init(nil: ref Draw->Context, nil: list of string)
 	right := l.dpad[1];
 	ev := ref Input->Event(Input->TAP,
 		right.x + right.w/2, right.y + right.h/2, 0, 0, 0, 0, "");
-	(act, stp) := ui->exploreTap(l, walk, ev, rng->new(big 1));
+	(act, stp) := ui->exploreTap(l, walk, ev, 12345);
 	t.assert(act != nil && act.kind == A_MOVE, "dpad action");
 	t.assert(stp != nil, "dpad step");
 	t.asserteq(walk.x, 2, "dpad moved x");
@@ -91,7 +92,7 @@ init(nil: ref Draw->Context, nil: list of string)
 	mx := l.mx + 2*l.cell + l.cell/2;
 	my := l.my + 1*l.cell + l.cell/2;
 	ev = ref Input->Event(Input->TAP, mx, my, 0, 0, 0, 0, "");
-	(act, stp) = ui->exploreTap(l, walk, ev, rng->new(big 1));
+	(act, stp) = ui->exploreTap(l, walk, ev, 12345);
 	t.assert(act != nil && act.kind == A_MOVE, "map action");
 	t.asserteq(walk.x, 2, "map moved x");
 
@@ -100,12 +101,12 @@ init(nil: ref Draw->Context, nil: list of string)
 	ev = ref Input->Event(Input->TAP,
 		l.mx + 5*l.cell + l.cell/2, l.my + 1*l.cell + l.cell/2,
 		0, 0, 0, 0, "");
-	(act, stp) = ui->exploreTap(l, walk, ev, rng->new(big 1));
+	(act, stp) = ui->exploreTap(l, walk, ev, 12345);
 	t.assert(act == nil && stp == nil, "non-adjacent tap ignored");
 	ev = ref Input->Event(Input->TAP,
 		l.party.x + l.party.w/2, l.party.y + l.party.h/2,
 		0, 0, 0, 0, "");
-	(act, stp) = ui->exploreTap(l, walk, ev, rng->new(big 1));
+	(act, stp) = ui->exploreTap(l, walk, ev, 12345);
 	t.assert(act != nil && act.kind == A_PARTY, "party button");
 	t.assert(stp == nil, "party no step");
 
@@ -113,7 +114,7 @@ init(nil: ref Draw->Context, nil: list of string)
 	ev = ref Input->Event(Input->HOLD,
 		l.mx + walk.x*l.cell + l.cell/2, l.my + walk.y*l.cell + l.cell/2,
 		0, 0, 0, 0, "");
-	(act, stp) = ui->exploreTap(l, walk, ev, rng->new(big 1));
+	(act, stp) = ui->exploreTap(l, walk, ev, 12345);
 	t.assert(act != nil && act.kind == A_INSPECT, "inspect action");
 
 	# Menu layout, hit testing and drawing.
@@ -199,6 +200,14 @@ checkTitle(t: ref T, w, h: int)
 		if(i > 0)
 			t.asserteq(overlap(title.rows[i-1], title.rows[i]), 0, "title rows separate");
 	}
+}
+
+tofloor(f: ref Data->Floor): ref Explore->Floor
+{
+	if(f == nil)
+		return nil;
+	return ref Explore->Floor(f.id, f.name, f.depth, f.width, f.height,
+		f.rate, f.calm, f.encounters, f.fixedgroup, f.chests, f.boss, f.map);
 }
 
 inrect(r: Rect, w, h: int): int

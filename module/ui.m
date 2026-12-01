@@ -55,6 +55,6 @@ Ui: module
 	drawMenu:	fn(b: ref Draw9->Batch, m: ref Menu, selected: int);
 	drawExplore:	fn(b: ref Draw9->Batch, l: ref Layout, w: ref Explore->Walk);
 	exploreTap:	fn(l: ref Layout, w: ref Explore->Walk,
-			ev: ref Input->Event, rng: ref Rng->State):
+			ev: ref Input->Event, roll: int):
 			(ref Action, ref Explore->Step);
 };
