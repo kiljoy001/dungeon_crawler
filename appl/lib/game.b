@@ -146,6 +146,7 @@ newrunwith(cat: ref Data->Catalog, seed: big,
 		return (nil, "game: cannot start run");
 	party := array[np] of ref Save->Member;
 	bag: list of (string, int);
+	used: list of string;
 	cl := callings;
 	nl := names;
 	for(i := 0; i < np; i++){
@@ -154,6 +155,10 @@ newrunwith(cat: ref Data->Catalog, seed: big,
 		c := datamod->findcalling(cat, cid);
 		if(c == nil)
 			return (nil, "game: unknown calling "+cid);
+		for(ul := used; ul != nil; ul = tl ul)
+			if(hd ul == cid)
+				return (nil, "game: duplicate calling "+cid);
+		used = cid :: used;
 		if(nm == "")
 			return (nil, "game: empty name");
 		abils: list of string;

@@ -171,6 +171,10 @@ init(nil: ref Draw->Context, nil: list of string)
 		"warden" :: "wayfarer" :: "emberwright" :: nil,
 		"Bram" :: "Ily" :: nil);
 	t.assert(cg == nil && we != nil, "party count mismatch refused");
+	(dg, de) := game->newrunwith(cat, big 27,
+		"warden" :: "warden" :: "wayfarer" :: nil,
+		"Bram" :: "Ily" :: "Maud" :: nil);
+	t.assert(dg == nil && de != nil, "duplicate calling refused");
 
 	# Battle-to-explore transition: start from an encounter step and
 	# finish a victory back into the run.

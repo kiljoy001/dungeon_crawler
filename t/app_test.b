@@ -28,6 +28,7 @@ Cmd: module {
 	dialogTest: fn(r: ref Dialog->Runner, w, h: int): int;
 	uiTest: fn(w, h: int): int;
 	createTest: fn(): ref Game->State;
+	createCycleTest: fn(): int;
 };
 
 ntext: con "schema=dialog\n"+
@@ -117,6 +118,8 @@ init(nil: ref Draw->Context, nil: list of string)
 				t.assertseq(ng.run.party[0].c.name, data->nameat(cat, 4),
 					"creation name");
 			}
+			t.asserteq(cmd->createCycleTest(), 1,
+				"creation cycle skips used callings");
 		}
 	}
 	if(cmd != nil && dialog != nil){

@@ -1518,7 +1518,9 @@ deviations from the sections above, for review:
   calling kits into the shared bag; `Game.newrun` defaults to the first
   three.  With no save the app opens `CREATE`:
   `Screen.createLayout`/`drawCreate`/`tapCreate` cycle a slot's calling
-  or name, toggle the party size, and Begin starts the run.
+  or name, toggle the party size, and Begin starts the run.  Callings
+  are distinct: the cycler skips a calling another slot holds, and
+  `Game.newrunwith` rejects duplicates.
 
 ### 12.1 Still open
 
@@ -1526,8 +1528,7 @@ deviations from the sections above, for review:
   the in-app MENU still saves only.  Add a New Run/Abandon route that
   reopens `CREATE` and decides what happens to the existing save.
 - **Creation polish.**  The screen uses a fixed seed, has no
-  confirmation step, does not show the calling kit, and does not reject
-  picking the same calling in two slots.
+  confirmation step, and does not show the calling kit.
 - **Kits are bag-only.**  `Game.newrunwith` merges each calling's kit
   into the shared bag; nothing is auto-equipped, so the starting
   weapon/armour/charm slots remain empty until the player equips.

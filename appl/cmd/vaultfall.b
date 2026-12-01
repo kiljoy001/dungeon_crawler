@@ -27,6 +27,7 @@ Vaultfall: module {
 	dialogTest: fn(r: ref Dialog->Runner, w, h: int): int;
 	uiTest: fn(w, h: int): int;
 	createTest: fn(): ref Game->State;
+	createCycleTest: fn(): int;
 };
 
 stderr: ref Sys->FD;
@@ -191,7 +192,7 @@ createTap(x, y, w, h: int)
 		if(a.index >= 0 && a.index < partysz){
 			nc := data->callingcount(cat);
 			if(nc > 0)
-				picks[a.index] = (picks[a.index] + 1) % nc;
+				picks[a.index] = nextcalling(a.index, nc);
 		}
 	Screen->C_NAME =>
 		if(a.index >= 0 && a.index < partysz){
@@ -215,12 +216,44 @@ createTest(): ref Game->State
 		return nil;
 	initcreate();
 	picks[0] = 1;
+	picks[1] = 0;
 	pnames[0] = 4;
 	partysz = 3;
 	beginrun();
 	g := nextgame;
 	nextgame = nil;
 	return g;
+}
+
+nextcalling(slot, nc: int): int
+{
+	for(k := 1; k <= nc; k++){
+		cand := (picks[slot] + k) % nc;
+		used := 0;
+		for(j := 0; j < partysz; j++)
+			if(j != slot && picks[j] == cand)
+				used = 1;
+		if(!used)
+			return cand;
+	}
+	return picks[slot];
+}
+
+createCycleTest(): int
+{
+	if(cat == nil)
+		return 0;
+	initcreate();
+	nc := data->callingcount(cat);
+	if(nc < 3)
+		return 0;
+	picks[0] = 0;
+	picks[1] = 0;
+	picks[2] = 1;
+	n := nextcalling(0, nc);
+	if(n == 0 || n == picks[1] || n == picks[2])
+		return 0;
+	return 1;
 }
 
 stackTest(): int
