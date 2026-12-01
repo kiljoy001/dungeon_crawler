@@ -17,6 +17,7 @@ include "input.m";
 Vaultfall: module {
 	init: fn(ctxt: ref Draw->Context, args: list of string);
 	bagTap: fn(g: ref Game->State, kind, index, member: int): string;
+	stackTest: fn(): int;
 };
 
 stderr: ref Sys->FD;
@@ -24,6 +25,7 @@ datadir: string;
 savepath: string;
 checkonly: int;
 mode: int;
+screens: list of int;
 bagsel: int;
 logsel: int;
 loglines: list of string;
@@ -108,6 +110,7 @@ init(nil: ref Draw->Context, args: list of string)
 		return;
 	}
 	mode = EXPLORE;
+	screens = nil;
 	bagsel = 0;
 	logsel = 0;
 	loglines = "A cold stair." :: nil;
@@ -121,6 +124,25 @@ bagTap(g: ref Game->State, kind, index, member: int): string
 	if(game == nil)
 		return "game module missing";
 	return game->bagAction(g, kind, index, member);
+}
+
+stackTest(): int
+{
+	mode = EXPLORE;
+	screens = nil;
+	pushscreen(BAG);
+	if(mode != BAG)
+		return 0;
+	pushscreen(LOG);
+	if(mode != LOG)
+		return 0;
+	popscreen();
+	if(mode != BAG)
+		return 0;
+	popscreen();
+	if(mode != EXPLORE)
+		return 0;
+	return 1;
 }
 
 run(g: ref Game->State)
@@ -181,7 +203,7 @@ run(g: ref Game->State)
 					else
 						finishbattle(g);
 				}else if(ev.key == "back" && mode != EXPLORE)
-					mode = EXPLORE;
+					popscreen();
 				else if(ev.key == "menu")
 					game->save(g, savepath);
 				redraw(datafd, batch, g, w, h);
@@ -195,17 +217,33 @@ run(g: ref Game->State)
 	}
 }
 
+pushscreen(m: int)
+{
+	screens = mode :: screens;
+	mode = m;
+}
+
+popscreen()
+{
+	if(screens == nil)
+		mode = EXPLORE;
+	else{
+		mode = hd screens;
+		screens = tl screens;
+	}
+}
+
 tap(g: ref Game->State, ev: ref Input->Event, w, h: int)
 {
 	if(mode == EXPLORE){
 		l := exploreLayout(w, h, g.walk.f.width, g.walk.f.height);
 		if(inside(l.bagb, ev.x, ev.y)){
-			mode = BAG;
+			pushscreen(BAG);
 			bagsel = 0;
 			return;
 		}
 		if(inside(l.logb, ev.x, ev.y)){
-			mode = LOG;
+			pushscreen(LOG);
 			logsel = 0;
 			return;
 		}
@@ -227,7 +265,7 @@ tap(g: ref Game->State, ev: ref Input->Event, w, h: int)
 						st.kind == Explore->BOSS){
 						e := game->startbattle(g, st);
 						if(e == nil)
-							mode = BATTLE;
+							pushscreen(BATTLE);
 						else
 							logmsg(e);
 					}
@@ -338,7 +376,7 @@ finishbattle(g: ref Game->State)
 		logmsg("battle fled");
 	else if(res == Battle->DEFEAT)
 		logmsg("party defeated");
-	mode = EXPLORE;
+	popscreen();
 }
 
 battleCommands(w, h: int): array of Rect

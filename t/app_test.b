@@ -20,6 +20,7 @@ AppTest: module {
 Cmd: module {
 	init: fn(ctxt: ref Draw->Context, args: list of string);
 	bagTap: fn(g: ref Game->State, kind, index, member: int): string;
+	stackTest: fn(): int;
 };
 
 stderr: ref Sys->FD;
@@ -68,6 +69,8 @@ init(nil: ref Draw->Context, nil: list of string)
 			}
 		}
 	}
+	if(cmd != nil)
+		t.asserteq(cmd->stackTest(), 1, "screen stack push/pop");
 	finish(t);
 }
 

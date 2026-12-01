@@ -1494,5 +1494,5 @@ deviations from the sections above, for review:
   `Explore.move` takes a caller-supplied roll.  `Game.startbattle`
   builds Battle/Flow state from an encounter step, and `Game.endbattle`
   copies loot/gold back and marks fixed/boss encounters.  The live app
-  has a minimal battle mode; the general stack is still mode-based, not
-  a full navigation stack.
+  has a minimal battle mode and a push/pop screen stack (Explore, Bag,
+  Log, Battle) with Back unwinding it.
