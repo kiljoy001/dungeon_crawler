@@ -190,35 +190,42 @@ glyph(c: int): array of int
 # Upload the 5x7 font once as an atlas, then draw scale-1 text with
 # the draw9 font/string operations.  Scale 2-3 stays on the rectangle
 # path until a scaled font is built.
-fontsetup(b: ref Batch)
+fontsetup(b: ref Batch, scale: int)
 {
-	if(b == nil || b.fontready)
+	if(b == nil || scale < 1 || scale > 3)
 		return;
+	bit := 1 << (scale-1);
+	if(b.fontready & bit)
+		return;
+	fontid := scale;
+	imgid := 1 + scale;
 	cols := 95;
-	cw := 5;
-	ch := 7;
+	cw := 5*scale;
+	ch := 7*scale;
 	aw := cols*cw;
 	atlas := array[aw*ch*4] of byte;
 	for(c := 32; c < 127; c++){
 		g := glyph(c);
 		gx := (c-32)*cw;
 		for(row := 0; row < 7; row++)
-			for(col := 0; col < 5; col++){
-				o := ((row*aw) + gx + col)*4;
+			for(col := 0; col < 5; col++)
 				if(g != nil && (g[row] & (16r10 >> col)) != 0){
-					atlas[o] = byte 255;
-					atlas[o+1] = byte 255;
-					atlas[o+2] = byte 255;
-					atlas[o+3] = byte 255;
+					for(sy := 0; sy < scale; sy++)
+						for(sx := 0; sx < scale; sx++){
+							o := (((row*scale+sy)*aw) +
+								gx + col*scale + sx)*4;
+							atlas[o] = byte 255;
+							atlas[o+1] = byte 255;
+							atlas[o+2] = byte 255;
+							atlas[o+3] = byte 255;
+						}
 				}
-			}
 	}
-
 	grow(b, 80);
 	buf := b.b;
 	o := b.n;
 	buf[o] = byte 'b'; o++;
-	o = put32(buf, o, b.imgid);
+	o = put32(buf, o, imgid);
 	o = put32(buf, o, 0);
 	buf[o] = byte 0; o++;
 	o = put32(buf, o, RGBA32);
@@ -227,7 +234,7 @@ fontsetup(b: ref Batch)
 	o = putrect(buf, o, 0, 0, aw, ch);
 	o = put32(buf, o, -1);
 	buf[o] = byte 'w'; o++;
-	o = put32(buf, o, b.imgid);
+	o = put32(buf, o, imgid);
 	o = putrect(buf, o, 0, 0, aw, ch);
 	b.n = o;
 	grow(b, len atlas);
@@ -236,26 +243,26 @@ fontsetup(b: ref Batch)
 	buf[o:] = atlas;
 	o += len atlas;
 	buf[o] = byte 'i'; o++;
-	o = put32(buf, o, b.fontid);
+	o = put32(buf, o, fontid);
 	o = put32(buf, o, 95);
 	buf[o] = byte ch; o++;
 	b.n = o;
-
 	for(c = 32; c < 127; c++){
 		grow(b, 48);
 		buf = b.b;
 		o = b.n;
 		buf[o] = byte 'l'; o++;
-		o = put32(buf, o, b.fontid);
-		o = put32(buf, o, b.imgid);
+		o = put32(buf, o, fontid);
+		o = put32(buf, o, imgid);
 		o = put16(buf, o, c);
 		o = putrect(buf, o, (c-32)*cw, 0, cw, ch);
 		o = putpoint(buf, o, 0, 0);
 		buf[o] = byte 0; o++;
-		buf[o] = byte 6; o++;
+		buf[o] = byte (6*scale); o++;
 		b.n = o;
 	}
-	b.fontready = 1;
+	b.fontready |= bit;
+
 }
 
 text(b: ref Batch, x, y, scale, color: int, s: string): int
@@ -270,43 +277,32 @@ text(b: ref Batch, x, y, scale, color: int, s: string): int
 			spaces = 0;
 	if(spaces)
 		return len s * 6 * scale;
-	if(scale == 1 && len s > 0){
-		fontsetup(b);
-		idx := array[len s] of int;
-		for(i = 0; i < len s; i++){
-			c := int s[i];
-			if(c < 32 || c > 126)
-				c = '?';
-			idx[i] = c;
-		}
-		grow(b, 64 + 2*len idx);
-		buf := b.b;
-		o := b.n;
-		buf[o] = byte 's'; o++;
-		o = put32(buf, o, 0);
-		o = put32(buf, o, 0);
-		o = put32(buf, o, b.fontid);
-		o = put32(buf, o, x);
-		o = put32(buf, o, y);
-		o = putrect(buf, o, 0, 0, b.w, b.h);
-		o = put32(buf, o, 0);
-		o = put32(buf, o, 0);
-		o = put16(buf, o, len idx);
-		for(i = 0; i < len idx; i++)
-			o = put16(buf, o, idx[i]);
-		b.n = o;
-		return len s * 6;
-	}
-	x0 := x;
+	fontsetup(b, scale);
+	idx := array[len s] of int;
 	for(i = 0; i < len s; i++){
-		g := glyph(int s[i]);
-		for(row := 0; g != nil && row < 7; row++)
-			for(col := 0; col < 5; col++)
-				if(g[row] & (16r10 >> col))
-					rect(b, x + col*scale, y + row*scale, scale, scale, color);
-		x += 6*scale;
+		c := int s[i];
+		if(c < 32 || c > 126)
+			c = '?';
+		idx[i] = c;
 	}
-	return x - x0;
+	grow(b, 64 + 2*len idx);
+	buf := b.b;
+	o := b.n;
+	buf[o] = byte 's'; o++;
+	o = put32(buf, o, 0);
+	o = put32(buf, o, 0);
+	o = put32(buf, o, scale);
+	o = put32(buf, o, x);
+	o = put32(buf, o, y);
+	o = putrect(buf, o, 0, 0, b.w, b.h);
+	o = put32(buf, o, 0);
+	o = put32(buf, o, 0);
+	o = put16(buf, o, len idx);
+	for(i = 0; i < len idx; i++)
+		o = put16(buf, o, idx[i]);
+	b.n = o;
+	return len s * 6 * scale;
+
 }
 
 textwidth(s: string, scale: int): int

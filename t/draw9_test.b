@@ -69,6 +69,14 @@ init(nil: ref Draw->Context, nil: list of string)
 	t.asserteq(findcmd(bytes[before:], 'w') >= 0, 1, "font atlas upload");
 	t.asserteq(findcmd(bytes[before:], 'i') >= 0, 1, "font header");
 
+	# Scale 2 uses its own atlas string operation.
+	before = len draw9->bytes(b);
+	used = draw9->text(b, 5, 20, 2, int 16rFFFFFFFF, "Hi");
+	t.asserteq(used, 24, "scale 2 advance");
+	bytes = draw9->bytes(b);
+	t.asserteq(findcmd(bytes[before:], 's') >= 0, 1, "scale 2 string op");
+	t.asserteq(findcmd(bytes[before:], 'w') >= 0, 1, "scale 2 atlas upload");
+
 	# Space advances without drawing.
 	before = len bytes;
 	used = draw9->text(b, 5, 6, 1, int 16rFFFFFFFF, " ");

@@ -1478,3 +1478,6 @@ deviations from the sections above, for review:
   recomputes equipment bonuses; `Game.use` applies heal, magic/psycho
   restore, cleanse and revive consumables.  The bag screen itself still
   needs tap-to-action wiring in the live app.
+- **Scaled atlases are generated per batch.**  Scales 1–3 each get
+  their own 5x7 atlas image/font pair and use `s`; the per-pixel text
+  path is gone.  The tests still exercise bytes, not pixels.
