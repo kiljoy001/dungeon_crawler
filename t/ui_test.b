@@ -17,6 +17,8 @@ include "ui.m";
 	Action: import ui;
 	A_MOVE, A_PARTY, A_INSPECT: import ui;
 	Title: import ui;
+	Menu: import ui;
+	M_SAVE, M_LOAD, M_NEW, M_QUIT: import ui;
 	Rect: import ui;
 
 
@@ -114,8 +116,21 @@ init(nil: ref Draw->Context, nil: list of string)
 	(act, stp) = ui->exploreTap(l, walk, ev, rng->new(big 1));
 	t.assert(act != nil && act.kind == A_INSPECT, "inspect action");
 
+	# Menu layout, hit testing and drawing.
+	checkMenu(t, 1024, 600);
+	checkMenu(t, 600, 1024);
+	checkMenu(t, 800, 500);
+	m := ui->menuLayout(600, 1024);
+	t.asserteq(ui->menuAction(m, m.rows[0].x+2, m.rows[0].y+2), M_SAVE, "menu save hit");
+	t.asserteq(ui->menuAction(m, m.rows[3].x+2, m.rows[3].y+2), M_QUIT, "menu quit hit");
+	t.assertseq(ui->menuName(M_LOAD), "load", "menu name load");
+	t.asserteq(ui->menuAction(m, 0, 0), -1, "menu miss");
+	b := draw9->new(600, 1024);
+	ui->drawMenu(b, m, M_LOAD);
+	t.assert(len draw9->bytes(b) > 0, "menu draws");
+
 	# Both screens produce draw9 batches.
-	b := draw9->new(1024, 600);
+	b = draw9->new(1024, 600);
 	l = ui->exploreLayout(1024, 600, 11, 7);
 	ui->drawExplore(b, l, walk);
 	t.assert(len draw9->bytes(b) > 0, "explore draws");
@@ -154,6 +169,21 @@ checkExplore(t: ref T, w, h, cols, rows: int)
 	t.asserteq(overlap(l.dpad[0], l.party), 0, "dpad/buttons");
 	t.asserteq(overlap(l.party, l.bag), 0, "party/bag");
 	t.asserteq(overlap(l.bag, l.menu), 0, "bag/menu");
+}
+
+checkMenu(t: ref T, w, h: int)
+{
+	m := ui->menuLayout(w, h);
+	t.assert(m != nil, "menu layout");
+	if(m == nil)
+		return;
+	t.asserteq(inrect(m.header, w, h), 1, "menu header");
+	t.asserteq(len m.rows, 4, "menu rows");
+	for(i := 0; i < 4; i++){
+		t.asserteq(inrect(m.rows[i], w, h), 1, "menu row inside");
+		if(i > 0)
+			t.asserteq(overlap(m.rows[i-1], m.rows[i]), 0, "menu rows separate");
+	}
 }
 
 checkTitle(t: ref T, w, h: int)

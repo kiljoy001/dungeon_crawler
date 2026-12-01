@@ -15,6 +15,7 @@ Ui: module
 	};
 
 	A_NONE, A_MOVE, A_PARTY, A_BAG, A_MENU, A_INSPECT: con iota;
+	M_SAVE, M_LOAD, M_NEW, M_QUIT: con iota;
 
 	Action: adt
 	{
@@ -37,10 +38,21 @@ Ui: module
 		rows: array of Rect;	# New run, Continue, About
 	};
 
+	Menu: adt
+	{
+		w, h: int;
+		header: Rect;
+		rows: array of Rect;	# Save, Load, New run, Quit
+	};
+
 	exploreLayout:	fn(w, h, cols, rows: int): ref Layout;
 	titleLayout:	fn(w, h: int): ref Title;
+	menuLayout:	fn(w, h: int): ref Menu;
+	menuAction:	fn(m: ref Menu, x, y: int): int;
+	menuName:	fn(i: int): string;
 
 	drawTitle:	fn(b: ref Draw9->Batch, t: ref Title);
+	drawMenu:	fn(b: ref Draw9->Batch, m: ref Menu, selected: int);
 	drawExplore:	fn(b: ref Draw9->Batch, l: ref Layout, w: ref Explore->Walk);
 	exploreTap:	fn(l: ref Layout, w: ref Explore->Walk,
 			ev: ref Input->Event, rng: ref Rng->State):

@@ -15,4 +15,5 @@ Game: module
 	loadrun:	fn(cat: ref Data->Catalog, dir: string): (ref State, string);
 	save:	fn(g: ref State, dir: string): string;
 	move:	fn(g: ref State, dx, dy: int): ref Explore->Step;
+	menu:	fn(g: ref State, action, dir: string): (ref State, string);
 };

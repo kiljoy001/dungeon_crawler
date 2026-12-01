@@ -105,6 +105,63 @@ titleLayout(w, h: int): ref Title
 	return ref Title(w, h, title, subtitle, rows);
 }
 
+menuLayout(w, h: int): ref Menu
+{
+	if(w < 1) w = 1;
+	if(h < 1) h = 1;
+	hh := clamp(h/14, 28, 44);
+	rw := w * 2 / 3;
+	rh := clamp(h/12, 34, 52);
+	gap := 10;
+	ry := h / 3;
+	rows := array[4] of Rect;
+	for(i := 0; i < 4; i++)
+		rows[i] = rect(w/6, ry + i*(rh+gap), rw, rh);
+	return ref Menu(w, h, rect(0, 0, w, hh), rows);
+}
+
+menuAction(m: ref Menu, x, y: int): int
+{
+	if(m == nil)
+		return -1;
+	for(i := 0; i < len m.rows; i++)
+		if(inrect(m.rows[i], x, y))
+			return i;
+	return -1;
+}
+
+menuName(i: int): string
+{
+	case i {
+	M_SAVE =>	return "save";
+	M_LOAD =>	return "load";
+	M_NEW =>	return "new";
+	M_QUIT =>	return "quit";
+	}
+	return "";
+}
+
+drawMenu(b: ref d9->Batch, m: ref Menu, selected: int)
+{
+	if(d9 == nil)
+		d9 = load Draw9 Draw9->PATH;
+	if(b == nil || m == nil)
+		return;
+	d9->rect(b, 0, 0, m.w, m.h, BG);
+	d9->rect(b, 0, 0, m.w, m.header.h, ACCENT);
+	d9->text(b, 10, 8, 2, FG, "MENU");
+	labels := array[4] of string;
+	labels[0] = "SAVE";
+	labels[1] = "LOAD";
+	labels[2] = "NEW RUN";
+	labels[3] = "QUIT";
+	for(i := 0; i < 4; i++)
+		drawButton(b, m.rows[i], labels[i], 2);
+	if(selected >= 0 && selected < 4)
+		d9->rect(b, m.rows[selected].x, m.rows[selected].y, 4,
+			m.rows[selected].h, FG);
+}
+
 drawButton(b: ref d9->Batch, r: Rect, label: string, scale: int)
 {
 	if(d9 == nil)

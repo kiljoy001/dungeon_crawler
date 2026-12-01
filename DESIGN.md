@@ -1437,3 +1437,8 @@ deviations from the sections above, for review:
   living targets, runs enemy turns after the party action, and supports
   cancel.  The Battle screen's command buttons are still visual-only;
   connecting screen taps to `Flow` is app-layer work.
+- **Menu save/load is wired.**  `Ui.menuLayout`/`drawMenu`/`menuAction`
+  expose Save, Load, New run and Quit; `Game.menu` maps `save` and
+  `load` to the two-slot save path and returns the restored run for
+  Load.  New run and Quit are recognized but not implemented, and the
+  screen stack/live app loop still decide when the Menu is shown.

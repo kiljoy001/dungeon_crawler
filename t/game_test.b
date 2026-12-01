@@ -89,6 +89,21 @@ init(nil: ref Draw->Context, nil: list of string)
 			t.assertseq(g2.walk.state.seen[1], g.walk.state.seen[1],
 				"seen persisted");
 		}
+
+		# Menu save/load follows the same two-slot path.
+		step = game->move(g, 1, 0);
+		t.assert(step != nil, "menu move before save");
+		(gm, em) := game->menu(g, "save", dir);
+		t.assert(gm != nil && em == nil, "menu save");
+		step = game->move(g, 1, 0);
+		t.assert(step != nil, "menu move after save");
+		(gm2, em2) := game->menu(g, "load", dir);
+		t.assert(gm2 != nil && em2 == nil, "menu load");
+		if(gm2 != nil)
+			t.asserteq(gm2.walk.x, g.walk.x - 1, "menu load restores position");
+		(gm3, em3) := game->menu(g, "quit", dir);
+		t.assert(gm3 != nil && em3 != nil, "unknown menu action refused");
+
 	}
 
 	(nilgame, e4) := game->loadrun(cat, "/tmp/vault-game-nope");

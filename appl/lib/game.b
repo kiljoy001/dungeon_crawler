@@ -83,6 +83,22 @@ save(g: ref State, dir: string): string
 	return savemod->store(dir, g.run);
 }
 
+menu(g: ref State, action, dir: string): (ref State, string)
+{
+	inits();
+	if(g == nil)
+		return (nil, "game: no run");
+	if(action == "save"){
+		e := save(g, dir);
+		if(e != nil)
+			return (g, e);
+		return (g, nil);
+	}
+	if(action == "load")
+		return loadrun(g.cat, dir);
+	return (g, "game: unknown menu action");
+}
+
 move(g: ref State, dx, dy: int): ref Explore->Step
 {
 	inits();
