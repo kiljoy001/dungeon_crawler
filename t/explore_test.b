@@ -121,6 +121,14 @@ init(nil: ref Draw->Context, nil: list of string)
 	w = explore->newat(fl, 7, 4);
 	ret = explore->move(w, 0, 1, rng->new(big 1));
 	t.asserteq(ret.kind, STAIRS, "stairs trigger");
+	cis := data->findfloor(cat, "cistern");
+	next := explore->descend(w, cis);
+	t.assert(next != nil, "descend returns next walk");
+	if(next != nil){
+		t.assertseq(next.state.id, "cistern", "descended floor");
+		t.asserteq(next.x, 1, "next entrance x");
+		t.assertseq(w.state.id, "upper-stair", "old floor state kept");
+	}
 
 	# Boss on the last floor.
 	bossf := data->findfloor(cat, "ash-vault");

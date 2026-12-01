@@ -147,6 +147,13 @@ randomencounter(w: ref Walk, rng: ref Rng->State): string
 	return "";
 }
 
+descend(w: ref Walk, next: ref Data->Floor): ref Walk
+{
+	if(w == nil || next == nil)
+		return nil;
+	return new(next);
+}
+
 newstate(f: ref Data->Floor, st: ref FloorState, x, y, steps, calm: int): ref Walk
 {
 	if(f == nil || st == nil)

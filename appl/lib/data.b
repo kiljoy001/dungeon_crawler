@@ -238,6 +238,52 @@ parsechests(s: string): list of (int, string)
 	return out;
 }
 
+
+getrow(rows: list of string, y: int): string
+{
+	for(; y > 0 && rows != nil; y--)
+		rows = tl rows;
+	if(rows == nil)
+		return "";
+	return hd rows;
+}
+
+reachable(rows: list of string, width, height, start: int): array of int
+{
+	vis := array[width * height] of int;
+	queue := array[width * height] of int;
+	head := 0;
+	tail := 0;
+	queue[tail++] = start;
+	vis[start] = 1;
+	while(head < tail){
+		idx := queue[head++];
+		x := idx % width;
+		y := idx / width;
+		for(d := 0; d < 4; d++){
+			nx := x;
+			ny := y;
+			if(d == 0) nx++;
+			else if(d == 1) nx--;
+			else if(d == 2) ny++;
+			else ny--;
+			if(nx < 0 || ny < 0 || nx >= width || ny >= height)
+				continue;
+			nidx := ny * width + nx;
+			if(vis[nidx])
+				continue;
+			row := getrow(rows, ny);
+			if(nx >= len row)
+				continue;
+			if(row[nx] == '#' || row[nx] == '~')
+				continue;
+			vis[nidx] = 1;
+			queue[tail++] = nidx;
+		}
+	}
+	return vis;
+}
+
 parsefloor(e: ref Vtab->Entry): ref Floor
 {
 	return ref Floor(vtab->get(e, "id"), vtab->get(e, "name"),
@@ -468,6 +514,25 @@ check(cat: ref Catalog): string
 		}
 		if(nchest != t)
 			return "floor "+f.id+": chest count";
+		start := -1;
+		for(y = 0; y < f.height && start < 0; y++){
+			row := getrow(rows, y);
+			for(x := 0; x < len row; x++)
+				if(row[x] == 'E'){
+					start = y * f.width + x;
+					break;
+				}
+		}
+		if(start < 0)
+			return "floor "+f.id+": no entrance";
+		vis := reachable(rows, f.width, f.height, start);
+		for(y = 0; y < f.height; y++){
+			row := getrow(rows, y);
+			for(x := 0; x < len row; x++)
+				if((row[x] == 'T' || row[x] == '!' || row[x] == '>' || row[x] == 'B') &&
+					!vis[y * f.width + x])
+					return "floor "+f.id+": unreachable special cell";
+		}
 		for(wl := f.encounters; wl != nil; wl = tl wl){
 			(eid, weight) := hd wl;
 			if(weight <= 0 || findenemy(cat, eid) == nil)

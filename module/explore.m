@@ -33,6 +33,7 @@ Explore: module
 	new:	fn(f: ref Data->Floor): ref Walk;
 	newat:	fn(f: ref Data->Floor, x, y: int): ref Walk;
 	newstate:	fn(f: ref Data->Floor, st: ref FloorState, x, y, steps, calm: int): ref Walk;
+	descend:	fn(w: ref Walk, next: ref Data->Floor): ref Walk;
 	move:	fn(w: ref Walk, dx, dy: int, rng: ref Rng->State): ref Step;
 	markbattle:	fn(w: ref Walk, index: int, won: int);
 	markboss:	fn(w: ref Walk, won: int);
