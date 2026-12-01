@@ -1498,9 +1498,16 @@ deviations from the sections above, for review:
   `Explore.move` takes a caller-supplied roll.  `Game.startbattle`
   builds Battle/Flow state from an encounter step, and `Game.endbattle`
   copies loot/gold back and marks fixed/boss encounters.  The live app
-  has a minimal battle mode and a push/pop screen stack (Explore, Bag,
-  Log, Battle) with Back unwinding it.
+  has a minimal battle mode and a push/pop screen stack (Explore, Party,
+  Bag, Log, Dialog, Battle) with Back unwinding it.
 - **The battle screen is its own module.**  `BattleUI` computes a
   layout, draws bars/commands and resolves taps for command, ability or
   item lists, and unit targets.  `battleui_test` drives attack, magic
   and item flows; `app_test` checks the app's tap dispatch uses it.
+- **The app uses the shared Ui/Screen layouts.**  Explore comes from
+  `Ui.exploreLayout`/`drawExplore`/`exploreTap`; bag, log and party come
+  from `Screen`.  `exploreTap` now reports intent (direction, panel
+  button) instead of mutating, so `Game.move` remains the only writer.
+  `Screen.tapBag`/`tapLog`/`tapParty` own their hotspots, and
+  `drawBag` takes a member for the equipment panel.  The app keeps no
+  private explore/bag/log layout types.

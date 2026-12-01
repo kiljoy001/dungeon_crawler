@@ -1,5 +1,9 @@
 implement BattleUI;
 
+include "game.m";
+
+include "draw9.m";
+
 include "battleui.m";
 
 d9: Draw9;

@@ -1,6 +1,3 @@
-include "draw9.m";
-include "flow.m";
-
 Screen: module
 {
 	PATH: con "/dis/lib/vault/screen.dis";
@@ -32,6 +29,14 @@ Screen: module
 		header, body, entries, detail: Rect;
 		rows: array of Rect;
 		equip: array of Rect;	# weapon, armor, charm
+		use: Rect;
+	};
+
+	B_SELECT, B_USE, B_EQUIP: con iota;
+
+	BagAction: adt
+	{
+		kind, index: int;
 	};
 
 	LogLayout: adt
@@ -53,16 +58,20 @@ Screen: module
 	bagLayout:	fn(w, h, items: int): ref BagLayout;
 	drawBag:	fn(b: ref Draw9->Batch, l: ref BagLayout,
 			bag: list of (string, int), cat: ref Data->Catalog,
-			party: array of ref PartyMember, selected: int);
+			party: array of ref PartyMember, selected, member: int);
+	tapBag:		fn(l: ref BagLayout, items, selected: int,
+			x, y: int): ref BagAction;
 
 	logLayout:	fn(w, h, lines: int): ref LogLayout;
 	drawLog:	fn(b: ref Draw9->Batch, l: ref LogLayout,
 			lines: list of string, selected: int);
+	tapLog:		fn(l: ref LogLayout, x, y: int): int;
 
 	partyLayout:	fn(w, h, members: int): ref PartyLayout;
 	drawParty:	fn(b: ref Draw9->Batch, l: ref PartyLayout,
 			party: array of ref PartyMember, selected: int,
 			cat: ref Data->Catalog);
+	tapParty:	fn(l: ref PartyLayout, x, y: int): int;
 
 	battleLayout:	fn(w, h: int): ref BattleLayout;
 	drawBattle:	fn(b: ref Draw9->Batch, l: ref BattleLayout,

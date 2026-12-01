@@ -1,9 +1,14 @@
 implement Ui;
 
+include "draw9.m";
+
+include "input.m";
+
+include "explore.m";
+
 include "ui.m";
 
 d9: Draw9;
-exploremod: Explore;
 
 BG:	con int 16r101018FF;
 CARD:	con int 16r202030FF;
@@ -76,15 +81,16 @@ exploreLayout(w, h, cols, rows: int): ref Layout
 	g := 10;
 	bh := 34;
 	by := panel.y + panel.h - 12 - bh;
-	bw := (panel.w - 2*g - 16) / 3;
+	bw := (panel.w - 2*g - 3*8) / 4;
 	if(bw < 12)
 		bw = 12;
 	party := rect(panel.x + g, by, bw, bh);
 	bag := rect(party.x + bw + 8, by, bw, bh);
-	menu := rect(bag.x + bw + 8, by, bw, bh);
+	log := rect(bag.x + bw + 8, by, bw, bh);
+	menu := rect(log.x + bw + 8, by, bw, bh);
 
 	return ref Layout(w, h, land, rect(0, 0, w, hh), mapr, panel,
-		cell, mx, my, dpad, party, bag, menu);
+		cell, mx, my, dpad, party, bag, log, menu);
 }
 
 titleLayout(w, h: int): ref Title
@@ -231,6 +237,7 @@ drawExplore(b: ref d9->Batch, l: ref Layout, w: ref Explore->Walk)
 	drawButton(b, l.dpad[LEFT], "LT", 1);
 	drawButton(b, l.party, "PARTY", 1);
 	drawButton(b, l.bag, "BAG", 1);
+	drawButton(b, l.log, "LOG", 1);
 	drawButton(b, l.menu, "MENU", 1);
 }
 
@@ -244,13 +251,12 @@ action(kind, dx, dy: int): ref Action
 	return ref Action(kind, dx, dy);
 }
 
-exploreTap(l: ref Layout, w: ref Explore->Walk, ev: ref Input->Event,
-	roll: int): (ref Action, ref Explore->Step)
+exploreTap(l: ref Layout, w: ref Explore->Walk, ev: ref Input->Event): ref Action
 {
 	if(l == nil || w == nil || ev == nil)
-		return (nil, nil);
+		return nil;
 	if(ev.kind != Input->TAP && ev.kind != Input->HOLD)
-		return (nil, nil);
+		return nil;
 
 	for(d := 0; d < 4; d++)
 		if(inrect(l.dpad[d], ev.x, ev.y)){
@@ -262,33 +268,31 @@ exploreTap(l: ref Layout, w: ref Explore->Walk, ev: ref Input->Event,
 			DOWN =>	dy = 1;
 			LEFT =>	dx = -1;
 			}
-			if(exploremod == nil)
-				exploremod = load Explore Explore->PATH;
-			return (action(A_MOVE, dx, dy), exploremod->move(w, dx, dy, roll));
+			return action(A_MOVE, dx, dy);
 		}
 	if(inrect(l.party, ev.x, ev.y))
-		return (action(A_PARTY, 0, 0), nil);
+		return action(A_PARTY, 0, 0);
 	if(inrect(l.bag, ev.x, ev.y))
-		return (action(A_BAG, 0, 0), nil);
+		return action(A_BAG, 0, 0);
+	if(inrect(l.log, ev.x, ev.y))
+		return action(A_LOG, 0, 0);
 	if(inrect(l.menu, ev.x, ev.y))
-		return (action(A_MENU, 0, 0), nil);
+		return action(A_MENU, 0, 0);
 
 	if(inrect(l.map, ev.x, ev.y)){
 		x := (ev.x - l.mx) / l.cell;
 		y := (ev.y - l.my) / l.cell;
 		if(x < 0 || y < 0 || y >= len w.rows || x >= len w.rows[y])
-			return (nil, nil);
+			return nil;
 		dx := x - w.x;
 		dy := y - w.y;
 		if(dx == 0 && dy == 0)
-			return (action(A_INSPECT, 0, 0), nil);
+			return action(A_INSPECT, 0, 0);
 		if(abs(dx) + abs(dy) != 1)
-			return (nil, nil);
-		if(exploremod == nil)
-			exploremod = load Explore Explore->PATH;
-		return (action(A_MOVE, dx, dy), exploremod->move(w, dx, dy, roll));
+			return nil;
+		return action(A_MOVE, dx, dy);
 	}
-	return (nil, nil);
+	return nil;
 }
 
 abs(v: int): int

@@ -26,6 +26,7 @@ Cmd: module {
 	stackTest: fn(): int;
 	battleTest: fn(g: ref Game->State, w, h: int): int;
 	dialogTest: fn(r: ref Dialog->Runner, w, h: int): int;
+	uiTest: fn(w, h: int): int;
 };
 
 ntext: con "schema=dialog\n"+
@@ -114,6 +115,8 @@ init(nil: ref Draw->Context, nil: list of string)
 	}
 	if(cmd != nil)
 		t.asserteq(cmd->stackTest(), 1, "screen stack push/pop");
+	if(cmd != nil)
+		t.asserteq(cmd->uiTest(1024, 600), 1, "app ui module dispatch");
 	finish(t);
 }
 

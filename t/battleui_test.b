@@ -9,6 +9,10 @@ include "testing.m";
 	testing: Testing;
 	T: import testing;
 
+include "game.m";
+
+include "draw9.m";
+
 include "battleui.m";
 	bui: BattleUI;
 	Layout: import bui;

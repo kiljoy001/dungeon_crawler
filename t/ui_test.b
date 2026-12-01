@@ -9,17 +9,23 @@ include "testing.m";
 	testing: Testing;
 	T: import testing;
 
+include "draw9.m";
+	draw9: Draw9;
+
+include "input.m";
+
+include "explore.m";
+	explore: Explore;
+
 include "ui.m";
 	ui: Ui;
-	draw9: Draw9;
-	explore: Explore;
 
 include "data.m";
 	data: Data;
 
 	Layout: import ui;
 	Action: import ui;
-	A_MOVE, A_PARTY, A_INSPECT: import ui;
+	A_MOVE, A_PARTY, A_BAG, A_LOG, A_MENU, A_INSPECT: import ui;
 	Title: import ui;
 	Menu: import ui;
 	M_SAVE, M_LOAD, M_NEW, M_QUIT: import ui;
@@ -76,45 +82,62 @@ init(nil: ref Draw->Context, nil: list of string)
 	checkTitle(t, 600, 1024);
 	checkTitle(t, 800, 500);
 
-	# Explore taps go through the headless core.
+	# Explore taps report intent; Game owns the state change.
 	l = ui->exploreLayout(1024, 600, 11, 7);
 	walk = explore->new(fl);
 	right := l.dpad[1];
 	ev := ref Input->Event(Input->TAP,
 		right.x + right.w/2, right.y + right.h/2, 0, 0, 0, 0, "");
-	(act, stp) := ui->exploreTap(l, walk, ev, 12345);
+	act := ui->exploreTap(l, walk, ev);
 	t.assert(act != nil && act.kind == A_MOVE, "dpad action");
-	t.assert(stp != nil, "dpad step");
-	t.asserteq(walk.x, 2, "dpad moved x");
+	t.asserteq(act.dx, 1, "dpad right dx");
+	t.asserteq(act.dy, 0, "dpad right dy");
+	t.asserteq(walk.x, 1, "dpad does not move");
 
-	# A map tap on an adjacent cell moves one step.
+	# A map tap on an adjacent cell reports that delta.
 	walk = explore->new(fl);
 	mx := l.mx + 2*l.cell + l.cell/2;
 	my := l.my + 1*l.cell + l.cell/2;
 	ev = ref Input->Event(Input->TAP, mx, my, 0, 0, 0, 0, "");
-	(act, stp) = ui->exploreTap(l, walk, ev, 12345);
+	act = ui->exploreTap(l, walk, ev);
 	t.assert(act != nil && act.kind == A_MOVE, "map action");
-	t.asserteq(walk.x, 2, "map moved x");
+	t.asserteq(act.dx, 1, "map dx");
+	t.asserteq(act.dy, 0, "map dy");
+	t.asserteq(walk.x, 1, "map does not move");
 
 	# Non-adjacent map taps and the panel buttons.
 	walk = explore->new(fl);
 	ev = ref Input->Event(Input->TAP,
 		l.mx + 5*l.cell + l.cell/2, l.my + 1*l.cell + l.cell/2,
 		0, 0, 0, 0, "");
-	(act, stp) = ui->exploreTap(l, walk, ev, 12345);
-	t.assert(act == nil && stp == nil, "non-adjacent tap ignored");
+	act = ui->exploreTap(l, walk, ev);
+	t.assert(act == nil, "non-adjacent tap ignored");
 	ev = ref Input->Event(Input->TAP,
 		l.party.x + l.party.w/2, l.party.y + l.party.h/2,
 		0, 0, 0, 0, "");
-	(act, stp) = ui->exploreTap(l, walk, ev, 12345);
+	act = ui->exploreTap(l, walk, ev);
 	t.assert(act != nil && act.kind == A_PARTY, "party button");
-	t.assert(stp == nil, "party no step");
+	ev = ref Input->Event(Input->TAP,
+		l.bag.x + l.bag.w/2, l.bag.y + l.bag.h/2,
+		0, 0, 0, 0, "");
+	act = ui->exploreTap(l, walk, ev);
+	t.assert(act != nil && act.kind == A_BAG, "bag button");
+	ev = ref Input->Event(Input->TAP,
+		l.log.x + l.log.w/2, l.log.y + l.log.h/2,
+		0, 0, 0, 0, "");
+	act = ui->exploreTap(l, walk, ev);
+	t.assert(act != nil && act.kind == A_LOG, "log button");
+	ev = ref Input->Event(Input->TAP,
+		l.menu.x + l.menu.w/2, l.menu.y + l.menu.h/2,
+		0, 0, 0, 0, "");
+	act = ui->exploreTap(l, walk, ev);
+	t.assert(act != nil && act.kind == A_MENU, "menu button");
 
 	# Holding the player's cell inspects instead of moving.
 	ev = ref Input->Event(Input->HOLD,
 		l.mx + walk.x*l.cell + l.cell/2, l.my + walk.y*l.cell + l.cell/2,
 		0, 0, 0, 0, "");
-	(act, stp) = ui->exploreTap(l, walk, ev, 12345);
+	act = ui->exploreTap(l, walk, ev);
 	t.assert(act != nil && act.kind == A_INSPECT, "inspect action");
 
 	# Menu layout, hit testing and drawing.
@@ -162,6 +185,7 @@ checkExplore(t: ref T, w, h, cols, rows: int)
 	t.asserteq(inrect(l.dpad[3], w, h), 1, "dpad left inside");
 	t.asserteq(inrect(l.party, w, h), 1, "party inside");
 	t.asserteq(inrect(l.bag, w, h), 1, "bag inside");
+	t.asserteq(inrect(l.log, w, h), 1, "log inside");
 	t.asserteq(inrect(l.menu, w, h), 1, "menu inside");
 	t.asserteq(overlap(l.dpad[0], l.dpad[1]), 0, "dpad up/right");
 	t.asserteq(overlap(l.dpad[1], l.dpad[2]), 0, "dpad right/down");
@@ -169,7 +193,8 @@ checkExplore(t: ref T, w, h, cols, rows: int)
 	t.asserteq(overlap(l.dpad[3], l.dpad[0]), 0, "dpad left/up");
 	t.asserteq(overlap(l.dpad[0], l.party), 0, "dpad/buttons");
 	t.asserteq(overlap(l.party, l.bag), 0, "party/bag");
-	t.asserteq(overlap(l.bag, l.menu), 0, "bag/menu");
+	t.asserteq(overlap(l.bag, l.log), 0, "bag/log");
+	t.asserteq(overlap(l.log, l.menu), 0, "log/menu");
 }
 
 checkMenu(t: ref T, w, h: int)

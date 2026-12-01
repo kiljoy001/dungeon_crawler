@@ -1,6 +1,3 @@
-include "game.m";
-include "draw9.m";
-
 BattleUI: module
 {
 	PATH: con "/dis/lib/vault/battleui.dis";

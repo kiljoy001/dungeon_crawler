@@ -9,11 +9,19 @@ include "testing.m";
 	testing: Testing;
 	T: import testing;
 
+include "draw9.m";
+	draw9: Draw9;
+
+include "flow.m";
+	flow: Flow;
+
 include "screen.m";
 	screen: Screen;
 	PartyMember: import screen;
 	PartyLayout: import screen;
 	BagLayout: import screen;
+	BagAction: import screen;
+	B_SELECT, B_USE, B_EQUIP: import screen;
 	LogLayout: import screen;
 	Rect: import screen;
 
@@ -24,9 +32,7 @@ ScreenTest: module {
 stderr: ref Sys->FD;
 data: Data;
 rules: Rules;
-draw9: Draw9;
 battle: Battle;
-flow: Flow;
 rng: Rng;
 cat: ref Data->Catalog;
 
@@ -98,14 +104,35 @@ init(nil: ref Draw->Context, nil: list of string)
 	bagl := screen->bagLayout(1024, 600, 2);
 	checkBag(t, bagl, 1024, 600, 2);
 	b = draw9->new(1024, 600);
-	screen->drawBag(b, bagl, bag, cat, party, 0);
+	screen->drawBag(b, bagl, bag, cat, party, 0, 1);
 	t.assert(len draw9->bytes(b) > 0, "bag draws");
+
+	# Bag taps select rows or act on the selected item.
+	a := screen->tapBag(bagl, 2, 0, bagl.rows[1].x + 2, bagl.rows[1].y + 2);
+	t.assert(a != nil && a.kind == B_SELECT, "bag row select kind");
+	t.asserteq(a.index, 1, "bag row select index");
+	a = screen->tapBag(bagl, 2, 0, bagl.use.x + 2, bagl.use.y + 2);
+	t.assert(a != nil && a.kind == B_USE, "bag use kind");
+	t.asserteq(a.index, 0, "bag use keeps selection");
+	a = screen->tapBag(bagl, 2, 0, bagl.equip[1].x + 2, bagl.equip[1].y + 2);
+	t.assert(a != nil && a.kind == B_EQUIP, "bag equip kind");
+	t.asserteq(a.index, 0, "bag equip keeps selection");
+	t.assert(screen->tapBag(bagl, 2, 0, 0, 0) == nil, "bag miss");
+
 	lg := screen->logLayout(600, 1024, 4);
 	checkLog(t, lg, 600, 1024, 4);
 	b = draw9->new(600, 1024);
 	loglines := "first line" :: "second line" :: "third line" :: nil;
 	screen->drawLog(b, lg, loglines, 1);
 	t.assert(len draw9->bytes(b) > 0, "log draws");
+	t.asserteq(screen->tapLog(lg, lg.rows[2].x + 2, lg.rows[2].y + 2), 2,
+		"log row tap");
+	t.asserteq(screen->tapLog(lg, 0, 0), -1, "log miss");
+
+	pl := screen->partyLayout(1024, 600, 3);
+	t.asserteq(screen->tapParty(pl, pl.tab[2].x + 2, pl.tab[2].y + 2), 2,
+		"party tab tap");
+	t.asserteq(screen->tapParty(pl, 0, 0), -1, "party miss");
 
 	# Battle layout and drawing with pools and six commands.
 	bp := array[1] of ref Battle->Member;
@@ -168,6 +195,7 @@ checkBag(t: ref T, l: ref BagLayout, w, h, n: int)
 	t.asserteq(inrect(l.header, w, h), 1, "bag header");
 	t.asserteq(inrect(l.entries, w, h), 1, "bag entries");
 	t.asserteq(inrect(l.detail, w, h), 1, "bag detail");
+	t.asserteq(inrect(l.use, w, h), 1, "bag use button");
 	t.asserteq(len l.rows, n, "bag rows");
 	for(i := 0; i < n; i++)
 		t.asserteq(inrect(l.rows[i], w, h), 1, "bag row inside");

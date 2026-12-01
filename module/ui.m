@@ -1,7 +1,3 @@
-include "draw9.m";
-include "input.m";
-include "explore.m";
-
 Ui: module
 {
 	PATH: con "/dis/lib/vault/ui.dis";
@@ -14,7 +10,7 @@ Ui: module
 		x, y, w, h: int;
 	};
 
-	A_NONE, A_MOVE, A_PARTY, A_BAG, A_MENU, A_INSPECT: con iota;
+	A_NONE, A_MOVE, A_PARTY, A_BAG, A_LOG, A_MENU, A_INSPECT: con iota;
 	M_SAVE, M_LOAD, M_NEW, M_QUIT: con iota;
 
 	Action: adt
@@ -28,7 +24,7 @@ Ui: module
 		header, map, panel: Rect;
 		cell, mx, my: int;	# map cell size and origin
 		dpad: array of Rect;	# UP, RIGHT, DOWN, LEFT
-		party, bag, menu: Rect;
+		party, bag, log, menu: Rect;
 	};
 
 	Title: adt
@@ -54,7 +50,7 @@ Ui: module
 	drawTitle:	fn(b: ref Draw9->Batch, t: ref Title);
 	drawMenu:	fn(b: ref Draw9->Batch, m: ref Menu, selected: int);
 	drawExplore:	fn(b: ref Draw9->Batch, l: ref Layout, w: ref Explore->Walk);
+	# Hit-test only; the caller applies the action (Game owns movement).
 	exploreTap:	fn(l: ref Layout, w: ref Explore->Walk,
-			ev: ref Input->Event, roll: int):
-			(ref Action, ref Explore->Step);
+			ev: ref Input->Event): ref Action;
 };

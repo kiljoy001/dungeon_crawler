@@ -1,5 +1,9 @@
 implement Screen;
 
+include "draw9.m";
+
+include "flow.m";
+
 include "screen.m";
 
 d9: Draw9;
@@ -65,11 +69,13 @@ bagLayout(w, h, items: int): ref BagLayout
 	ey := detail.y + detail.h - 3*34 - 8;
 	for(i = 0; i < 3; i++)
 		equip[i] = rect(detail.x + 8, ey + i*34, detail.w - 16, 28);
-	return ref BagLayout(w, h, header, body, entries, detail, rows, equip);
+	use := rect(detail.x + 8, detail.y + 76, 80, 28);
+	return ref BagLayout(w, h, header, body, entries, detail, rows, equip, use);
 }
 
 drawBag(b: ref d9->Batch, l: ref BagLayout, bag: list of (string, int),
-	cat: ref Data->Catalog, party: array of ref PartyMember, selected: int)
+	cat: ref Data->Catalog, party: array of ref PartyMember,
+	selected, member: int)
 {
 	inits();
 	if(b == nil || l == nil)
@@ -108,9 +114,9 @@ drawBag(b: ref d9->Batch, l: ref BagLayout, bag: list of (string, int),
 			d9->text(b, l.detail.x + 8, l.detail.y + 48, 1, FG, it.text);
 		}
 	}
-	if(party != nil && selected >= 0 && selected < len party &&
-		party[selected] != nil && party[selected].c != nil){
-		c := party[selected].c;
+	if(party != nil && member >= 0 && member < len party &&
+		party[member] != nil && party[member].c != nil){
+		c := party[member].c;
 		labels := array[3] of string;
 		labels[0] = "WEAPON " + c.weapon;
 		labels[1] = "ARMOR " + c.armor;
@@ -122,6 +128,26 @@ drawBag(b: ref d9->Batch, l: ref BagLayout, bag: list of (string, int),
 				labels[i]);
 		}
 	}
+	d9->rect(b, l.use.x, l.use.y, l.use.w, l.use.h, DIM);
+	d9->text(b, l.use.x + 6, l.use.y + 8, 1, FG, "USE");
+}
+
+tapBag(l: ref BagLayout, items, selected, x, y: int): ref BagAction
+{
+	if(l == nil)
+		return nil;
+	if(inrect(l.use, x, y))
+		return ref BagAction(B_USE, selected);
+	for(i := 0; i < len l.equip; i++)
+		if(inrect(l.equip[i], x, y))
+			return ref BagAction(B_EQUIP, selected);
+	n := items;
+	if(n > len l.rows)
+		n = len l.rows;
+	for(i = 0; i < n; i++)
+		if(inrect(l.rows[i], x, y))
+			return ref BagAction(B_SELECT, i);
+	return nil;
 }
 
 logLayout(w, h, lines: int): ref LogLayout
@@ -156,6 +182,16 @@ drawLog(b: ref d9->Batch, l: ref LogLayout, lines: list of string, selected: int
 		d9->text(b, l.rows[i].x + 8, l.rows[i].y + 7, 1, col, hd lines);
 		i++;
 	}
+}
+
+tapLog(l: ref LogLayout, x, y: int): int
+{
+	if(l == nil)
+		return -1;
+	for(i := 0; i < len l.rows; i++)
+		if(inrect(l.rows[i], x, y))
+			return i;
+	return -1;
 }
 
 partyLayout(w, h, members: int): ref PartyLayout
@@ -268,6 +304,16 @@ drawParty(b: ref d9->Batch, l: ref PartyLayout,
 		d9->text(b, l.abilities.x, y, 1, FG, s);
 		y += 18;
 	}
+}
+
+tapParty(l: ref PartyLayout, x, y: int): int
+{
+	if(l == nil)
+		return -1;
+	for(i := 0; i < len l.tab; i++)
+		if(inrect(l.tab[i], x, y))
+			return i;
+	return -1;
 }
 
 battleLayout(w, h: int): ref BattleLayout
