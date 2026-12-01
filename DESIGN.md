@@ -1425,3 +1425,9 @@ deviations from the sections above, for review:
   buttons in landscape (one row) and portrait (two columns).  Command
   selection is visual only; the screen is not wired to the app loop or
   battle action flow yet.
+- **Save/load is wired in `Game`, not the UI.**  `Game.loadrun` restores the
+  saved RNG, current floor, floor state and position; `Game.move` calls
+  `Explore.move` and syncs the run; `Game.save` writes the updated run
+  through the two-slot `Save` module.  The Menu screen and automatic
+  save-on-descent are still app-layer work.  `loadrun` is named that way
+  because `load` is a Limbo keyword.

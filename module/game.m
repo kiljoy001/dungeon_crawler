@@ -1,0 +1,18 @@
+include "save.m";
+
+Game: module
+{
+	PATH: con "/dis/lib/vault/game.dis";
+
+	State: adt
+	{
+		cat: ref Data->Catalog;
+		run: ref Save->Run;
+		walk: ref Explore->Walk;
+		rng: ref Rng->State;
+	};
+
+	loadrun:	fn(cat: ref Data->Catalog, dir: string): (ref State, string);
+	save:	fn(g: ref State, dir: string): string;
+	move:	fn(g: ref State, dx, dy: int): ref Explore->Step;
+};

@@ -1,0 +1,121 @@
+implement GameTest;
+
+include "sys.m";
+	sys: Sys;
+
+include "draw.m";
+
+include "testing.m";
+	testing: Testing;
+	T: import testing;
+
+include "game.m";
+	game: Game;
+	State: import game;
+
+GameTest: module {
+	init: fn(ctxt: ref Draw->Context, args: list of string);
+};
+
+stderr: ref Sys->FD;
+data: Data;
+rules: Rules;
+explore: Explore;
+save: Save;
+rng: Rng;
+dir: con "/tmp/vault-game-test";
+
+init(nil: ref Draw->Context, nil: list of string)
+{
+	sys = load Sys Sys->PATH;
+	stderr = sys->fildes(2);
+	testing = load Testing Testing->PATH;
+	game = load Game Game->PATH;
+	data = load Data Data->PATH;
+	rules = load Rules Rules->PATH;
+	explore = load Explore Explore->PATH;
+	save = load Save Save->PATH;
+	rng = load Rng Rng->PATH;
+	if(testing == nil || game == nil || data == nil || rules == nil ||
+		explore == nil || save == nil || rng == nil){
+		sys->fprint(stderr, "game_test: cannot load a module: %r\n");
+		raise "fail:load";
+	}
+	testing->init();
+	t := testing->newT("game");
+	mkdir(dir, 8r777);
+	clean();
+
+	(cat, err) := data->loaddir("/data");
+	if(err != nil){
+		t.assert(0, "load /data: "+err);
+		finish(t);
+		return;
+	}
+	fl := data->findfloor(cat, "upper-stair");
+	t.assert(fl != nil, "floor");
+	if(fl == nil){ finish(t); return; }
+	walk := explore->new(fl);
+	c := rules->newcharacter("Bram", "warden",
+		Rules->Stats(26, 16, 20, 14, 14), "cleave");
+	party := array[1] of ref Save->Member;
+	party[0] = ref Save->Member(c, "cleave" :: nil);
+	rs := rng->new(big 77);
+	st := rng->save(rs);
+	run := ref Save->Run(big 77, st, 0, fl.id, walk.x, walk.y,
+		walk.steps, walk.calm, 0, big 0, party, nil, walk.state :: nil);
+	e := save->store(dir, run);
+	t.assert(e == nil, "store setup");
+
+	(g, e2) := game->loadrun(cat, dir);
+	t.assert(g != nil && e2 == nil, "game load");
+	if(g != nil){
+		t.assertseq(g.walk.f.id, "upper-stair", "walk floor");
+		t.asserteq(g.walk.x, walk.x, "walk x");
+		t.asserteq(g.walk.y, walk.y, "walk y");
+		t.asserteq(len g.run.party, 1, "party preserved");
+
+		step := game->move(g, 1, 0);
+		t.assert(step != nil && step.kind == Explore->MOVED, "game move");
+		t.asserteq(g.walk.x, walk.x + 1, "walk moved");
+		e = game->save(g, dir);
+		t.assert(e == nil, "game save");
+
+		(g2, e3) := game->loadrun(cat, dir);
+		t.assert(g2 != nil && e3 == nil, "game reload");
+		if(g2 != nil){
+			t.asserteq(g2.walk.x, g.walk.x, "position persisted");
+			t.asserteq(g2.walk.y, g.walk.y, "position y persisted");
+			t.assertseq(g2.walk.state.seen[1], g.walk.state.seen[1],
+				"seen persisted");
+		}
+	}
+
+	(nilgame, e4) := game->loadrun(cat, "/tmp/vault-game-nope");
+	t.assert(nilgame == nil && e4 != nil, "missing save refused");
+
+	clean();
+	finish(t);
+}
+
+mkdir(path: string, perm: int)
+{
+	sys->create(path, Sys->OREAD, Sys->DMDIR|perm);
+}
+
+clean()
+{
+	sys->remove(dir+"/save.0");
+	sys->remove(dir+"/save.1");
+	sys->remove(dir+"/save.cur");
+}
+
+finish(t: ref T)
+{
+	if(testing->done(t)){
+		testing->summary(1, 0, 0);
+		return;
+	}
+	testing->summary(1, 1, 0);
+	raise "fail:game tests failed";
+}
