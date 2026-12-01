@@ -26,6 +26,7 @@ Vaultfall: module {
 	battleTest: fn(g: ref Game->State, w, h: int): int;
 	dialogTest: fn(r: ref Dialog->Runner, w, h: int): int;
 	uiTest: fn(w, h: int): int;
+	createTest: fn(): ref Game->State;
 };
 
 stderr: ref Sys->FD;
@@ -39,6 +40,11 @@ partysel: int;
 logsel: int;
 loglines: list of string;
 dlg: ref Dialog->Runner;
+cat: ref Data->Catalog;
+nextgame: ref Game->State;
+picks: array of int;
+pnames: array of int;
+partysz: int;
 data: Data;
 game: Game;
 draw9: Draw9;
@@ -50,7 +56,7 @@ dialogmod: Dialog;
 flowmod: Flow;
 battlemod: Battle;
 
-EXPLORE, BAG, LOG, BATTLE, DIALOG, PARTY: con iota;
+EXPLORE, BAG, LOG, BATTLE, DIALOG, PARTY, CREATE: con iota;
 
 BG:	con int 16r101018FF;
 CARD:	con int 16r202030FF;
@@ -98,7 +104,8 @@ init(nil: ref Draw->Context, args: list of string)
 		sys->fprint(stderr, "vaultfall: cannot load a module: %r\n");
 		return;
 	}
-	(cat, err) := data->loaddir(datadir);
+	(cat0, err) := data->loaddir(datadir);
+	cat = cat0;
 	if(err != nil){
 		sys->fprint(stderr, "vaultfall: data: %s\n", err);
 		return;
@@ -108,17 +115,18 @@ init(nil: ref Draw->Context, args: list of string)
 		return;
 	}
 	(g, err2) := game->loadrun(cat, savepath);
-	if(g == nil)
-		(g, err2) = game->newrun(cat, big 1);
-	if(g == nil){
-		sys->fprint(stderr, "vaultfall: cannot start: %s\n", err2);
-		return;
-	}
 	mode = EXPLORE;
 	screens = nil;
 	bagsel = 0;
 	partysel = 0;
 	logsel = 0;
+	if(g == nil){
+		initcreate();
+		mode = CREATE;
+		loglines = "Choose a party." :: nil;
+		run(nil);
+		return;
+	}
 	loglines = "A cold stair." :: nil;
 	run(g);
 }
@@ -130,6 +138,89 @@ bagTap(g: ref Game->State, kind, index, member: int): string
 	if(game == nil)
 		return "game module missing";
 	return game->bagAction(g, kind, index, member);
+}
+
+initcreate()
+{
+	picks = array[4] of int;
+	pnames = array[4] of int;
+	nc := data->callingcount(cat);
+	nn := data->namecount(cat);
+	for(i := 0; i < 4; i++){
+		if(nc > 0)
+			picks[i] = i % nc;
+		if(nn > 0)
+			pnames[i] = i % nn;
+	}
+	partysz = 3;
+}
+
+beginrun()
+{
+	callings: list of string;
+	names: list of string;
+	for(i := 0; i < partysz; i++){
+		c := data->callingat(cat, picks[i]);
+		if(c == nil){
+			logmsg("choose a calling");
+			return;
+		}
+		callings = appendstr(callings, c.id);
+		names = appendstr(names, data->nameat(cat, pnames[i]));
+	}
+	(ng, err) := game->newrunwith(cat, big 1, callings, names);
+	if(ng == nil){
+		logmsg(err);
+		return;
+	}
+	nextgame = ng;
+	mode = EXPLORE;
+	screens = nil;
+	bagsel = 0;
+	partysel = 0;
+}
+
+createTap(x, y, w, h: int)
+{
+	l := screenmod->createLayout(w, h, partysz);
+	a := screenmod->tapCreate(l, x, y);
+	if(a == nil)
+		return;
+	case a.kind {
+	Screen->C_CALLING =>
+		if(a.index >= 0 && a.index < partysz){
+			nc := data->callingcount(cat);
+			if(nc > 0)
+				picks[a.index] = (picks[a.index] + 1) % nc;
+		}
+	Screen->C_NAME =>
+		if(a.index >= 0 && a.index < partysz){
+			nn := data->namecount(cat);
+			if(nn > 0)
+				pnames[a.index] = (pnames[a.index] + 1) % nn;
+		}
+	Screen->C_SIZE =>
+		if(partysz == 3)
+			partysz = 4;
+		else
+			partysz = 3;
+	Screen->C_START =>
+		beginrun();
+	}
+}
+
+createTest(): ref Game->State
+{
+	if(cat == nil)
+		return nil;
+	initcreate();
+	picks[0] = 1;
+	pnames[0] = 4;
+	partysz = 3;
+	beginrun();
+	g := nextgame;
+	nextgame = nil;
+	return g;
 }
 
 stackTest(): int
@@ -257,6 +348,10 @@ run(g: ref Game->State)
 				continue;
 			}
 			if(ev.kind == Input->KEY && (ev.key == "back" || ev.key == "menu")){
+				if(mode == CREATE){
+					redraw(datafd, batch, g, w, h);
+					continue;
+				}
 				if(ev.key == "back" && mode == BATTLE){
 					if(g.flow != nil && flowmod->modeof(g.flow) != Flow->OVER)
 						flowmod->cancel(g.flow);
@@ -271,6 +366,10 @@ run(g: ref Game->State)
 			}
 			if(ev.kind == Input->TAP || ev.kind == Input->HOLD){
 				tap(g, ev, w, h);
+				if(nextgame != nil){
+					g = nextgame;
+					nextgame = nil;
+				}
 				redraw(datafd, batch, g, w, h);
 			}
 		}
@@ -295,6 +394,10 @@ popscreen()
 
 tap(g: ref Game->State, ev: ref Input->Event, w, h: int)
 {
+	if(mode == CREATE){
+		createTap(ev.x, ev.y, w, h);
+		return;
+	}
 	if(mode == EXPLORE){
 		l := uimod->exploreLayout(w, h, g.walk.f.width, g.walk.f.height);
 		a := uimod->exploreTap(l, g.walk, ev);
@@ -417,7 +520,11 @@ redraw(fd: ref Sys->FD, b: ref Draw9->Batch, g: ref Game->State, w, h: int)
 	if(b == nil || b.w != w || b.h != h)
 		b = draw9->new(w, h);
 	draw9->reset(b);
-	if(mode == EXPLORE){
+	if(mode == CREATE)
+		screenmod->drawCreate(b,
+			screenmod->createLayout(w, h, partysz),
+			cat, picks, pnames, partysz);
+	else if(mode == EXPLORE){
 		l := uimod->exploreLayout(w, h, g.walk.f.width, g.walk.f.height);
 		uimod->drawExplore(b, l, g.walk);
 	}else if(mode == BAG){

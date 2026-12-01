@@ -23,6 +23,9 @@ include "screen.m";
 	BagAction: import screen;
 	B_SELECT, B_USE, B_EQUIP: import screen;
 	LogLayout: import screen;
+	CreateLayout: import screen;
+	CreateAction: import screen;
+	C_CALLING, C_NAME, C_SIZE, C_START: import screen;
 	Rect: import screen;
 
 ScreenTest: module {
@@ -182,6 +185,34 @@ init(nil: ref Draw->Context, nil: list of string)
 	screen->tapBattle(bl, mf, bl.enemy.x + 20, bl.enemy.y + 20);
 	t.assert(mst.units[0].c.magic < mp0, "magic cost from screen flow");
 
+	# Character creation: rows for callings and names.
+	for(ch := 3; ch <= 4; ch++){
+		cl := screen->createLayout(1024, 600, ch);
+		checkCreate(t, cl, 1024, 600, ch);
+	}
+	cl := screen->createLayout(800, 500, 3);
+	checkCreate(t, cl, 800, 500, 3);
+	picks := array[4] of int;
+	pnames := array[4] of int;
+	for(i = 0; i < 4; i++){
+		picks[i] = i;
+		pnames[i] = i;
+	}
+	b = draw9->new(1024, 600);
+	screen->drawCreate(b, cl, cat, picks, pnames, 3);
+	t.assert(len draw9->bytes(b) > 0, "creation draws");
+	ca := screen->tapCreate(cl, cl.callrect[1].x + 2, cl.callrect[1].y + 2);
+	t.assert(ca != nil && ca.kind == C_CALLING, "calling tap kind");
+	t.asserteq(ca.index, 1, "calling tap index");
+	ca = screen->tapCreate(cl, cl.namerect[2].x + 2, cl.namerect[2].y + 2);
+	t.assert(ca != nil && ca.kind == C_NAME, "name tap kind");
+	t.asserteq(ca.index, 2, "name tap index");
+	ca = screen->tapCreate(cl, cl.size.x + 2, cl.size.y + 2);
+	t.assert(ca != nil && ca.kind == C_SIZE, "size tap");
+	ca = screen->tapCreate(cl, cl.start.x + 2, cl.start.y + 2);
+	t.assert(ca != nil && ca.kind == C_START, "start tap");
+	t.assert(screen->tapCreate(cl, 0, 0) == nil, "create miss");
+
 	finish(t);
 }
 
@@ -265,6 +296,27 @@ checkParty(t: ref T, w, h, n: int)
 	t.asserteq(inrect(l.abilities, w, h), 1, "abilities panel");
 	t.asserteq(overlap(l.hpbar, l.mpbar), 0, "hp/mp separate");
 	t.asserteq(overlap(l.mpbar, l.ppbar), 0, "mp/pp separate");
+}
+
+checkCreate(t: ref T, l: ref CreateLayout, w, h, n: int)
+{
+	t.assert(l != nil, "create layout");
+	if(l == nil)
+		return;
+	t.asserteq(l.w, w, "create width");
+	t.asserteq(l.h, h, "create height");
+	t.asserteq(inrect(l.header, w, h), 1, "create header");
+	t.asserteq(len l.rows, n, "create rows");
+	for(i := 0; i < n; i++){
+		t.asserteq(inrect(l.rows[i], w, h), 1, "create row inside");
+		t.asserteq(inrect(l.callrect[i], w, h), 1, "calling rect inside");
+		t.asserteq(inrect(l.namerect[i], w, h), 1, "name rect inside");
+		t.asserteq(overlap(l.callrect[i], l.namerect[i]), 0,
+			"calling/name separate");
+	}
+	t.asserteq(inrect(l.size, w, h), 1, "size inside");
+	t.asserteq(inrect(l.start, w, h), 1, "start inside");
+	t.asserteq(overlap(l.size, l.start), 0, "size/start separate");
 }
 
 inrect(r: Rect, w, h: int): int

@@ -46,6 +46,21 @@ Screen: module
 		rows: array of Rect;
 	};
 
+	CreateLayout: adt
+	{
+		w, h: int;
+		header: Rect;
+		rows, callrect, namerect: array of Rect;
+		size, start: Rect;
+	};
+
+	C_CALLING, C_NAME, C_SIZE, C_START: con iota;
+
+	CreateAction: adt
+	{
+		kind, index: int;
+	};
+
 	BattleLayout: adt
 	{
 		w, h: int;
@@ -72,6 +87,12 @@ Screen: module
 			party: array of ref PartyMember, selected: int,
 			cat: ref Data->Catalog);
 	tapParty:	fn(l: ref PartyLayout, x, y: int): int;
+
+	createLayout:	fn(w, h, rows: int): ref CreateLayout;
+	drawCreate:	fn(b: ref Draw9->Batch, l: ref CreateLayout,
+			cat: ref Data->Catalog, picks, pnames: array of int,
+			rows: int);
+	tapCreate:	fn(l: ref CreateLayout, x, y: int): ref CreateAction;
 
 	battleLayout:	fn(w, h: int): ref BattleLayout;
 	drawBattle:	fn(b: ref Draw9->Batch, l: ref BattleLayout,

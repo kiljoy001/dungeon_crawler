@@ -316,6 +316,98 @@ tapParty(l: ref PartyLayout, x, y: int): int
 	return -1;
 }
 
+createLayout(w, h, rows: int): ref CreateLayout
+{
+	if(w < 1) w = 1;
+	if(h < 1) h = 1;
+	if(rows < 1) rows = 1;
+	if(rows > 4) rows = 4;
+	hh := clamp(h/14, 28, 44);
+	header := rect(0, 0, w, hh);
+	bot := 64;
+	body := rect(10, hh+10, w-20, h-(hh+10)-bot);
+	rh := body.h / rows;
+	rs := array[rows] of Rect;
+	cr := array[rows] of Rect;
+	nr := array[rows] of Rect;
+	for(i := 0; i < rows; i++){
+		rs[i] = rect(body.x, body.y+i*rh, body.w, rh-6);
+		half := rs[i].w/2;
+		cr[i] = rect(rs[i].x+6, rs[i].y+6, half-12, rs[i].h-12);
+		nr[i] = rect(rs[i].x+half+6, rs[i].y+6, half-12, rs[i].h-12);
+	}
+	sy := h-bot+8;
+	size := rect(10, sy, w/3, 44);
+	start := rect(w-10-w/3, sy, w/3, 44);
+	return ref CreateLayout(w, h, header, rs, cr, nr, size, start);
+}
+
+drawButton(b: ref d9->Batch, r: Rect, label: string)
+{
+	d9->rect(b, r.x, r.y, r.w, r.h, DIM);
+	tw := d9->textwidth(label, 2);
+	d9->text(b, r.x+(r.w-tw)/2, r.y+(r.h-14)/2, 2, FG, label);
+}
+
+drawCreate(b: ref d9->Batch, l: ref CreateLayout, cat: ref Data->Catalog,
+	picks, pnames: array of int, rows: int)
+{
+	inits();
+	if(b == nil || l == nil || cat == nil)
+		return;
+	d9->rect(b, 0, 0, l.w, l.h, BG);
+	d9->rect(b, 0, 0, l.w, l.header.h, ACCENT);
+	d9->text(b, 10, 8, 2, FG, "NEW PARTY");
+	for(i := 0; i < rows && i < len l.rows; i++){
+		r := l.rows[i];
+		d9->rect(b, r.x, r.y, r.w, r.h, CARD);
+		c: ref Data->Calling;
+		if(picks != nil && i < len picks)
+			c = datamod->callingat(cat, picks[i]);
+		nm := "";
+		if(pnames != nil && i < len pnames)
+			nm = datamod->nameat(cat, pnames[i]);
+		if(c != nil){
+			d9->rect(b, l.callrect[i].x, l.callrect[i].y,
+				l.callrect[i].w, l.callrect[i].h, DIM);
+			d9->text(b, l.callrect[i].x+6, l.callrect[i].y+6, 2, FG,
+				c.name);
+			d9->text(b, l.callrect[i].x+6, l.callrect[i].y+28, 1, DIM,
+				"PHY "+string c.stats.physical+
+				" AGI "+string c.stats.agility+
+				" WIL "+string c.stats.willpower);
+			d9->text(b, l.callrect[i].x+6, l.callrect[i].y+44, 1, DIM,
+				"CHA "+string c.stats.charisma+
+				" INT "+string c.stats.intelligence+
+				"  "+c.innate);
+		}
+		d9->rect(b, l.namerect[i].x, l.namerect[i].y,
+			l.namerect[i].w, l.namerect[i].h, DIM);
+		d9->text(b, l.namerect[i].x+6, l.namerect[i].y+6, 2, FG, nm);
+		d9->text(b, l.namerect[i].x+6, l.namerect[i].y+28, 1, DIM,
+			"tap to cycle");
+	}
+	drawButton(b, l.size, "PARTY "+string rows);
+	drawButton(b, l.start, "BEGIN");
+}
+
+tapCreate(l: ref CreateLayout, x, y: int): ref CreateAction
+{
+	if(l == nil)
+		return nil;
+	if(inrect(l.start, x, y))
+		return ref CreateAction(C_START, 0);
+	if(inrect(l.size, x, y))
+		return ref CreateAction(C_SIZE, 0);
+	for(i := 0; i < len l.rows; i++){
+		if(inrect(l.callrect[i], x, y))
+			return ref CreateAction(C_CALLING, i);
+		if(inrect(l.namerect[i], x, y))
+			return ref CreateAction(C_NAME, i);
+	}
+	return nil;
+}
+
 battleLayout(w, h: int): ref BattleLayout
 {
 	if(w < 1) w = 1;

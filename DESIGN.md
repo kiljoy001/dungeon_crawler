@@ -1511,3 +1511,10 @@ deviations from the sections above, for review:
   `Screen.tapBag`/`tapLog`/`tapParty` own their hotspots, and
   `drawBag` takes a member for the equipment panel.  The app keeps no
   private explore/bag/log layout types.
+- **Character creation is data-driven.**  `data/callings.tab` holds each
+  calling's starting spread and innate ability; `data/names.tab` holds
+  the cycleable names.  `Game.newrunwith` builds the party from calling
+  and name lists (three or four members), and `Game.newrun` defaults to
+  the first three.  With no save the app opens `CREATE`:
+  `Screen.createLayout`/`drawCreate`/`tapCreate` cycle a slot's calling
+  or name, toggle the party size, and Begin starts the run.

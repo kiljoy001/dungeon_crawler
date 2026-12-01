@@ -27,6 +27,7 @@ Cmd: module {
 	battleTest: fn(g: ref Game->State, w, h: int): int;
 	dialogTest: fn(r: ref Dialog->Runner, w, h: int): int;
 	uiTest: fn(w, h: int): int;
+	createTest: fn(): ref Game->State;
 };
 
 ntext: con "schema=dialog\n"+
@@ -100,6 +101,17 @@ init(nil: ref Draw->Context, nil: list of string)
 				if(g.battle != nil && g.flow != nil)
 					t.asserteq(cmd->battleTest(g, 1024, 600), 1,
 						"app battle tap dispatch");
+			}
+		}
+		if(cmd != nil){
+			ng := cmd->createTest();
+			t.assert(ng != nil, "creation makes a party");
+			if(ng != nil){
+				t.asserteq(len ng.run.party, 3, "creation party three");
+				t.assertseq(ng.run.party[0].c.calling, "Wayfarer",
+					"creation calling");
+				t.assertseq(ng.run.party[0].c.name, data->nameat(cat, 4),
+					"creation name");
 			}
 		}
 	}
