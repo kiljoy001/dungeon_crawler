@@ -1,12 +1,9 @@
 # Vaultfall: a party dungeon crawler for Wada
 
-Status: **design for review**.  There is no game code yet.  The Python
-history in `src/` stays in the repository unchanged.
+Status: **approved for implementation**.  The Python history in `src/`
+stays in the repository unchanged.
 
-Working title: **Vaultfall**.  The name is a placeholder, to be
-checked for collisions before release, and is only used in prose until
-the UI is built; renaming it later touches strings and maybe the save
-schema name, not the rules.
+Title: **Vaultfall**.
 
 This document specifies the game, the Limbo module layout, the data
 files, the UI and input contract, the test plan and the order of work.
@@ -23,7 +20,7 @@ The same `.dis` runs everywhere; the app contains no panel, input-node
 or host-path facts.  The Python history stays on `main`; this branch
 adds the Limbo design and, later, the Limbo implementation.
 
-The one-sentence version: **a party of three or four descends a
+The one-sentence version: **a party of three (or optionally four) descends a
 three-floor vault, fights turn-based battles built on the five original
 stats and the magic/psycho pools, and saves between floors.**
 
@@ -41,7 +38,7 @@ stats and the magic/psycho pools, and saves between floors.**
   floors are Plan 9-style libtab-shaped tables, editable and diffable.
   The `random:[min,max]` convention from `src/Items/BaseItem.py` stays,
   but rolls come from the run's seeded RNG.
-- **One deterministic run.**  One 64-bit RNG state per save, advanced
+- **One deterministic run.**  One 32-bit RNG state per save, advanced
   in a fixed order.  The same seed and the same action script produce
   the same battle, event for event.
 - **Builds, not classes.**  Four callings set a starting spread and an
@@ -70,8 +67,8 @@ stats and the magic/psycho pools, and saves between floors.**
 
 ### 2.1 Party and callings
 
-The player starts a run by choosing **three or four** of the four
-callings below.  A party member is a calling plus a name, a level and
+The player starts a run by choosing **three** (the default) or **four**
+of the four callings below.  A party member is a calling plus a name, a level and
 five stats.  Callings are not classes: they do not restrict equipment
 or abilities, they only set the start and one innate ability.  Any
 member can develop in any direction by spending level-up points.
@@ -128,9 +125,11 @@ Notes on the port:
 - `guile` is the Python expression scaled ×10.  The Python result
   (`CHA/10 + INT/100`, then divided by 100 and multiplied by 100) could
   never exceed 10 on a 0–100 stat range, so it was unusable as a
-  percentage.  The 10:1 charisma-to-intelligence weighting is kept.
+  percentage.  The rescale is accepted; the 10:1 charisma-to-intelligence
+  weighting is kept.
 - `knowledge` keeps its `stat_max` parameter.  In game the caller passes
-  40, the stat cap.
+  40, the stat cap; the implementation clamps `stat_max` to at least 1
+  so a zero cannot divide.
 - `calculater_magic` is gone; the function is `Rules.magicmax`.  A test
   asserts the new name exists and the old one is not referenced.
 - Rounding is explicit half-up.  Python's `round()` is banker's
@@ -185,9 +184,8 @@ field.
   `requires=stat:value` threshold is met (or it is the calling's innate
   ability).  Locked abilities are visible on the party sheet with the
   requirement, which is how builds are planned.
-- Gold exists for score/treasure and later shops; v1 has no shop, so
-  gold is displayed and saved but not spent.  (If this is judged
-  pointless, cut the field before implementation.)
+- Gold is kept.  It is score/treasure now and the currency for later
+  shops; v1 has no shop, so gold is displayed and saved but not spent.
 
 ### 2.5 Abilities and items
 
@@ -225,7 +223,9 @@ Items (`data/items.tab`) are data-driven like `BaseItem`:
 The shared party bag holds all items; equipment is per member.  A
 member may equip one weapon, one armour and one charm.  Equipping
 swaps the old item back into the bag.  An unarmed basic attack uses
-`power=1, scale=40, stat=physical`.
+`power=1, scale=40, stat=physical`.  Because equipment changes pool
+maxima, equipping or unequipping clamps current health, magic and
+psycho to the new maximum; loading a save applies the same clamp.
 
 ### 2.6 Battle
 
@@ -281,10 +281,12 @@ raw     = max(1, power - defence)
 damage  = max(1, raw * (90 + rng.range(21)) / 100)     # 90..110%
 ```
 
-No floating point is used in resolution.  Every stat has an observable
-job: PHY in health/damage/defence, AGI in order/accuracy, WIL in
-pools/defence/resistance, CHA in psycho pools/potency/effect chance,
-INT in magic pools/potency/knowledge.
+No floating point is used in resolution.  An area ability
+(`target=all-enemies` or `all-allies`) rolls accuracy and damage once
+per target; it does not roll once for the group.  Every stat has an
+observable job: PHY in health/damage/defence, AGI in order/accuracy,
+WIL in pools/defence/resistance, CHA in psycho pools/potency/effect
+chance, INT in magic pools/potency/knowledge.
 
 #### Effects
 
@@ -299,7 +301,8 @@ INT in magic pools/potency/knowledge.
 
 Application chance is `clamp(effect.chance + caster_stat/2 -
 target.WIL/2, 5, 95)`, where `caster_stat` is the ability's scaling
-stat.  Same-id effects refresh duration; they do not stack.  A downed
+stat.  The effect is rolled only after a damaging ability hits; a miss
+applies nothing.  Same-id effects refresh duration; they do not stack.  A downed
 combatant's effects are cleared.  DOT damage can down its owner.  All
 effects end when the battle ends; they are not saved.
 
@@ -316,7 +319,9 @@ Enemy records name an AI profile and a targeting rule:
 
 `target=weakest|strongest|random` overrides the default of the profile.
 Weakest and strongest compare current HP; random picks with the RNG.
-The AI is deterministic given the RNG and the state.  Enemies may have
+An AI that uses a heal or ally buff picks the lowest-HP living ally
+instead; a self-only ability targets the caster.  The AI is
+deterministic given the RNG and the state.  Enemies may have
 `boss=1`, which forces the encounter's flee flag to 0.
 
 #### Flee
@@ -367,7 +372,6 @@ Map characters (data, validated at load):
 | `#` | wall |
 | `.` | floor |
 | `+` | door: walkable, drawn differently |
-| `<` | stairs up (previous floor) |
 | `>` | stairs down (next floor) |
 | `E` | entrance / start cell |
 | `T` | chest: walk on to open once |
@@ -382,9 +386,10 @@ Rules:
   encounter, a step rolls `rate` percent (0..100) for a random
   encounter.  This avoids encounter chains and is deterministic from
   the RNG state.
-- `>` asks for confirmation before changing floors.  `<` returns to the
-  previous floor's `>` cell (or `E` on the first floor) with floor state
-  intact.
+- `>` asks for confirmation before changing floors.  Stairs are
+  descend-only in v1; there is no up-stairs cell and no backtracking.
+  The previous floor's state is still kept in the save for a later
+  version.
 - Chests and fixed battles are one-shot; their indices are stored in
   the floor state.  A floor has one fixed group, used by all `!` tiles.
 - `B` starts the boss battle immediately.  Victory on the final floor
@@ -399,7 +404,8 @@ vault* (a boss floor).  Floor data is in `data/floors.tab`.
 ### 2.9 Saving and run lifecycle
 
 - A run is: seed, RNG state, party, bag, gold, floor states, current
-  floor and position, playtime.
+  floor and position, the step counter and the encounter cooldown,
+  playtime.
 - Auto-save on floor entry and after a battle ends in victory or
   flight.  Saving after the battle prevents rerolling its rolls.
   Defeat does not save; it reloads the last save.  Manual save from
@@ -534,7 +540,10 @@ caldev files:
 - Comments start with `#` at column 0; `# end` terminates the file.
 - A quoted value (`key="..."`) is unescaped with the standard libtab
   entities (`&amp; &quot; &lt; &gt; &#10; &#13; &#9;`).  The `text`
-  field is always treated as quoted text.
+  field is always treated as quoted text.  The writer quotes any value
+  that contains one of those characters (or a leading/trailing space)
+  and always quotes `text`; otherwise `map=` and `seen=` values would
+  lose their escaped newlines on a load-save round trip.
 - Files end with a newline.  Plan 9 cares.
 - Numeric fields are decimal integers; `random:[min,max]` is accepted
   wherever a number is accepted and rolled once with the run RNG.
@@ -975,11 +984,13 @@ exits 0 or 1 with one error per line.  It checks:
   numbers are in range; ids are unique and non-empty.
 - every ability, item, enemy, effect, encounter and floor cross
   reference resolves.
-- every floor map is rectangular and legal (above), every `T` has
-  exactly one `chests=` entry and every entry points at a `T`, and
-  every walkable special cell (`E`, `T`, `!`, `>`, `<`, `B`) is
-  reachable from the entrance through walkable cells.
-- the final floor has a boss; non-final floors have stairs down.
+- every floor map is rectangular and legal (above), has exactly one
+  `E`, has exactly one `>` on a non-final floor, has exactly one `B` on
+  the final floor, every `T` has exactly one `chests=` entry and every
+  entry points at a `T`, and every walkable special cell (`E`, `T`,
+  `!`, `>`, `B`) is reachable from the entrance through walkable cells.
+- the final floor has a boss; non-final floors have stairs down.  `<`
+  is not a legal v1 map character (stairs are descend-only).
 - every calling's innate ability and kit resolve.
 - every `random:[a,b]` has `0 <= a <= b`, and no stackable item uses
   one.
@@ -1043,7 +1054,7 @@ once and flushed.
 | Screen | Contents | Controls |
 |---|---|---|
 | Title | New run, Continue, About | tap rows |
-| Create | Four calling cards; 3/4 party size; name cycling | tap card to toggle, tap name to cycle, Begin |
+| Create | Four calling cards; party size 3 (default) or 4; name cycling | tap card to toggle, tap name to cycle, Begin |
 | Explore | Map viewport, floor name, party strip (HP/MP/PP), D-pad, Party/Bag/Menu buttons | tap adjacent cell or D-pad; hold a cell to inspect |
 | Party | Level, XP, five stats, derived values, equipment, abilities (locked shown with requirement) | tap member tabs; back closes |
 | Bag | Item list with counts and descriptions; equip/use | tap row; back closes |
@@ -1093,13 +1104,15 @@ There is no text entry, so names cycle from the names table.
 
 ## 6. Determinism and the RNG
 
-- One `Rng` per run.  State is a 64-bit integer held in Limbo `big`,
-  because Limbo `int` is 32-bit.
-- Algorithm: a 64-bit LCG
-  `s = s*6364136223846793005 + 1442695040888963407` (mod 2^64), with
-  the returned value taken from the high 31 bits.  Constants and test
-  vectors are in `rng_test.b`.  It is not cryptographic; it is stable
-  and portable.
+- One `Rng` per run.  State is a 32-bit unsigned value held in Limbo
+  `big`, because a 32-bit `int` cannot hold the top half of the range.
+  The intermediate product fits in `big`.
+- Algorithm: the Numerical Recipes 32-bit LCG
+  `s = (1664525*s + 1013904223) & 16rFFFFFFFF`, and `nextu` returns
+  `int (s >> 1)` (0..2^31-1).  Constants and test vectors are in
+  `rng_test.b`.  It is not cryptographic; it is stable and portable.
+  The earlier 64-bit LCG was a design defect: a 64-bit state can
+  exceed signed `big`, and the multiply overflows it.
 - `range(n)` uses rejection sampling against the 31-bit output so the
   distribution is flat and the sequence is defined.  `roll(lo,hi)` is
   `lo + range(hi-lo+1)`.
@@ -1129,13 +1142,14 @@ schema=vaultfall-save
 kind=meta
 	version=1
 	seed=7351
-	rng=1234567890123456789
+	rng=1234567890
 	depth=2
 	floor=cistern
 	x=4
 	y=6
 	gold=37
 	steps=112
+	calmsteps=2
 	playtime=1830
 	complete=0
 
@@ -1177,9 +1191,11 @@ kind=floor
 
 - `id` is the party slot (0..3), the item id, or the floor id.
 - `seen` is the remembered map, one character per cell, rows separated
-  by `&#10;` (the example above is abbreviated); it is regenerated from
-  the current floor and is allowed to be missing (then everything is
-  unseen).
+  by `&#10;` (the example above is abbreviated).  It is stored per
+  floor and allowed to be missing (then everything on that floor is
+  unseen); it is not regenerated from the current floor.
+- `steps` is the total step count; `calmsteps` is the steps since the
+  last encounter and is restored with the RNG.
 - `opened` and `cleared` are cell indices (row*width+col), sorted.
 - Numbers that may exceed 31 bits (`seed`, `rng`, `playtime` in ms) are
   parsed and stored as decimal strings and handled with `big`.
@@ -1188,8 +1204,9 @@ kind=floor
   validation is never partially applied.
 
 Two generations live in `save.0` and `save.1`; `save.cur` holds `0` or
-`1` and is written last.  If the newest fails, the other is tried with
-a visible warning.
+`1` and is written last.  If `save.cur` is missing, both slots are
+tried; if the named newest fails, the other is tried with a visible
+warning.
 
 ---
 
@@ -1235,21 +1252,21 @@ the step's report.
 
 | Area | Cases |
 |---|---|
-| `rng` | Known first values for seeds 0, 1, 2^40; `range` bounds over 10k draws; `roll(a,a)=a`; state save/restore resumes exactly; `range(0)` is rejected; sequence unaffected by caller formatting |
-| `vtab` | schema/col parse; record fields; quoted and `text` values with all entities; duplicate key rejected; `# end`; CRLF; missing schema; extra indentation; serialise→parse idempotence; numbers left as strings |
-| `rules` derived | Known values for all four callings; health/magic/psycho/speed minima; half-up rounding boundaries; stat clamp 1..99; knowledge at 0, 50, 100%; guile clamp and weighting |
-| `rules` modifiers | Equipment adds; effect adds and expires; refresh does not stack; expiry on the owner's turn end; derived speed changes with haste; `effective` never below 1 |
+| `rng` | Known first values for seeds 0, 1, 12345, 4294967295; `range` bounds over 10k draws; `roll(a,a)=a`; state save/restore resumes exactly; `range(0)` is rejected; sequence unaffected by caller formatting |
+| `vtab` | schema/col parse; record fields; quoted and `text` values with all entities; duplicate key rejected; `# end`; CRLF; missing schema; extra indentation; serialise→parse idempotence including `map`/`seen` newlines; numbers left as strings |
+| `rules` derived | Known values for all four callings; health/magic/psycho/speed minima; half-up rounding boundaries; stat clamp 1..99; knowledge at 0, 50, 100% and `stat_max=0`; guile clamp and weighting |
+| `rules` modifiers | Equipment adds; effect adds and expires; refresh does not stack; expiry on the owner's turn end; derived speed changes with haste; `effective` never below 1; equipment change clamps current pools |
 | `rules` damage | Scale 0 returns base power (**bug regression**); scale 50; defence floor at 1; guard mitigation; variance bounds 90–110%; physical/magic/psycho use the right defence; accuracy clamps 20–98 |
 | `rules` progression | XP thresholds 1→10; partial XP; level cap; two points per level; stat cap 40; pool increase on level-up |
 | `data` | Each inline fixture parses; missing column; missing required field; bad number; duplicate id; unresolved ability/item/effect/enemy/floor; bad map width/height; no entrance; unreachable chest/stairs/boss; no stairs; final floor without boss; `random:[5,2]`; real `data/*.tab` loads and `-check` exits 0 |
 | `battle` order | Speed order with a fixed seed; jitter changes order only within 0..9; tie by side then slot; dead actors skipped; order recomputed each round |
 | `battle` actions | Attack, magic, psycho, item, guard, flee each resolve; resource cost exact-boundary and one-over; item stack decrement and zero; guard defense and pool regain; flee chance bounds and boss refusal |
-| `battle` effects | Each kind applies, ticks, expires; refresh; resistance bounds; DOT can down; skip loses a turn; ward reduces; downed clears effects |
-| `battle` flow | 3 and 4 member parties; 1–4 enemies; victory XP/loot/revive; defeat; fled; target validation; no negative HP/pools; scripted battle produces the expected HP/order log |
+| `battle` effects | Each kind applies, ticks, expires; refresh; resistance bounds; DOT can down; skip loses a turn; ward reduces; downed clears effects; effect rolls only after a hit; area rolls per target |
+| `battle` flow | 3 and 4 member parties; 1–4 enemies; victory XP/loot/revive; defeat; fled; target validation; no negative HP/pools; AI heal/buff targeting; scripted battle produces the expected HP/order log |
 | `battle` determinism | Same seed + same script twice → identical event log and final state; different seed → at least one different outcome; resumed RNG mid-battle matches |
 | `battle` stats | One test per stat showing an observable effect: PHY damage/HP, AGI order/accuracy, WIL pools/magic defence, CHA psycho/effect chance, INT magic/knowledge |
-| `explore` | Move on floor, wall/water/out-of-bounds blocked; doors; chest once; fixed battle once; stairs down/up with state; encounter cooldown; deterministic encounter group; fog radius; boss start; final-floor win |
-| `save` | Full run round-trip equality; two-slot fallback when the newest is truncated; version refusal; migration fixture per old version; invalid id/stat/floor rejected; RNG state resumes the same sequence; save after battle cannot reroll |
+| `explore` | Move on floor, wall/water/out-of-bounds blocked; doors; chest once; fixed battle once; descend changes floor and keeps state; encounter cooldown; deterministic encounter group; fog radius; boss start; final-floor win |
+| `save` | Full run round-trip equality including `calmsteps` and `seen`; two-slot fallback when the newest is truncated or `save.cur` is missing; version refusal; migration fixture per old version; invalid id/stat/floor rejected; RNG state resumes the same sequence; save after battle cannot reroll |
 | `input` | `down/up` = tap; `hold` suppresses tap; `down/move/up` = drag; `key menu/back`; out-of-order records ignored; 49-byte record adapter; coordinates preserved |
 | `ui` layout | All rects inside window at 1024x600, 600x1024 and 800x500; no overlapping hit boxes; every action reachable; text elides; no draw op outside the clip |
 | UI stills (later) | drawrec captures of title, create, explore, battle command, battle resolve, party, bag, victory at both tablet sizes; reviewed, filed |
@@ -1269,17 +1286,19 @@ the step's report.
 ## 9. Order of work
 
 Each step is tests first, then implementation, then a plain commit.
-No game logic is written before this design is reviewed.
+The design is approved; steps 3 and 4 may interleave.
 
 1. **Scaffold and foundations.**  Module tree, `Makefile`, copied test
    root, `vtab`, `rng`, and their tests.  Prove the exact limbtest
    recipe works in this repository.
 2. **Rules core.**  Stats, derived values, effective stats, effects,
    damage/accuracy, XP and level-up; the two Python bug regressions.
-3. **Data layer.**  Schemas, parser/validator, `-check`, the shipped
-   tables, and the data tests.
+3. **Data layer, the subset battle needs.**  Schemas, parser/validator,
+   inline test fixtures and the initial tables.  The full shipped content
+   set is completed in step 7.
 4. **Battle engine.**  Turn order, six actions, effects, enemy AI,
-   victory/defeat/flee, scripted deterministic battles.
+   victory/defeat/flee, scripted deterministic battles.  It may land
+   before the whole data set, using the step 3 fixtures.
 5. **Explore and save.**  Floor model, movement, encounters, chests,
    stairs, fog, two-slot save, resume tests.
 6. **UI and app.**  draw9 encoder and font, input parser, screens,
@@ -1324,22 +1343,20 @@ Deliberate differences, for review:
 
 ---
 
-## 11. Open questions
+## 11. Resolved defaults and remaining risks
 
-1. **Title.**  Is *Vaultfall* acceptable as the working title, or
-   should the repo name stay the only name for now?
-2. **Party size default.**  The design supports 3 or 4; should 3 be the
-   default and 4 an explicit choice, or the reverse?
-3. **Guile rescale.**  The ×10 normalization is a design fix, not a
-   mechanical port; confirm it is wanted.
-4. **Save durability.**  Does the Wada per-app run directory survive a
-   shell restart on the tablet?  If not, the default save path must
-   move to a durable location before step 5.
-5. **Encounter cadence.**  `rate=8`, `calm=6` is a starting guess; it
-   needs playtesting, not a proof.
-6. **Backtracking.**  Is up-stairs backtracking worth the extra floor
-   state in v1, or should stairs only descend?
-7. **Gold.**  With no shop, gold is a score field.  Keep it or cut it?
+Resolved:
 
-Decisions 4 and 6 change the save and explore modules, so they should
-be settled before step 5.  Nothing in steps 1–4 depends on them.
+- Title: **Vaultfall**.
+- Party size: **3 by default**; 4 is an explicit choice.
+- Guile: the ×10 rescale is accepted.
+- Stairs: **descend-only in v1**; no up-stairs and no backtracking.
+- Gold: kept as a displayed, saved score/treasure field; no shop in v1.
+
+Remaining risks, not blocking steps 1–4:
+
+- **Save durability.**  Does the Wada per-app run directory survive a
+  shell restart on the tablet?  If not, the default save path must move
+  before step 5.
+- **Encounter cadence.**  `rate=8`, `calm=6` is a starting guess and
+  needs playtesting, not a proof.
