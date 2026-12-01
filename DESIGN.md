@@ -1484,3 +1484,9 @@ deviations from the sections above, for review:
 - **Scaled atlases are generated per batch.**  Scales 1–3 each get
   their own 5x7 atlas image/font pair and use `s`; the per-pixel text
   path is gone.  The tests still exercise bytes, not pixels.
+- **The dialog runner is data-driven.**  `Dialog` parses a libtab
+  `schema=dialog` table (`id`, `text`, `next`, `choices`) and follows
+  linear or labelled branches, validating all references and tracking
+  history.  `data/dialog.tab` is the shipped stair scene; `dialog_test`
+  covers branching, terminal nodes, bad references and the real table.
+  The live app does not display dialog yet.

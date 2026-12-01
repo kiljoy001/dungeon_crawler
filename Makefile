@@ -1,8 +1,8 @@
 EMUROOT ?= /home/scott/Repo/limbo-caldav/.ref/infernode-bin
 ROOT := build/root
 LIMBO := $(EMUROOT)/limbo
-MODULES := rng vtab rules data battle explore save input draw9 ui screen game flow
-TESTS := rng_test vtab_test rules_test data_test battle_test explore_test save_test input_test draw9_test ui_test screen_test game_test flow_test content_test app_test
+MODULES := rng vtab rules data battle explore save input draw9 ui screen game flow dialog
+TESTS := rng_test vtab_test rules_test data_test battle_test explore_test save_test input_test draw9_test ui_test screen_test game_test flow_test content_test app_test dialog_test
 PRECIOUS := $(MODULES:%=$(ROOT)/module/%.m) $(TESTS:%=$(ROOT)/t/%.b)
 
 .PHONY: all check root dis clean FORCE
@@ -37,14 +37,14 @@ $(ROOT)/module/%.m: module/%.m $(ROOT)/.stamp
 dis: $(MODULES:%=$(ROOT)/dis/lib/vault/%.dis)
 
 $(ROOT)/dis/lib/vault/%.dis: appl/lib/%.b $(ROOT)/module/%.m FORCE
-	$(LIMBO) -I $(EMUROOT)/module -I module -o $@ $<
+	$(LIMBO) -I module -I $(EMUROOT)/module -o $@ $<
 
 $(ROOT)/t/%.b: t/%.b $(ROOT)/.stamp
 	cp $< $@
 
 app: root dis
 	mkdir -p $(ROOT)/dis/vault
-	$(LIMBO) -I $(EMUROOT)/module -I module -o $(ROOT)/dis/vault/vaultfall.dis appl/cmd/vaultfall.b
+	$(LIMBO) -I module -I $(EMUROOT)/module -o $(ROOT)/dis/vault/vaultfall.dis appl/cmd/vaultfall.b
 
 FORCE:
 
