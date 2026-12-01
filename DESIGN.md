@@ -1512,9 +1512,35 @@ deviations from the sections above, for review:
   `drawBag` takes a member for the equipment panel.  The app keeps no
   private explore/bag/log layout types.
 - **Character creation is data-driven.**  `data/callings.tab` holds each
-  calling's starting spread and innate ability; `data/names.tab` holds
-  the cycleable names.  `Game.newrunwith` builds the party from calling
-  and name lists (three or four members), and `Game.newrun` defaults to
-  the first three.  With no save the app opens `CREATE`:
+  calling's starting spread, `ability` and `kit`; `data/names.tab` holds
+  an id and a display name per row.  `Game.newrunwith` builds the party
+  from calling and name lists (three or four members) and merges the
+  calling kits into the shared bag; `Game.newrun` defaults to the first
+  three.  With no save the app opens `CREATE`:
   `Screen.createLayout`/`drawCreate`/`tapCreate` cycle a slot's calling
   or name, toggle the party size, and Begin starts the run.
+
+### 12.1 Still open
+
+- **New run from the menu.**  Creation only opens when no save loads;
+  the in-app MENU still saves only.  Add a New Run/Abandon route that
+  reopens `CREATE` and decides what happens to the existing save.
+- **Creation polish.**  The screen uses a fixed seed, has no
+  confirmation step, does not show the calling kit, and does not reject
+  picking the same calling in two slots.
+- **Kits are bag-only.**  `Game.newrunwith` merges each calling's kit
+  into the shared bag; nothing is auto-equipped, so the starting
+  weapon/armour/charm slots remain empty until the player equips.
+- **Name ids are not exposed.**  `names.tab` carries ids, but the app
+  cycles by list position; there is no way to pick a specific name id,
+  and duplicate ids are not rejected yet.
+- **Validation depth.**  Callings and names require non-empty ids and
+  text, and kits must resolve, but §4.10's full required-column and
+  duplicate-id checks are not all implemented.
+- **Drawrec stills and live wm9.**  The title, create, explore, battle
+  command/resolve, party, bag and victory screens still have no drawrec
+  captures.
+- **Balance.**  Encounter rate/calm, calling spreads and kit contents
+  remain starting guesses pending playtesting.
+- **Old saves.**  Existing saves keep their stored party and bag; there
+  is no re-kit or migration path to the new calling kits.

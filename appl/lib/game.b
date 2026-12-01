@@ -145,6 +145,7 @@ newrunwith(cat: ref Data->Catalog, seed: big,
 	if(walk == nil || rng == nil)
 		return (nil, "game: cannot start run");
 	party := array[np] of ref Save->Member;
+	bag: list of (string, int);
 	cl := callings;
 	nl := names;
 	for(i := 0; i < np; i++){
@@ -156,16 +157,16 @@ newrunwith(cat: ref Data->Catalog, seed: big,
 		if(nm == "")
 			return (nil, "game: empty name");
 		abils: list of string;
-		if(c.innate != "")
-			abils = c.innate :: nil;
+		if(c.ability != "")
+			abils = c.ability :: nil;
 		party[i] = ref Save->Member(
-			rulesmod->newcharacter(nm, c.name, c.stats, c.innate),
+			rulesmod->newcharacter(nm, c.name, c.stats, c.ability),
 			abils);
+		for(kl := c.kit; kl != nil; kl = tl kl)
+			bag = bagadd(bag, hd kl, 1);
 		cl = tl cl;
 		nl = tl nl;
 	}
-	bag := ("salve", 2) :: ("iron-shard", 1) ::
-		("ward-plate", 1) :: ("ash-tonic", 1) :: nil;
 	run := ref Save->Run(seed, rngmod->save(rng), 0, fl.id,
 		walk.x, walk.y, walk.steps, walk.calm, 0, big 0,
 		party, bag, walk.state :: nil);

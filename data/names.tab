@@ -1,17 +1,30 @@
 schema=name
+	col=id
 	col=name
 
-name=Bram
-name=Ily
-name=Maud
-name=Sable
-name=Oren
-name=Tamsin
-name=Vale
-name=Rook
-name=Ede
-name=Corin
-name=Wren
-name=Hale
+id=bram
+	name=Bram
+id=ily
+	name=Ily
+id=maud
+	name=Maud
+id=sable
+	name=Sable
+id=oren
+	name=Oren
+id=tamsin
+	name=Tamsin
+id=vale
+	name=Vale
+id=rook
+	name=Rook
+id=ede
+	name=Ede
+id=corin
+	name=Corin
+id=wren
+	name=Wren
+id=hale
+	name=Hale
 
 # end

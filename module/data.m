@@ -28,7 +28,14 @@ Data: module
 	{
 		id, name: string;
 		stats: Rules->Stats;
-		innate, text: string;
+		ability: string;
+		kit: list of string;
+		text: string;
+	};
+
+	Name: adt
+	{
+		id, name: string;
 	};
 
 	Floor: adt
@@ -51,7 +58,7 @@ Data: module
 		floors: list of ref Floor;
 		encounters: list of ref Encounter;
 		callings: list of ref Calling;
-		names: list of string;
+		names: list of ref Name;
 	};
 
 	loadtext:	fn(abilities, effects, items, enemies: string): (ref Catalog, string);
@@ -67,6 +74,7 @@ Data: module
 	findfloor:	fn(cat: ref Catalog, id: string): ref Floor;
 	findencounter:	fn(cat: ref Catalog, id: string): ref Encounter;
 	findcalling:	fn(cat: ref Catalog, id: string): ref Calling;
+	findname:	fn(cat: ref Catalog, id: string): ref Name;
 
 	callingcount:	fn(cat: ref Catalog): int;
 	callingat:	fn(cat: ref Catalog, i: int): ref Calling;

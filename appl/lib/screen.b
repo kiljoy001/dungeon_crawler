@@ -379,7 +379,7 @@ drawCreate(b: ref d9->Batch, l: ref CreateLayout, cat: ref Data->Catalog,
 			d9->text(b, l.callrect[i].x+6, l.callrect[i].y+44, 1, DIM,
 				"CHA "+string c.stats.charisma+
 				" INT "+string c.stats.intelligence+
-				"  "+c.innate);
+				"  "+c.ability);
 		}
 		d9->rect(b, l.namerect[i].x, l.namerect[i].y,
 			l.namerect[i].w, l.namerect[i].h, DIM);

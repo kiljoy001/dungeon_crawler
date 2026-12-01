@@ -76,17 +76,22 @@ init(nil: ref Draw->Context, nil: list of string)
 	if(warden != nil){
 		t.asserteq(warden.stats.physical, 26, "warden physical");
 		t.asserteq(warden.stats.agility, 16, "warden agility");
-		t.assertseq(warden.innate, "cleave", "warden innate");
+		t.assertseq(warden.ability, "cleave", "warden ability");
+		t.assertseq(hd warden.kit, "iron-shard", "warden kit weapon");
 	}
 	way := data->findcalling(cat, "wayfarer");
 	t.assert(way != nil, "find wayfarer");
 	if(way != nil)
-		t.assertseq(way.innate, "slipstep", "wayfarer innate");
+		t.assertseq(way.ability, "slipstep", "wayfarer ability");
 	t.asserteq(data->callingcount(cat), 4, "calling count");
 	t.asserteq(data->namecount(cat), len cat.names, "name count");
 	t.assert(data->callingat(cat, 0) != nil, "calling at zero");
 	t.assertseq(data->callingat(cat, 0).id, "warden", "calling order");
 	t.assert(data->nameat(cat, 0) != "", "first name");
+	bram := data->findname(cat, "bram");
+	t.assert(bram != nil, "find name id");
+	if(bram != nil)
+		t.assertseq(bram.name, "Bram", "name id maps to text");
 
 	lance := data->findability(cat, "ember-lance");
 	t.assert(lance != nil, "find ember lance");
@@ -161,14 +166,22 @@ init(nil: ref Draw->Context, nil: list of string)
 	(nilcat, err2) = data->loadtext("not a table", badeffects, baditems, badenemies);
 	t.assert(nilcat == nil && err2 != nil, "missing schema refused");
 
-	# A calling must name a real innate ability.
+	# A calling must name real abilities and kit items.
 	goodenemies := "schema=enemy\n\tcol=id\n\tcol=name\n\n# end\n";
-	badcallings := "schema=calling\n\tcol=id\n\tcol=name\n\tcol=innate\n\n"+
-		"id=x\n\tname=X\n\tinnate=missing\n# end\n";
+	goodabilities := "schema=ability\n\tcol=id\n\tcol=name\n\n"+
+		"id=cleave\n\tname=Cleave\n# end\n";
+	badcallings := "schema=calling\n\tcol=id\n\tcol=name\n\tcol=ability\n\n"+
+		"id=x\n\tname=X\n\tability=missing\n# end\n";
 	badcat2: ref Catalog;
-	(badcat2, err) = data->loadtextfull(badabilities, badeffects, baditems,
+	(badcat2, err) = data->loadtextfull(goodabilities, badeffects, baditems,
 		goodenemies, "", "", badcallings, "");
-	t.assert(badcat2 == nil && err != nil, "unknown innate refused");
+	t.assert(badcat2 == nil && err != nil, "unknown calling ability refused");
+	badkit := "schema=calling\n\tcol=id\n\tcol=name\n\tcol=ability\n"+
+		"\tcol=kit\n\nid=x\n\tname=X\n\tability=cleave\n"+
+		"\tkit=missing\n# end\n";
+	(badcat2, err) = data->loadtextfull(goodabilities, badeffects, baditems,
+		goodenemies, "", "", badkit, "");
+	t.assert(badcat2 == nil && err != nil, "unknown kit item refused");
 
 	finish(t);
 }

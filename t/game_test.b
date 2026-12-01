@@ -137,6 +137,9 @@ init(nil: ref Draw->Context, nil: list of string)
 			"default first name");
 		t.assertseq(cg.run.party[0].c.innate, "cleave", "default first innate");
 		t.asserteq(cg.run.party[0].c.stats.physical, 26, "default first stats");
+		t.asserteq(bagcount(cg.run.bag, "iron-shard"), 1, "warden kit");
+		t.asserteq(bagcount(cg.run.bag, "salve"), 3, "kits stack salves");
+		t.asserteq(bagcount(cg.run.bag, "ash-tonic"), 2, "kits stack tonics");
 	}
 	(wg, we) := game->newrunwith(cat, big 22,
 		"wayfarer" :: "bellringer" :: "emberwright" :: nil,
@@ -239,6 +242,16 @@ writefile(path, text: string)
 		return;
 	b := array of byte text;
 	sys->write(fd, b, len b);
+}
+
+bagcount(bag: list of (string, int), id: string): int
+{
+	for(; bag != nil; bag = tl bag){
+		(sid, n) := hd bag;
+		if(sid == id)
+			return n;
+	}
+	return 0;
 }
 
 finish(t: ref T)

@@ -6,7 +6,8 @@ schema=calling
 	col=willpower
 	col=charisma
 	col=intelligence
-	col=innate
+	col=ability
+	col=kit
 	col=text
 
 id=warden
@@ -16,8 +17,9 @@ id=warden
 	willpower=20
 	charisma=14
 	intelligence=14
-	innate=cleave
-	text="A melee anchor.  Highest health and a committed cut."
+	ability=cleave
+	kit=iron-shard salve
+	text="Holds the line.  The highest health and the best guard."
 
 id=wayfarer
 	name=Wayfarer
@@ -26,7 +28,8 @@ id=wayfarer
 	willpower=16
 	charisma=16
 	intelligence=18
-	innate=slipstep
+	ability=slipstep
+	kit=salve ash-tonic
 	text="Fast and evasive, with an eye for the useful thing."
 
 id=emberwright
@@ -36,7 +39,8 @@ id=emberwright
 	willpower=20
 	charisma=16
 	intelligence=28
-	innate=ember-lance
+	ability=ember-lance
+	kit=ash-tonic salve
 	text="Magic damage and wards.  The glass cannon of the stair."
 
 id=bellringer
@@ -46,7 +50,8 @@ id=bellringer
 	willpower=20
 	charisma=28
 	intelligence=14
-	innate=dread-note
-	text="Psycho damage, fear and control.  Keeps the party standing."
+	ability=dread-note
+	kit=cracked-bell salve
+	text="Fights with presence and dread; the deepest psycho pool."
 
 # end

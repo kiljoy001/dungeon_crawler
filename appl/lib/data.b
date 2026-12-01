@@ -51,6 +51,14 @@ reverse(l: list of string): list of string
 	return out;
 }
 
+reversenames(l: list of ref Name): list of ref Name
+{
+	out: list of ref Name;
+	for(; l != nil; l = tl l)
+		out = hd l :: out;
+	return out;
+}
+
 hasprefix(s, p: string): int
 {
 	return len s >= len p && s[0:len p] == p;
@@ -330,7 +338,9 @@ parsecalling(e: ref Vtab->Entry): ref Calling
 			parseint(vtab->get(e, "willpower"), 0),
 			parseint(vtab->get(e, "charisma"), 0),
 			parseint(vtab->get(e, "intelligence"), 0)),
-		vtab->get(e, "innate"), vtab->get(e, "text"));
+		vtab->get(e, "ability"),
+		reverse(parselist(vtab->get(e, "kit"))),
+		vtab->get(e, "text"));
 }
 
 loadtext(abilitytext, effecttext, itemtext, enemytext: string): (ref Catalog, string)
@@ -399,8 +409,9 @@ loadtextfull(abilitytext, effecttext, itemtext, enemytext, floortext,
 		if(nt2 == nil)
 			return (nil, "names: no schema");
 		for(el = nt2.entries; el != nil; el = tl el)
-			cat.names = vtab->get(hd el, "name") :: cat.names;
-		cat.names = reverse(cat.names);
+			cat.names = ref Name(vtab->get(hd el, "id"),
+				vtab->get(hd el, "name")) :: cat.names;
+		cat.names = reversenames(cat.names);
 	}
 
 	err := check(cat);
@@ -492,12 +503,17 @@ check(cat: ref Catalog): string
 			return "calling with empty id";
 		if(c.name == "")
 			return "calling "+c.id+": empty name";
-		if(c.innate != "" && findability(cat, c.innate) == nil)
-			return "calling "+c.id+": unknown innate "+c.innate;
+		if(c.ability != "" && findability(cat, c.ability) == nil)
+			return "calling "+c.id+": unknown ability "+c.ability;
+		for(kl := c.kit; kl != nil; kl = tl kl)
+			if(finditem(cat, hd kl) == nil)
+				return "calling "+c.id+": unknown kit item "+hd kl;
 	}
-	for(nl := cat.names; nl != nil; nl = tl nl)
-		if(hd nl == "")
-			return "empty name";
+	for(nl := cat.names; nl != nil; nl = tl nl){
+		n := hd nl;
+		if(n.id == "" || n.name == "")
+			return "name with empty id or text";
+	}
 
 	for(xl := cat.encounters; xl != nil; xl = tl xl){
 		x := hd xl;
@@ -672,6 +688,16 @@ findcalling(cat: ref Catalog, id: string): ref Calling
 	return nil;
 }
 
+findname(cat: ref Catalog, id: string): ref Name
+{
+	if(cat == nil)
+		return nil;
+	for(l := cat.names; l != nil; l = tl l)
+		if((hd l).id == id)
+			return hd l;
+	return nil;
+}
+
 callingcount(cat: ref Catalog): int
 {
 	if(cat == nil)
@@ -713,5 +739,5 @@ nameat(cat: ref Catalog, i: int): string
 		i--;
 	if(l == nil)
 		return "";
-	return hd l;
+	return (hd l).name;
 }

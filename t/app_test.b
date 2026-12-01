@@ -83,13 +83,17 @@ init(nil: ref Draw->Context, nil: list of string)
 			(g, e2) := game->newrun(cat, big 5);
 			t.assert(g != nil && e2 == nil, "new run");
 			if(g != nil && cmd != nil){
-				# bag order: salve, iron-shard, ward-plate, ash-tonic
-				t.assert(cmd->bagTap(g, Game->BAG_EQUIP, 1, 0) == nil,
+				wi := findbag(g.run.bag, "iron-shard");
+				si := findbag(g.run.bag, "salve");
+				t.assert(wi >= 0 && si >= 0, "starter kit items");
+				t.assert(cmd->bagTap(g, Game->BAG_EQUIP, wi, 0) == nil,
 					"app equip dispatch");
 				t.assertseq(g.run.party[0].c.weapon, "iron-shard",
 					"equipped weapon");
 				g.run.party[0].c.hp = 10;
-				t.assert(cmd->bagTap(g, Game->BAG_USE, 0, 0) == nil,
+				si = findbag(g.run.bag, "salve");
+				t.assert(si >= 0, "salve still in bag");
+				t.assert(cmd->bagTap(g, Game->BAG_USE, si, 0) == nil,
 					"app use dispatch");
 				t.assert(g.run.party[0].c.hp > 10, "salve healed");
 				st := ref Explore->Step(Explore->ENCOUNTER, 0, 1,
@@ -130,6 +134,17 @@ init(nil: ref Draw->Context, nil: list of string)
 	if(cmd != nil)
 		t.asserteq(cmd->uiTest(1024, 600), 1, "app ui module dispatch");
 	finish(t);
+}
+
+findbag(bag: list of (string, int), id: string): int
+{
+	i := 0;
+	for(; bag != nil; bag = tl bag){
+		if((hd bag).t0 == id)
+			return i;
+		i++;
+	}
+	return -1;
 }
 
 finish(t: ref T)
