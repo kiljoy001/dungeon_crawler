@@ -91,6 +91,10 @@ init(nil: ref Draw->Context, nil: list of string)
 	bytes = draw9->bytes(b);
 	t.assert(len bytes > before, "unknown draws fallback");
 
+	# Pixel-level atlas check: uploaded cells match the glyph rows.
+	checkatlas(t, 1);
+	checkatlas(t, 2);
+
 	# Reset discards the batch.
 	draw9->reset(b);
 	t.asserteq(len draw9->bytes(b), 0, "reset empty");
@@ -111,6 +115,71 @@ findcmd(b: array of byte, c: int): int
 		if(int b[i] == c)
 			return i;
 	return -1;
+}
+
+get32(b: array of byte, o: int): int
+{
+	return int b[o] | (int b[o+1] << 8) | (int b[o+2] << 16) |
+		(int b[o+3] << 24);
+}
+
+checkatlas(t: ref T, scale: int)
+{
+	b := draw9->new(800, 600);
+	draw9->text(b, 0, 0, scale, int 16rFFFFFFFF, "A");
+	bytes := draw9->bytes(b);
+	t.assert(len bytes > 72, "atlas batch bytes");
+	if(len bytes <= 72)
+		return;
+	t.asserteq(int bytes[0], 'b', "atlas image command");
+	t.asserteq(int bytes[51], 'w', "atlas write command");
+	aw := get32(bytes, 64);
+	ch := get32(bytes, 68);
+	t.asserteq(aw, 95*5*scale, "atlas width scale "+string scale);
+	t.asserteq(ch, 7*scale, "atlas height scale "+string scale);
+	alen := aw*ch*4;
+	t.assert(len bytes >= 72+alen, "atlas payload length");
+	if(len bytes < 72+alen)
+		return;
+	atlas := bytes[72:72+alen];
+	chars := "Aaz09?!.,_-:/()";
+	bad := 0;
+	for(i := 0; i < len chars; i++){
+		c := int chars[i];
+		g := draw9->glyphmask(c);
+		gx := (c-32)*5*scale;
+		for(row := 0; row < 7; row++)
+			for(col := 0; col < 5; col++){
+				on := g != nil && (g[row] & (16r10 >> col)) != 0;
+				o := ((row*scale)*aw + gx + col*scale)*4;
+				want := 0;
+				if(on)
+					want = 255;
+				if(int atlas[o] != want)
+					bad++;
+			}
+	}
+	t.asserteq(bad, 0, "atlas pixels match glyphs scale "+string scale);
+
+	# Unknown bytes map to the '?' cell.
+	draw9->reset(b);
+	draw9->text(b, 0, 0, scale, int 16rFFFFFFFF, "\u0001");
+	bytes = draw9->bytes(b);
+	atlas = bytes[72:72+alen];
+	gg := draw9->glyphmask('?');
+	qx := ('?'-32)*5*scale;
+	bad = 0;
+	for(row := 0; row < 7; row++)
+		for(col := 0; col < 5; col++){
+			on := gg != nil && (gg[row] & (16r10 >> col)) != 0;
+			o := ((row*scale)*aw + qx + col*scale)*4;
+			want := 0;
+			if(on)
+				want = 255;
+			if(int atlas[o] != want)
+				bad++;
+		}
+	t.asserteq(bad, 0, "unknown glyph falls back to ? scale "+string scale);
 }
 
 finish(t: ref T)

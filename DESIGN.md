@@ -1460,10 +1460,11 @@ deviations from the sections above, for review:
   Equip/use actions and the dialog runner are wired in the live app.
 - **The 5x7 atlas fonts are uploaded once per scale per batch.**  Each
   scale uses `w`/`i`/`l`/`s`; the per-pixel text path is gone.  The
-  atlas covers the supported ASCII subset with `?` fallback.  Byte-level
-  tests cover uploads and string operations; pixel rendering under
-  draw9d/drawrec is still pending.
-- **Step 7 content expanded.**  The libtab tables now carry eight
+  atlas covers the supported ASCII subset with `?` fallback.
+  `draw9_test` decodes the uploaded atlas for scales 1 and 2 and checks
+  every cell pixel against `Draw9.glyphmask`, including the `?`
+  fallback; drawrec stills under wm9 are still pending.
+- **Step 7 content expanded.**  The libtab tables now carry nine
   abilities, four effects, six enemies, three floors and two fixed
   encounter groups.  `content_test` checks class/target/cost/effect
   coherence, positive enemy XP/health, floor encounter references,
@@ -1543,9 +1544,10 @@ deviations from the sections above, for review:
 - **Validation depth.**  Callings and names require non-empty ids and
   text, and kits must resolve, but §4.10's full required-column and
   duplicate-id checks are not all implemented.
-- **Drawrec stills and live wm9.**  The title, create, explore, battle
+- **Drawrec stills and live wm9.**  Atlas cell pixels are now checked by
+  `draw9_test`, but the title, create, explore, battle
   command/resolve, party, bag and victory screens still have no drawrec
-  captures.
+  captures under wm9.
 - **Balance.**  Encounter rate/calm, calling spreads and kit contents
   remain starting guesses pending playtesting.
 - **Old saves.**  Existing saves keep their stored party and bag; there

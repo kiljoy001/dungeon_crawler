@@ -187,6 +187,12 @@ glyph(c: int): array of int
 	return glyph('?');
 }
 
+# Expose the glyph rows for pixel-level tests of the atlas upload.
+glyphmask(c: int): array of int
+{
+	return glyph(c);
+}
+
 # Upload the 5x7 font once as an atlas, then draw scale-1 text with
 # the draw9 font/string operations.  Scale 2-3 stays on the rectangle
 # path until a scaled font is built.
