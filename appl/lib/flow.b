@@ -68,6 +68,7 @@ modeof(f: ref State): int
 
 current(f: ref State): int
 {
+	inits();
 	if(f == nil || f.st == nil)
 		return -1;
 	return battlemod->current(f.st);
@@ -98,6 +99,7 @@ bagids(f: ref State): list of string
 
 abilities(f: ref State): list of string
 {
+	inits();
 	out: list of string;
 	if(f == nil || f.st == nil || f.mode != ABILITY)
 		return out;
@@ -126,6 +128,7 @@ abilities(f: ref State): list of string
 
 items(f: ref State): list of string
 {
+	inits();
 	out: list of string;
 	if(f == nil || f.st == nil || f.mode != ITEM)
 		return out;
@@ -139,6 +142,7 @@ items(f: ref State): list of string
 
 targets(f: ref State): list of int
 {
+	inits();
 	out: list of int;
 	if(f == nil || f.st == nil || f.mode != TARGET)
 		return out;
@@ -216,6 +220,7 @@ runaction(f: ref State, a: ref Battle->Action): list of ref Battle->Event
 
 command(f: ref State, cmd: int): list of ref Battle->Event
 {
+	inits();
 	evs: list of ref Battle->Event;
 	if(f == nil || f.st == nil)
 		return evs;
@@ -253,6 +258,7 @@ command(f: ref State, cmd: int): list of ref Battle->Event
 
 ability(f: ref State, id: string): list of ref Battle->Event
 {
+	inits();
 	evs: list of ref Battle->Event;
 	if(f == nil || f.st == nil || f.mode != ABILITY)
 		return evs;
@@ -277,6 +283,7 @@ ability(f: ref State, id: string): list of ref Battle->Event
 
 item(f: ref State, id: string): list of ref Battle->Event
 {
+	inits();
 	evs: list of ref Battle->Event;
 	if(f == nil || f.st == nil || f.mode != ITEM)
 		return evs;
@@ -296,6 +303,7 @@ item(f: ref State, id: string): list of ref Battle->Event
 
 target(f: ref State, i: int): list of ref Battle->Event
 {
+	inits();
 	evs: list of ref Battle->Event;
 	if(f == nil || f.st == nil || f.mode != TARGET)
 		return evs;
@@ -312,6 +320,7 @@ target(f: ref State, i: int): list of ref Battle->Event
 
 cancel(f: ref State): int
 {
+	inits();
 	if(f == nil)
 		return OVER;
 	if(f.mode == TARGET || f.mode == ABILITY || f.mode == ITEM){
