@@ -1,0 +1,80 @@
+schema=ability
+	col=id
+	col=name
+	col=class
+	col=stat
+	col=power
+	col=scale
+	col=cost
+	col=accuracy
+	col=target
+	col=effect
+	col=requires
+	col=text
+
+id=ash-ward
+	name=Ash ward
+	class=magic
+	stat=willpower
+	power=0
+	scale=0
+	cost=4
+	accuracy=100
+	target=ally
+	effect=warded
+	requires=willpower:16
+	text="A dull film of ash turns aside a blow."
+
+id=ember-lance
+	name=Ember lance
+	class=magic
+	stat=intelligence
+	power=8
+	scale=80
+	cost=6
+	accuracy=92
+	target=one
+	effect=sear
+	requires=intelligence:18
+	text="A line of heat.  May leave the target searing."
+
+id=dread-note
+	name=Dread note
+	class=psycho
+	stat=charisma
+	power=6
+	scale=70
+	cost=7
+	accuracy=90
+	target=one
+	effect=fear
+	requires=charisma:18
+	text="A note below hearing.  May break the target's nerve."
+
+id=bite
+	name=Bite
+	class=physical
+	stat=physical
+	power=3
+	scale=40
+	cost=0
+	accuracy=90
+	target=one
+	effect=
+	requires=
+	text="Teeth, quickly."
+
+id=cleave
+	name=Cleave
+	class=physical
+	stat=physical
+	power=7
+	scale=60
+	cost=0
+	accuracy=88
+	target=one
+	effect=
+	requires=physical:20
+	text="A heavy, committed cut."
+
+# end

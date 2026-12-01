@@ -1,0 +1,139 @@
+implement DataTest;
+
+include "sys.m";
+	sys: Sys;
+
+include "draw.m";
+
+include "testing.m";
+	testing: Testing;
+	T: import testing;
+
+include "data.m";
+	data: Data;
+	Catalog: import data;
+	Enemy: import data;
+
+DataTest: module {
+	init: fn(ctxt: ref Draw->Context, args: list of string);
+};
+
+stderr: ref Sys->FD;
+
+init(nil: ref Draw->Context, nil: list of string)
+{
+	sys = load Sys Sys->PATH;
+	stderr = sys->fildes(2);
+	testing = load Testing Testing->PATH;
+	if(testing == nil){
+		sys->fprint(stderr, "data_test: cannot load %s: %r\n", Testing->PATH);
+		raise "fail:load";
+	}
+	testing->init();
+	data = load Data Data->PATH;
+	if(data == nil){
+		sys->fprint(stderr, "data_test: cannot load %s: %r\n", Data->PATH);
+		raise "fail:load";
+	}
+
+	t := testing->newT("data");
+
+	# Value parsers.
+	t.asserteq(data->parseint("42", 0), 42, "parse integer");
+	t.asserteq(data->parseint("-7", 0), -7, "parse negative");
+	t.asserteq(data->parseint("", 9), 9, "parse empty default");
+	t.asserteq(data->parseint("4x", 9), 9, "parse garbage default");
+
+	(lo, hi, fx) := data->parserange("random:[5,9]");
+	t.asserteq(lo, 5, "range min");
+	t.asserteq(hi, 9, "range max");
+	t.asserteq(fx, 0, "range not fixed");
+	(lo, hi, fx) = data->parserange("12");
+	t.asserteq(lo, 12, "fixed min");
+	t.asserteq(hi, 12, "fixed max");
+	t.asserteq(fx, 12, "fixed value");
+
+	# Real shipped tables.
+	(cat, err) := data->loaddir("/data");
+	if(err != nil){
+		t.assert(0, "load /data: "+err);
+		finish(t);
+		return;
+	}
+	t.assert(cat != nil, "catalog not nil");
+	t.asserteq(len cat.abilities, 5, "five abilities");
+	t.asserteq(len cat.effects, 3, "three effects");
+	t.asserteq(len cat.items, 5, "five items");
+	t.asserteq(len cat.enemies, 3, "three enemies");
+	t.assert(data->check(cat) == nil, "shipped data validates");
+
+	lance := data->findability(cat, "ember-lance");
+	t.assert(lance != nil, "find ember lance");
+	if(lance != nil){
+		t.assertseq(lance.class, "magic", "lance class");
+		t.asserteq(lance.cost, 6, "lance cost");
+		t.asserteq(lance.power, 8, "lance power");
+		t.assertseq(lance.effect, "sear", "lance effect");
+		t.assert(lance.requires != nil, "lance requirement");
+	}
+	sear := data->findeffect(cat, "sear");
+	t.assert(sear != nil, "find sear");
+	if(sear != nil){
+		t.asserteq(sear.kind, 1, "sear is dot");
+		t.asserteq(sear.magnitude, 3, "sear magnitude");
+		t.asserteq(sear.turns, 3, "sear turns");
+	}
+	salve := data->finditem(cat, "salve");
+	t.assert(salve != nil, "find salve");
+	if(salve != nil){
+		t.assertseq(salve.use, "heal:18", "salve use");
+		t.asserteq(salve.stackable, 1, "salve stackable");
+	}
+	rat := data->findenemy(cat, "grout-rat");
+	t.assert(rat != nil, "find rat");
+	if(rat != nil){
+		t.asserteq(rat.hmin, 18, "rat health min");
+		t.asserteq(rat.hmax, 24, "rat health max");
+		t.asserteq(rat.hfixed, 0, "rat health random");
+		t.asserteq(rat.gmin, 2, "rat gold min");
+		t.asserteq(rat.gmax, 6, "rat gold max");
+		t.assertseq(rat.ai, "skirmisher", "rat ai");
+		t.assert(rat.abilities != nil, "rat has abilities");
+	}
+	boss := data->findenemy(cat, "ash-warden");
+	t.assert(boss != nil, "find boss");
+	if(boss != nil){
+		t.asserteq(boss.boss, 1, "boss flag");
+		t.asserteq(len boss.abilities, 3, "boss three abilities");
+	}
+
+	# A bad reference is refused by the loader.
+	badabilities := "schema=ability\n\tcol=id\n\tcol=name\n\nid=hit\n\tname=Hit\n# end\n";
+	badeffects := "schema=effect\n\tcol=id\n\tcol=name\n\n# end\n";
+	baditems := "schema=item\n\tcol=id\n\tcol=name\n\n# end\n";
+	badenemies := "schema=enemy\n\tcol=id\n\tcol=name\n\tcol=abilities\n\n"+
+		"id=x\n\tname=X\n\tabilities=missing\n# end\n";
+	badcat: ref Catalog;
+	(badcat, err) = data->loadtext(badabilities, badeffects, baditems, badenemies);
+	t.assert(badcat == nil && err != nil, "unknown enemy ability refused");
+	if(err != nil)
+		t.assertseq(err, "enemy x: unknown ability missing", "bad ability error");
+
+	# Missing schema is refused.
+	nilcat: ref Catalog;
+	err2: string;
+	(nilcat, err2) = data->loadtext("not a table", badeffects, baditems, badenemies);
+	t.assert(nilcat == nil && err2 != nil, "missing schema refused");
+
+	finish(t);
+}
+
+finish(t: ref T)
+{
+	if(testing->done(t)){
+		testing->summary(1, 0, 0);
+		return;
+	}
+	testing->summary(1, 1, 0);
+	raise "fail:data tests failed";
+}

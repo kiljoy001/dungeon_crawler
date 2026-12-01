@@ -1,0 +1,57 @@
+schema=item
+	col=id
+	col=name
+	col=slot
+	col=power
+	col=scale
+	col=stat
+	col=defense
+	col=use
+	col=stackable
+	col=price
+	col=text
+
+id=iron-shard
+	name=Iron shard
+	slot=weapon
+	power=5
+	scale=50
+	stat=physical
+	stackable=0
+	price=12
+	text="A chipped blade, still straight enough."
+
+id=salve
+	name=Salve
+	slot=
+	use=heal:18
+	stackable=1
+	price=10
+	text="A sharp-smelling paste.  Closes a wound."
+
+id=ash-tonic
+	name=Ash tonic
+	slot=
+	use=restore-psycho:12
+	stackable=1
+	price=18
+	text="Bitter.  Restores the psycho pool."
+
+id=cracked-bell
+	name=Cracked bell
+	slot=charm
+	charisma=3
+	stackable=0
+	price=35
+	text="It still rings, just not at the right pitch."
+
+id=ward-plate
+	name=Ward plate
+	slot=armor
+	defense=3
+	willpower=2
+	stackable=0
+	price=40
+	text="Layered plate with a warding mark."
+
+# end

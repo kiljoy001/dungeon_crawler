@@ -1,8 +1,8 @@
 EMUROOT ?= /home/scott/Repo/limbo-caldav/.ref/infernode-bin
 ROOT := build/root
 LIMBO := $(EMUROOT)/limbo
-MODULES := rng vtab rules
-TESTS := rng_test vtab_test rules_test
+MODULES := rng vtab rules data
+TESTS := rng_test vtab_test rules_test data_test
 PRECIOUS := $(MODULES:%=$(ROOT)/module/%.m) $(TESTS:%=$(ROOT)/t/%.b)
 
 .PHONY: all check root dis clean
@@ -14,6 +14,7 @@ check: root dis
 	@mkdir -p build
 	@cp -a module/. $(ROOT)/module/
 	@cp -a t/. $(ROOT)/t/
+	@cp -a data/. $(ROOT)/data/
 	@rm -f $(ROOT)/t/*.dis
 	@$(ROOT)/emu -r "$(CURDIR)/$(ROOT)" /dis/sh.dis -c \
 		'cd /t; /dis/limbtest.dis -c -v .' >build/test.log 2>&1 || true
