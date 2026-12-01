@@ -1,0 +1,52 @@
+schema=calling
+	col=id
+	col=name
+	col=physical
+	col=agility
+	col=willpower
+	col=charisma
+	col=intelligence
+	col=innate
+	col=text
+
+id=warden
+	name=Warden
+	physical=26
+	agility=16
+	willpower=20
+	charisma=14
+	intelligence=14
+	innate=cleave
+	text="A melee anchor.  Highest health and a committed cut."
+
+id=wayfarer
+	name=Wayfarer
+	physical=16
+	agility=26
+	willpower=16
+	charisma=16
+	intelligence=18
+	innate=slipstep
+	text="Fast and evasive, with an eye for the useful thing."
+
+id=emberwright
+	name=Emberwright
+	physical=12
+	agility=16
+	willpower=20
+	charisma=16
+	intelligence=28
+	innate=ember-lance
+	text="Magic damage and wards.  The glass cannon of the stair."
+
+id=bellringer
+	name=Bellringer
+	physical=14
+	agility=18
+	willpower=20
+	charisma=28
+	intelligence=14
+	innate=dread-note
+	text="Psycho damage, fear and control.  Keeps the party standing."
+
+# end

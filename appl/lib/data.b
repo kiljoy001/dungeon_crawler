@@ -36,6 +36,21 @@ appendenemy(l: list of ref Enemy, e: ref Enemy): list of ref Enemy
 	return hd l :: appendenemy(tl l, e);
 }
 
+appendcalling(l: list of ref Calling, c: ref Calling): list of ref Calling
+{
+	if(l == nil)
+		return c :: nil;
+	return hd l :: appendcalling(tl l, c);
+}
+
+reverse(l: list of string): list of string
+{
+	out: list of string;
+	for(; l != nil; l = tl l)
+		out = hd l :: out;
+	return out;
+}
+
 hasprefix(s, p: string): int
 {
 	return len s >= len p && s[0:len p] == p;
@@ -307,22 +322,35 @@ parseencounter(e: ref Vtab->Entry): ref Encounter
 		vtab->get(e, "text"));
 }
 
+parsecalling(e: ref Vtab->Entry): ref Calling
+{
+	return ref Calling(vtab->get(e, "id"), vtab->get(e, "name"),
+		Rules->Stats(parseint(vtab->get(e, "physical"), 0),
+			parseint(vtab->get(e, "agility"), 0),
+			parseint(vtab->get(e, "willpower"), 0),
+			parseint(vtab->get(e, "charisma"), 0),
+			parseint(vtab->get(e, "intelligence"), 0)),
+		vtab->get(e, "innate"), vtab->get(e, "text"));
+}
+
 loadtext(abilitytext, effecttext, itemtext, enemytext: string): (ref Catalog, string)
 {
 	inits();
 	if(sys == nil || vtab == nil)
 		return (nil, "cannot load Sys or Vtab");
 
-	return loadtextfull(abilitytext, effecttext, itemtext, enemytext, "", "");
+	return loadtextfull(abilitytext, effecttext, itemtext, enemytext,
+		"", "", "", "");
 }
 
-loadtextfull(abilitytext, effecttext, itemtext, enemytext, floortext, encountertext: string): (ref Catalog, string)
+loadtextfull(abilitytext, effecttext, itemtext, enemytext, floortext,
+	encountertext, callingtext, nametext: string): (ref Catalog, string)
 {
 	inits();
 	if(sys == nil || vtab == nil)
 		return (nil, "cannot load Sys or Vtab");
 
-	cat := ref Catalog(nil, nil, nil, nil, nil, nil);
+	cat := ref Catalog(nil, nil, nil, nil, nil, nil, nil, nil);
 	at := vtab->parse(abilitytext);
 	et := vtab->parse(effecttext);
 	it := vtab->parse(itemtext);
@@ -358,6 +386,21 @@ loadtextfull(abilitytext, effecttext, itemtext, enemytext, floortext, encountert
 			return (nil, "encounters: no schema");
 		for(el = xt.entries; el != nil; el = tl el)
 			cat.encounters = appendencounter(cat.encounters, parseencounter(hd el));
+	}
+	if(len callingtext > 0){
+		ct := vtab->parse(callingtext);
+		if(ct == nil)
+			return (nil, "callings: no schema");
+		for(el = ct.entries; el != nil; el = tl el)
+			cat.callings = appendcalling(cat.callings, parsecalling(hd el));
+	}
+	if(len nametext > 0){
+		nt2 := vtab->parse(nametext);
+		if(nt2 == nil)
+			return (nil, "names: no schema");
+		for(el = nt2.entries; el != nil; el = tl el)
+			cat.names = vtab->get(hd el, "name") :: cat.names;
+		cat.names = reverse(cat.names);
 	}
 
 	err := check(cat);
@@ -402,7 +445,11 @@ loaddir(dir: string): (ref Catalog, string)
 	if(fe != nil) return (nil, fe);
 	(xc, xe) := readfile(d+"encounters.tab");
 	if(xe != nil) return (nil, xe);
-	return loadtextfull(ab, ef, it, en, fl, xc);
+	(cl, ce) := readfile(d+"callings.tab");
+	if(ce != nil) return (nil, ce);
+	(nm, nme) := readfile(d+"names.tab");
+	if(nme != nil) return (nil, nme);
+	return loadtextfull(ab, ef, it, en, fl, xc, cl, nm);
 }
 
 check(cat: ref Catalog): string
@@ -438,6 +485,19 @@ check(cat: ref Catalog): string
 				return "enemy "+e.id+": bad loot "+hd ll;
 		}
 	}
+
+	for(cl := cat.callings; cl != nil; cl = tl cl){
+		c := hd cl;
+		if(c.id == "")
+			return "calling with empty id";
+		if(c.name == "")
+			return "calling "+c.id+": empty name";
+		if(c.innate != "" && findability(cat, c.innate) == nil)
+			return "calling "+c.id+": unknown innate "+c.innate;
+	}
+	for(nl := cat.names; nl != nil; nl = tl nl)
+		if(hd nl == "")
+			return "empty name";
 
 	for(xl := cat.encounters; xl != nil; xl = tl xl){
 		x := hd xl;
@@ -600,4 +660,58 @@ findencounter(cat: ref Catalog, id: string): ref Encounter
 		if((hd l).id == id)
 			return hd l;
 	return nil;
+}
+
+findcalling(cat: ref Catalog, id: string): ref Calling
+{
+	if(cat == nil)
+		return nil;
+	for(l := cat.callings; l != nil; l = tl l)
+		if((hd l).id == id)
+			return hd l;
+	return nil;
+}
+
+callingcount(cat: ref Catalog): int
+{
+	if(cat == nil)
+		return 0;
+	n := 0;
+	for(l := cat.callings; l != nil; l = tl l)
+		n++;
+	return n;
+}
+
+callingat(cat: ref Catalog, i: int): ref Calling
+{
+	if(cat == nil || i < 0)
+		return nil;
+	l := cat.callings;
+	for(; l != nil && i > 0; l = tl l)
+		i--;
+	if(l == nil)
+		return nil;
+	return hd l;
+}
+
+namecount(cat: ref Catalog): int
+{
+	if(cat == nil)
+		return 0;
+	n := 0;
+	for(l := cat.names; l != nil; l = tl l)
+		n++;
+	return n;
+}
+
+nameat(cat: ref Catalog, i: int): string
+{
+	if(cat == nil || i < 0)
+		return "";
+	l := cat.names;
+	for(; l != nil && i > 0; l = tl l)
+		i--;
+	if(l == nil)
+		return "";
+	return hd l;
 }

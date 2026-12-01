@@ -116,4 +116,17 @@ id=sunder
 	requires=physical:22
 	text="A committed blow that leaves the guard open."
 
+id=slipstep
+	name=Slipstep
+	class=physical
+	stat=agility
+	power=4
+	scale=45
+	cost=0
+	accuracy=96
+	target=one
+	effect=
+	requires=agility:20
+	text="A short step and a fast cut before the guard turns."
+
 # end

@@ -24,6 +24,13 @@ Data: module
 		text: string;
 	};
 
+	Calling: adt
+	{
+		id, name: string;
+		stats: Rules->Stats;
+		innate, text: string;
+	};
+
 	Floor: adt
 	{
 		id, name: string;
@@ -43,11 +50,13 @@ Data: module
 		enemies: list of ref Enemy;
 		floors: list of ref Floor;
 		encounters: list of ref Encounter;
+		callings: list of ref Calling;
+		names: list of string;
 	};
 
 	loadtext:	fn(abilities, effects, items, enemies: string): (ref Catalog, string);
-	loadtextfull:	fn(abilities, effects, items, enemies, floors, encounters: string):
-			(ref Catalog, string);
+	loadtextfull:	fn(abilities, effects, items, enemies, floors, encounters,
+			callings, names: string): (ref Catalog, string);
 	loaddir:	fn(dir: string): (ref Catalog, string);
 	check:	fn(cat: ref Catalog): string;
 
@@ -57,6 +66,12 @@ Data: module
 	findenemy:	fn(cat: ref Catalog, id: string): ref Enemy;
 	findfloor:	fn(cat: ref Catalog, id: string): ref Floor;
 	findencounter:	fn(cat: ref Catalog, id: string): ref Encounter;
+	findcalling:	fn(cat: ref Catalog, id: string): ref Calling;
+
+	callingcount:	fn(cat: ref Catalog): int;
+	callingat:	fn(cat: ref Catalog, i: int): ref Calling;
+	namecount:	fn(cat: ref Catalog): int;
+	nameat:	fn(cat: ref Catalog, i: int): string;
 
 	parseint:	fn(s: string, def: int): int;
 	parserange:	fn(s: string): (int, int, int);	# min, max, fixed
