@@ -7,6 +7,8 @@ datamod: Data;
 exploremod: Explore;
 rngmod: Rng;
 rulesmod: Rules;
+battlemod: Battle;
+flowmod: Flow;
 
 inits()
 {
@@ -20,6 +22,10 @@ inits()
 		rngmod = load Rng Rng->PATH;
 	if(rulesmod == nil)
 		rulesmod = load Rules Rules->PATH;
+	if(battlemod == nil)
+		battlemod = load Battle Battle->PATH;
+	if(flowmod == nil)
+		flowmod = load Flow Flow->PATH;
 }
 
 tofloor(f: ref Data->Floor): ref Explore->Floor
@@ -83,7 +89,7 @@ loadrun(cat: ref Data->Catalog, dir: string): (ref State, string)
 			run.steps, run.calmsteps);
 	if(walk == nil)
 		return (nil, "game: bad floor state");
-	return (ref State(cat, run, walk, rng), nil);
+	return (ref State(cat, run, walk, rng, nil, nil, nil), nil);
 }
 
 newrun(cat: ref Data->Catalog, seed: big): (ref State, string)
@@ -112,7 +118,7 @@ newrun(cat: ref Data->Catalog, seed: big): (ref State, string)
 	run := ref Save->Run(seed, rngmod->save(rng), 0, fl.id,
 		walk.x, walk.y, walk.steps, walk.calm, 0, big 0,
 		party, bag, walk.state :: nil);
-	return (ref State(cat, run, walk, rng), nil);
+	return (ref State(cat, run, walk, rng, nil, nil, nil), nil);
 }
 
 bagid(bag: list of (string, int), index: int): string
@@ -312,6 +318,82 @@ menu(g: ref State, action, dir: string): (ref State, string)
 		return (r, nil);
 	}
 	return (g, "game: unknown menu action");
+}
+
+appendenemy(a: array of ref Data->Enemy, e: ref Data->Enemy): array of ref Data->Enemy
+{
+	n := array[len a + 1] of ref Data->Enemy;
+	n[0:] = a;
+	n[len a] = e;
+	return n;
+}
+
+startbattle(g: ref State, step: ref Explore->Step): string
+{
+	inits();
+	if(g == nil || step == nil)
+		return "no encounter";
+	if(step.kind != Explore->ENCOUNTER && step.kind != Explore->FIXED &&
+		step.kind != Explore->BOSS)
+		return "not an encounter";
+	if(battlemod == nil || flowmod == nil)
+		return "battle modules missing";
+	ids: list of string;
+	group := datamod->findencounter(g.cat, step.encounter);
+	if(group != nil){
+		ids = group.enemies;
+	}else{
+		for(i := 0; i < step.count; i++)
+			ids = step.encounter :: ids;
+	}
+	enemies: array of ref Data->Enemy;
+	for(; ids != nil; ids = tl ids){
+		e := datamod->findenemy(g.cat, hd ids);
+		if(e == nil)
+			return "unknown enemy "+hd ids;
+		enemies = appendenemy(enemies, e);
+	}
+	if(len enemies == 0)
+		return "empty encounter";
+	party := array[len g.run.party] of ref Battle->Member;
+	for(i := 0; i < len party; i++){
+		m := g.run.party[i];
+		party[i] = ref Battle->Member(m.c, m.abilities);
+	}
+	bag := battlemod->newbag();
+	for(l := g.run.bag; l != nil; l = tl l){
+		(id, n) := hd l;
+		battlemod->bagadd(bag, id, n);
+	}
+	b := battlemod->start(party, enemies, g.cat, bag, g.rng);
+	if(b == nil)
+		return "battle did not start";
+	g.battle = b;
+	g.flow = flowmod->new(b);
+	g.bst = step;
+	return nil;
+}
+
+endbattle(g: ref State): int
+{
+	inits();
+	if(g == nil || g.battle == nil)
+		return -1;
+	res := battlemod->result(g.battle);
+	if(res == Battle->VICTORY || res == Battle->FLED){
+		g.run.bag = g.battle.bag.stacks;
+		g.run.gold += g.battle.gold;
+	}
+	if(res == Battle->VICTORY && g.bst != nil){
+		if(g.bst.kind == Explore->FIXED)
+			exploremod->markbattle(g.walk, g.bst.index, 1);
+		if(g.bst.kind == Explore->BOSS)
+			exploremod->markboss(g.walk, 1);
+	}
+	g.battle = nil;
+	g.flow = nil;
+	g.bst = nil;
+	return res;
 }
 
 move(g: ref State, dx, dy: int): ref Explore->Step

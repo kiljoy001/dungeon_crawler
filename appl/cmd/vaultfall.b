@@ -28,8 +28,10 @@ bagsel: int;
 logsel: int;
 loglines: list of string;
 data: Data;
+flowmod: Flow;
+battlemod: Battle;
 
-EXPLORE, BAG, LOG: con iota;
+EXPLORE, BAG, LOG, BATTLE: con iota;
 
 BG:	con int 16r101018FF;
 CARD:	con int 16r202030FF;
@@ -82,7 +84,10 @@ init(nil: ref Draw->Context, args: list of string)
 	game = load Game Game->PATH;
 	draw9 = load Draw9 Draw9->PATH;
 	input = load Input Input->PATH;
-	if(data == nil || game == nil || draw9 == nil || input == nil){
+	flowmod = load Flow Flow->PATH;
+	battlemod = load Battle Battle->PATH;
+	if(data == nil || game == nil || draw9 == nil || input == nil ||
+		flowmod == nil || battlemod == nil){
 		sys->fprint(stderr, "vaultfall: cannot load a module: %r\n");
 		return;
 	}
@@ -170,7 +175,12 @@ run(g: ref Game->State)
 				continue;
 			}
 			if(ev.kind == Input->KEY && (ev.key == "back" || ev.key == "menu")){
-				if(ev.key == "back" && mode != EXPLORE)
+				if(ev.key == "back" && mode == BATTLE){
+					if(g.flow != nil && flowmod->modeof(g.flow) != Flow->OVER)
+						flowmod->cancel(g.flow);
+					else
+						finishbattle(g);
+				}else if(ev.key == "back" && mode != EXPLORE)
 					mode = EXPLORE;
 				else if(ev.key == "menu")
 					game->save(g, savepath);
@@ -210,10 +220,24 @@ tap(g: ref Game->State, ev: ref Input->Event, w, h: int)
 			dy := y - g.walk.y;
 			if(abs(dx) + abs(dy) == 1){
 				st := game->move(g, dx, dy);
-				if(st != nil)
+				if(st != nil){
 					logmsg("move " + string st.kind);
+					if(st.kind == Explore->ENCOUNTER ||
+						st.kind == Explore->FIXED ||
+						st.kind == Explore->BOSS){
+						e := game->startbattle(g, st);
+						if(e == nil)
+							mode = BATTLE;
+						else
+							logmsg(e);
+					}
+				}
 			}
 		}
+		return;
+	}
+	if(mode == BATTLE){
+		battleTap(g, ev.x, ev.y, w, h);
 		return;
 	}
 	if(mode == BAG){
@@ -248,6 +272,134 @@ tap(g: ref Game->State, ev: ref Input->Event, w, h: int)
 	}
 }
 
+battleTap(g: ref Game->State, x, y, w, h: int)
+{
+	if(g == nil || g.flow == nil || g.battle == nil)
+		return;
+	m := flowmod->modeof(g.flow);
+	if(m == Flow->COMMAND){
+		cmds := battleCommands(w, h);
+		for(i := 0; i < 6; i++)
+			if(inside(cmds[i], x, y)){
+				if(i == 0)
+					flowmod->command(g.flow, Battle->ATTACK);
+				else if(i == 1)
+					autocommand(g, Battle->MAGIC);
+				else if(i == 2)
+					autocommand(g, Battle->PSYCHO);
+				else if(i == 3)
+					autocommand(g, Battle->ITEM);
+				else if(i == 4)
+					flowmod->command(g.flow, Battle->GUARD);
+				else
+					flowmod->command(g.flow, Battle->FLEE);
+				break;
+			}
+	}else if(m == Flow->TARGET){
+		want := Battle->ENEMY;
+		if(y > h/2)
+			want = Battle->PARTY;
+		for(l := flowmod->targets(g.flow); l != nil; l = tl l){
+			i := hd l;
+			if(g.battle.units[i].side == want){
+				flowmod->target(g.flow, i);
+				break;
+			}
+		}
+	}
+	if(flowmod->modeof(g.flow) == Flow->OVER)
+		finishbattle(g);
+}
+
+autocommand(g: ref Game->State, cmd: int)
+{
+	flowmod->command(g.flow, cmd);
+	ids: list of string;
+	if(cmd == Battle->MAGIC)
+		ids = flowmod->abilities(g.flow);
+	else if(cmd == Battle->PSYCHO)
+		ids = flowmod->abilities(g.flow);
+	else if(cmd == Battle->ITEM)
+		ids = flowmod->items(g.flow);
+	if(ids != nil){
+		if(cmd == Battle->ITEM)
+			flowmod->item(g.flow, hd ids);
+		else
+			flowmod->ability(g.flow, hd ids);
+	}
+}
+
+finishbattle(g: ref Game->State)
+{
+	res := game->endbattle(g);
+	if(res == Battle->VICTORY)
+		logmsg("battle won");
+	else if(res == Battle->FLED)
+		logmsg("battle fled");
+	else if(res == Battle->DEFEAT)
+		logmsg("party defeated");
+	mode = EXPLORE;
+}
+
+battleCommands(w, h: int): array of Rect
+{
+	n := array[6] of Rect;
+	g := 6;
+	bw := (w - 7*g)/6;
+	by := h - 54;
+	for(i := 0; i < 6; i++)
+		n[i] = rect(g+i*(bw+g), by, bw, 44);
+	return n;
+}
+
+drawBattle(b: ref Draw9->Batch, g: ref Game->State, w, h: int)
+{
+	draw9->rect(b, 0, 0, w, h, BG);
+	draw9->rect(b, 0, 0, w, 40, ACCENT);
+	draw9->text(b, 8, 8, 2, FG, "BATTLE");
+	ey := 54;
+	py := h/2 + 20;
+	for(i := 0; i < len g.battle.units; i++){
+		u := g.battle.units[i];
+		if(u == nil || u.c == nil)
+			continue;
+		y := ey;
+		if(u.side == Battle->PARTY)
+			y = py;
+		draw9->text(b, 12, y, 1, FG, u.c.name);
+		draw9->rect(b, 12, y+12, w/2, 8, DIM);
+		if(u.c.hp > 0){
+			fill := (w/2) * u.c.hp / max(1, charmax(u.c));
+			draw9->rect(b, 12, y+12, fill, 8, PLAYER);
+		}
+		if(u.side == Battle->PARTY){
+			draw9->text(b, w/2+20, y, 1,
+				FG, "MP " + string u.c.magic +
+				"  PP " + string u.c.psycho);
+			py += 34;
+		}else
+			ey += 34;
+	}
+	labels := array[6] of string;
+	labels[0] = "ATTACK"; labels[1] = "MAGIC"; labels[2] = "PSYCHO";
+	labels[3] = "ITEM"; labels[4] = "GUARD"; labels[5] = "FLEE";
+	cmds := battleCommands(w, h);
+	for(i = 0; i < 6; i++)
+		button(b, cmds[i], labels[i]);
+}
+
+charmax(c: ref Rules->Character): int
+{
+	return rulesmaxhp(c);
+}
+
+rulesmaxhp(c: ref Rules->Character): int
+{
+	# Rules is loaded by Game; this small wrapper is kept local so the
+	# app does not need a second Rules include.
+	return max(1, (c.stats.physical*c.stats.willpower+5)/10);
+}
+
 redraw(fd: ref Sys->FD, b: ref Draw9->Batch, g: ref Game->State, w, h: int)
 {
 	if(b == nil || b.w != w || b.h != h)
@@ -257,6 +409,8 @@ redraw(fd: ref Sys->FD, b: ref Draw9->Batch, g: ref Game->State, w, h: int)
 		drawExplore(b, g, w, h);
 	else if(mode == BAG)
 		drawBag(b, g, w, h);
+	else if(mode == BATTLE)
+		drawBattle(b, g, w, h);
 	else
 		drawLog(b, w, h);
 	by := draw9->bytes(b);

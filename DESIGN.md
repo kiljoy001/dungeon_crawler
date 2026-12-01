@@ -1490,3 +1490,9 @@ deviations from the sections above, for review:
   history.  `data/dialog.tab` is the shipped stair scene; `dialog_test`
   covers branching, terminal nodes, bad references and the real table.
   The live app does not display dialog yet.
+- **Game owns a battle.**  `Explore` no longer includes `Data`/`Rng`;
+  `Explore.move` takes a caller-supplied roll.  `Game.startbattle`
+  builds Battle/Flow state from an encounter step, and `Game.endbattle`
+  copies loot/gold back and marks fixed/boss encounters.  The live app
+  has a minimal battle mode; the general stack is still mode-based, not
+  a full navigation stack.

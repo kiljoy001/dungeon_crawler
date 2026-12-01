@@ -10,6 +10,9 @@ Game: module
 		run: ref Save->Run;
 		walk: ref Explore->Walk;
 		rng: ref Rng->State;
+		battle: ref Battle->State;
+		flow: ref Flow->State;
+		bst: ref Explore->Step;
 	};
 
 	BAG_USE, BAG_EQUIP: con iota;
@@ -22,4 +25,6 @@ Game: module
 	equip:	fn(g: ref State, member: int, item: string): string;
 	use:	fn(g: ref State, member: int, item: string): string;
 	bagAction:	fn(g: ref State, kind, index, member: int): string;
+	startbattle:	fn(g: ref State, step: ref Explore->Step): string;
+	endbattle:	fn(g: ref State): int;
 };

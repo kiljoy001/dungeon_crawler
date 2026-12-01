@@ -127,6 +127,22 @@ init(nil: ref Draw->Context, nil: list of string)
 
 	}
 
+	# Battle-to-explore transition: start from an encounter step and
+	# finish a victory back into the run.
+	(bg, e5) := game->newrun(cat, big 11);
+	t.assert(bg != nil && e5 == nil, "battle run");
+	if(bg != nil){
+		st := ref Explore->Step(Explore->ENCOUNTER, 0, 1, "", "grout-rat");
+		t.assert(game->startbattle(bg, st) == nil, "battle starts");
+		t.assert(bg.battle != nil && bg.flow != nil, "battle/flow owned");
+		if(bg.battle != nil){
+			bg.battle.result = Battle->VICTORY;
+			t.asserteq(game->endbattle(bg), Battle->VICTORY, "battle ends");
+			t.assert(bg.battle == nil && bg.flow == nil, "battle released");
+			t.assert(bg.run.gold >= 0, "run survives battle");
+		}
+	}
+
 	(nilgame, e4) := game->loadrun(cat, "/tmp/vault-game-nope");
 	t.assert(nilgame == nil && e4 != nil, "missing save refused");
 
