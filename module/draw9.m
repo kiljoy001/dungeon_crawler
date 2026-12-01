@@ -7,6 +7,8 @@ Draw9: module
 		b: array of byte;
 		n: int;
 		w, h: int;
+		fontready: int;
+		fontid, imgid: int;
 	};
 
 	new:	fn(w, h: int): ref Batch;

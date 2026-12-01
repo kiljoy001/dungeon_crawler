@@ -1457,3 +1457,8 @@ deviations from the sections above, for review:
   show the shared bag, selected item detail and weapon/armor/charm
   slots; `Screen.logLayout`/`drawLog` show a selectable message log.
   Equip/use actions and the dialog runner are not wired yet.
+- **The 5x7 atlas font is now uploaded once per batch.**  Scale-1 text
+  uses `w`/`i`/`l`/`s`; scales 2-3 still use per-pixel rectangles until
+  scaled atlases exist.  The atlas covers the supported ASCII subset
+  with `?` fallback.  Byte-level tests cover the upload and string
+  operations; pixel rendering under draw9d/drawrec is still pending.

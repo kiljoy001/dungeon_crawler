@@ -43,13 +43,15 @@ grow(b: ref Batch, n: int)
 
 new(w, h: int): ref Batch
 {
-	return ref Batch(array[16384] of byte, 0, w, h);
+	return ref Batch(array[16384] of byte, 0, w, h, 0, 1, 2);
 }
 
 reset(b: ref Batch)
 {
-	if(b != nil)
+	if(b != nil){
 		b.n = 0;
+		b.fontready = 0;
+	}
 }
 
 # A one-pixel solid image, then a draw command.  This is the same
@@ -185,14 +187,118 @@ glyph(c: int): array of int
 	return glyph('?');
 }
 
+# Upload the 5x7 font once as an atlas, then draw scale-1 text with
+# the draw9 font/string operations.  Scale 2-3 stays on the rectangle
+# path until a scaled font is built.
+fontsetup(b: ref Batch)
+{
+	if(b == nil || b.fontready)
+		return;
+	cols := 95;
+	cw := 5;
+	ch := 7;
+	aw := cols*cw;
+	atlas := array[aw*ch*4] of byte;
+	for(c := 32; c < 127; c++){
+		g := glyph(c);
+		gx := (c-32)*cw;
+		for(row := 0; row < 7; row++)
+			for(col := 0; col < 5; col++){
+				o := ((row*aw) + gx + col)*4;
+				if(g != nil && (g[row] & (16r10 >> col)) != 0){
+					atlas[o] = byte 255;
+					atlas[o+1] = byte 255;
+					atlas[o+2] = byte 255;
+					atlas[o+3] = byte 255;
+				}
+			}
+	}
+
+	grow(b, 80);
+	buf := b.b;
+	o := b.n;
+	buf[o] = byte 'b'; o++;
+	o = put32(buf, o, b.imgid);
+	o = put32(buf, o, 0);
+	buf[o] = byte 0; o++;
+	o = put32(buf, o, RGBA32);
+	buf[o] = byte 1; o++;
+	o = putrect(buf, o, 0, 0, aw, ch);
+	o = putrect(buf, o, 0, 0, aw, ch);
+	o = put32(buf, o, -1);
+	buf[o] = byte 'w'; o++;
+	o = put32(buf, o, b.imgid);
+	o = putrect(buf, o, 0, 0, aw, ch);
+	b.n = o;
+	grow(b, len atlas);
+	buf = b.b;
+	o = b.n;
+	buf[o:] = atlas;
+	o += len atlas;
+	buf[o] = byte 'i'; o++;
+	o = put32(buf, o, b.fontid);
+	o = put32(buf, o, 95);
+	buf[o] = byte ch; o++;
+	b.n = o;
+
+	for(c = 32; c < 127; c++){
+		grow(b, 48);
+		buf = b.b;
+		o = b.n;
+		buf[o] = byte 'l'; o++;
+		o = put32(buf, o, b.fontid);
+		o = put32(buf, o, b.imgid);
+		o = put16(buf, o, c);
+		o = putrect(buf, o, (c-32)*cw, 0, cw, ch);
+		o = putpoint(buf, o, 0, 0);
+		buf[o] = byte 0; o++;
+		buf[o] = byte 6; o++;
+		b.n = o;
+	}
+	b.fontready = 1;
+}
+
 text(b: ref Batch, x, y, scale, color: int, s: string): int
 {
 	if(scale < 1)
 		scale = 1;
 	if(scale > 3)
 		scale = 3;
+	spaces := 1;
+	for(i := 0; i < len s; i++)
+		if(s[i] != ' ')
+			spaces = 0;
+	if(spaces)
+		return len s * 6 * scale;
+	if(scale == 1 && len s > 0){
+		fontsetup(b);
+		idx := array[len s] of int;
+		for(i = 0; i < len s; i++){
+			c := int s[i];
+			if(c < 32 || c > 126)
+				c = '?';
+			idx[i] = c;
+		}
+		grow(b, 64 + 2*len idx);
+		buf := b.b;
+		o := b.n;
+		buf[o] = byte 's'; o++;
+		o = put32(buf, o, 0);
+		o = put32(buf, o, 0);
+		o = put32(buf, o, b.fontid);
+		o = put32(buf, o, x);
+		o = put32(buf, o, y);
+		o = putrect(buf, o, 0, 0, b.w, b.h);
+		o = put32(buf, o, 0);
+		o = put32(buf, o, 0);
+		o = put16(buf, o, len idx);
+		for(i = 0; i < len idx; i++)
+			o = put16(buf, o, idx[i]);
+		b.n = o;
+		return len s * 6;
+	}
 	x0 := x;
-	for(i := 0; i < len s; i++){
+	for(i = 0; i < len s; i++){
 		g := glyph(int s[i]);
 		for(row := 0; g != nil && row < 7; row++)
 			for(col := 0; col < 5; col++)

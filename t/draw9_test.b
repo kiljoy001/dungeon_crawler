@@ -65,7 +65,9 @@ init(nil: ref Draw->Context, nil: list of string)
 	t.asserteq(used, 6, "text advance");
 	bytes = draw9->bytes(b);
 	t.assert(len bytes > before, "text bytes");
-	t.asserteq(findcmd(bytes[before:], 'd') >= 0, 1, "text draws");
+	t.asserteq(findcmd(bytes[before:], 's') >= 0, 1, "text draws with font string op");
+	t.asserteq(findcmd(bytes[before:], 'w') >= 0, 1, "font atlas upload");
+	t.asserteq(findcmd(bytes[before:], 'i') >= 0, 1, "font header");
 
 	# Space advances without drawing.
 	before = len bytes;
