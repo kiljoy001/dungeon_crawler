@@ -1416,3 +1416,7 @@ deviations from the sections above, for review:
   Party, Bag and Menu return actions without state changes, and a
   hold on the player's cell returns INSPECT.  The wm9 loop, screen
   stack, other screens and drawrec stills remain.
+- **Party screen is in; Battle is next.**  `Screen.partyLayout`/`drawParty`
+  cover member tabs, five stats, equipment and the HP/MP/PP bars at
+  1024x600, 600x1024 and 800x500.  The Battle screen, screen stack and
+  live wm9 loop remain.

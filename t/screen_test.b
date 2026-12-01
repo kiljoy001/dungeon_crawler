@@ -1,0 +1,141 @@
+implement ScreenTest;
+
+include "sys.m";
+	sys: Sys;
+
+include "draw.m";
+
+include "testing.m";
+	testing: Testing;
+	T: import testing;
+
+include "screen.m";
+	screen: Screen;
+	PartyMember: import screen;
+	PartyLayout: import screen;
+	Rect: import screen;
+
+ScreenTest: module {
+	init: fn(ctxt: ref Draw->Context, args: list of string);
+};
+
+stderr: ref Sys->FD;
+data: Data;
+rules: Rules;
+draw9: Draw9;
+cat: ref Data->Catalog;
+
+init(nil: ref Draw->Context, nil: list of string)
+{
+	sys = load Sys Sys->PATH;
+	stderr = sys->fildes(2);
+	testing = load Testing Testing->PATH;
+	if(testing == nil){
+		sys->fprint(stderr, "screen_test: cannot load %s: %r\n", Testing->PATH);
+		raise "fail:load";
+	}
+	testing->init();
+	screen = load Screen Screen->PATH;
+	data = load Data Data->PATH;
+	rules = load Rules Rules->PATH;
+	draw9 = load Draw9 Draw9->PATH;
+	if(screen == nil || data == nil || rules == nil || draw9 == nil){
+		sys->fprint(stderr, "screen_test: cannot load a module: %r\n");
+		raise "fail:load";
+	}
+	(cat0, err) := data->loaddir("/data");
+	cat = cat0;
+	if(err != nil){
+		t0 := testing->newT("screen");
+		t0.assert(0, "load /data: "+err);
+		finish(t0);
+		return;
+	}
+
+	t := testing->newT("screen");
+	party := array[3] of ref PartyMember;
+	party[0] = ref PartyMember(rules->newcharacter("Bram", "warden",
+		Rules->Stats(26, 16, 20, 14, 14), "cleave"),
+		"cleave" :: nil);
+	party[1] = ref PartyMember(rules->newcharacter("Ily", "emberwright",
+		Rules->Stats(12, 16, 20, 16, 28), "ember-lance"),
+		"ember-lance" :: "ash-ward" :: nil);
+	party[2] = ref PartyMember(rules->newcharacter("Maud", "bellringer",
+		Rules->Stats(14, 18, 20, 28, 14), "dread-note"),
+		"dread-note" :: nil);
+	party[1].c.hp = 9;
+	party[1].c.magic = 11;
+	party[1].c.psycho = 13;
+
+	checkParty(t, 1024, 600, 3);
+	checkParty(t, 600, 1024, 3);
+	checkParty(t, 800, 500, 3);
+
+	l := screen->partyLayout(1024, 600, 3);
+	b := draw9->new(1024, 600);
+	screen->drawParty(b, l, party, 1, cat);
+	t.assert(len draw9->bytes(b) > 0, "party draws");
+
+	# Selecting each member is in range; no crash on a single tab.
+	for(i := 0; i < 3; i++){
+		b = draw9->new(1024, 600);
+		screen->drawParty(b, l, party, i, cat);
+		t.assert(len draw9->bytes(b) > 0, "party member "+string i);
+	}
+	one := screen->partyLayout(600, 1024, 1);
+	t.asserteq(len one.tab, 1, "one tab");
+
+	finish(t);
+}
+
+checkParty(t: ref T, w, h, n: int)
+{
+	l := screen->partyLayout(w, h, n);
+	t.assert(l != nil, "party layout");
+	if(l == nil)
+		return;
+	t.asserteq(l.w, w, "layout width");
+	t.asserteq(l.h, h, "layout height");
+	t.asserteq(inrect(l.header, w, h), 1, "header");
+	t.asserteq(inrect(l.body, w, h), 1, "body");
+	t.asserteq(inrect(l.tabs, w, h), 1, "tabs");
+	t.asserteq(len l.tab, n, "tab count");
+	for(i := 0; i < n; i++){
+		t.asserteq(inrect(l.tab[i], w, h), 1, "tab inside");
+		if(i > 0)
+			t.asserteq(overlap(l.tab[i-1], l.tab[i]), 0, "tabs separate");
+	}
+	for(i = 0; i < 5; i++)
+		t.asserteq(inrect(l.stats[i], w, h), 1, "stat row");
+	t.asserteq(inrect(l.hpbar, w, h), 1, "hp bar");
+	t.asserteq(inrect(l.mpbar, w, h), 1, "mp bar");
+	t.asserteq(inrect(l.ppbar, w, h), 1, "pp bar");
+	t.asserteq(inrect(l.abilities, w, h), 1, "abilities panel");
+	t.asserteq(overlap(l.hpbar, l.mpbar), 0, "hp/mp separate");
+	t.asserteq(overlap(l.mpbar, l.ppbar), 0, "mp/pp separate");
+}
+
+inrect(r: Rect, w, h: int): int
+{
+	return r.x >= 0 && r.y >= 0 && r.w > 0 && r.h > 0 &&
+		r.x + r.w <= w && r.y + r.h <= h;
+}
+
+overlap(a, b: Rect): int
+{
+	if(a.x + a.w <= b.x || b.x + b.w <= a.x)
+		return 0;
+	if(a.y + a.h <= b.y || b.y + b.h <= a.y)
+		return 0;
+	return 1;
+}
+
+finish(t: ref T)
+{
+	if(testing->done(t)){
+		testing->summary(1, 0, 0);
+		return;
+	}
+	testing->summary(1, 1, 0);
+	raise "fail:screen tests failed";
+}

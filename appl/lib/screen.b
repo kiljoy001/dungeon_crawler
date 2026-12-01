@@ -1,0 +1,161 @@
+implement Screen;
+
+include "screen.m";
+
+d9: Draw9;
+rulesmod: Rules;
+datamod: Data;
+
+BG:	con int 16r101018FF;
+CARD:	con int 16r202030FF;
+FG:	con int 16rE0D8C8FF;
+DIM:	con int 16r807868FF;
+ACCENT:	con int 16rC08040FF;
+HPCOL:	con int 16rC05050FF;
+MPCOL:	con int 16r5070C0FF;
+PPCOL:	con int 16rA060B0FF;
+
+inits()
+{
+	if(d9 == nil)
+		d9 = load Draw9 d9->PATH;
+	if(rulesmod == nil)
+		rulesmod = load Rules Rules->PATH;
+	if(datamod == nil)
+		datamod = load Data Data->PATH;
+}
+
+rect(x, y, w, h: int): Rect
+{
+	return Rect(x, y, w, h);
+}
+
+clamp(v, lo, hi: int): int
+{
+	if(v < lo)
+		return lo;
+	if(v > hi)
+		return hi;
+	return v;
+}
+
+partyLayout(w, h, members: int): ref PartyLayout
+{
+	if(w < 1) w = 1;
+	if(h < 1) h = 1;
+	if(members < 1) members = 1;
+	if(members > 4) members = 4;
+	hh := clamp(h/14, 28, 44);
+	g := 10;
+	th := 30;
+	tabs := rect(g, hh + 8, w - 2*g, th);
+	tab := array[members] of Rect;
+	tw := (tabs.w - (members-1)*6) / members;
+	for(i := 0; i < members; i++)
+		tab[i] = rect(tabs.x + i*(tw+6), tabs.y, tw, th);
+	body := rect(g, tabs.y + th + 10, w - 2*g, h - (tabs.y + th + 10) - g);
+	sw := body.w * 3 / 5;
+	if(sw < 180)
+		sw = body.w;
+	stats := array[5] of Rect;
+	for(i = 0; i < 5; i++)
+		stats[i] = rect(body.x, body.y + 54 + i*26, sw, 24);
+	bh := 16;
+	hpbar := rect(body.x, body.y + body.h - 74, sw, bh);
+	mpbar := rect(body.x, body.y + body.h - 50, sw, bh);
+	ppbar := rect(body.x, body.y + body.h - 26, sw, bh);
+	abilities := rect(body.x + sw + 10, body.y, body.w - sw - 10, body.h);
+	return ref PartyLayout(w, h, rect(0, 0, w, hh), body, tabs, tab,
+		stats, hpbar, mpbar, ppbar, abilities);
+}
+
+drawBar(b: ref d9->Batch, r: Rect, cur, max: int, col: int, label: string)
+{
+	d9->rect(b, r.x, r.y, r.w, r.h, DIM);
+	fill := 0;
+	if(max > 0)
+		fill = (r.w * clamp(cur, 0, max)) / max;
+	if(fill > 0)
+		d9->rect(b, r.x, r.y, fill, r.h, col);
+	d9->text(b, r.x + 4, r.y - 15, 1, FG, label);
+}
+
+drawParty(b: ref d9->Batch, l: ref PartyLayout,
+	party: array of ref PartyMember, selected: int, cat: ref Data->Catalog)
+{
+	inits();
+	if(b == nil || l == nil || party == nil || selected < 0 ||
+		selected >= len party || party[selected] == nil)
+		return;
+	d9->rect(b, 0, 0, l.w, l.h, BG);
+	d9->rect(b, 0, 0, l.w, l.header.h, ACCENT);
+	d9->text(b, 10, 8, 2, FG, "PARTY");
+
+	for(i := 0; i < len l.tab && i < len party; i++){
+		col := DIM;
+		if(i == selected)
+			col = ACCENT;
+		d9->rect(b, l.tab[i].x, l.tab[i].y, l.tab[i].w, l.tab[i].h, col);
+		if(party[i] != nil && party[i].c != nil)
+			d9->text(b, l.tab[i].x + 6, l.tab[i].y + 11, 1, FG,
+				party[i].c.name);
+	}
+
+	m := party[selected];
+	c := m.c;
+	if(c == nil)
+		return;
+	d9->text(b, l.body.x + 4, l.body.y + 8, 2, FG, c.name);
+	d9->text(b, l.body.x + 4, l.body.y + 30, 1, DIM,
+		c.calling + "  level " + string c.level);
+
+	labels := array[5] of string;
+	labels[0] = "PHY";
+	labels[1] = "AGI";
+	labels[2] = "WIL";
+	labels[3] = "CHA";
+	labels[4] = "INT";
+	for(i = 0; i < 5; i++){
+		d9->text(b, l.stats[i].x + 4, l.stats[i].y + 8, 1, FG,
+			labels[i] + " " + string rulesmod->getstat(c.stats, i) +
+			"  (" + string rulesmod->effective_stat(c, i) + ")");
+	}
+
+	d9->text(b, l.body.x + 4, l.body.y + 190, 1, FG,
+		"SPD " + string rulesmod->speed(effstats(c)) +
+		"  GUILE " + string rulesmod->guile(effstats(c)));
+	d9->text(b, l.body.x + 4, l.body.y + 208, 1, FG,
+		"WEAPON " + c.weapon);
+	d9->text(b, l.body.x + 4, l.body.y + 224, 1, FG,
+		"ARMOR " + c.armor);
+	d9->text(b, l.body.x + 4, l.body.y + 240, 1, FG,
+		"CHARM " + c.charm);
+
+	drawBar(b, l.hpbar, c.hp, rulesmod->charmaxhp(c), HPCOL,
+		"HP " + string c.hp + "/" + string rulesmod->charmaxhp(c));
+	drawBar(b, l.mpbar, c.magic, rulesmod->charmaxmagic(c), MPCOL,
+		"MP " + string c.magic + "/" + string rulesmod->charmaxmagic(c));
+	drawBar(b, l.ppbar, c.psycho, rulesmod->charmaxpsycho(c), PPCOL,
+		"PP " + string c.psycho + "/" + string rulesmod->charmaxpsycho(c));
+
+	d9->text(b, l.abilities.x, l.abilities.y + 8, 1, FG, "ABILITIES");
+	y := l.abilities.y + 32;
+	for(al := m.abilities; al != nil && y < l.abilities.y + l.abilities.h - 10;
+		al = tl al){
+		ab := datamod->findability(cat, hd al);
+		s := hd al;
+		if(ab != nil)
+			s = ab.name + "  " + ab.class + " " + string ab.cost;
+		d9->text(b, l.abilities.x, y, 1, FG, s);
+		y += 18;
+	}
+}
+
+effstats(c: ref Rules->Character): Rules->Stats
+{
+	return Rules->Stats(rulesmod->effective_stat(c, Rules->PHY),
+		rulesmod->effective_stat(c, Rules->AGI),
+		rulesmod->effective_stat(c, Rules->WIL),
+		rulesmod->effective_stat(c, Rules->CHA),
+		rulesmod->effective_stat(c, Rules->INT));
+}
