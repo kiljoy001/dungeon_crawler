@@ -81,6 +81,21 @@ init(nil: ref Draw->Context, nil: list of string)
 		t.asserteq(g.walk.y, walk.y, "walk y");
 		t.asserteq(len g.run.party, 1, "party preserved");
 
+		# Inventory/equipment: equip into slots, return old gear,
+		# recompute bonuses, and use a consumable.
+		g.run.bag = ("iron-shard", 1) :: ("ward-plate", 1) ::
+			("salve", 2) :: nil;
+		t.assert(game->equip(g, 0, "ward-plate") == nil, "equip armor");
+		t.assertseq(g.run.party[0].c.armor, "ward-plate", "armor slot");
+		t.asserteq(g.run.party[0].c.bonus.willpower, 2, "armor bonus");
+		t.assert(game->equip(g, 0, "iron-shard") == nil, "equip weapon");
+		t.assertseq(g.run.party[0].c.weapon, "iron-shard", "weapon slot");
+		t.assert(game->equip(g, 0, "salve") != nil, "consumable is not equipment");
+		g.run.party[0].c.hp = 10;
+		t.assert(game->use(g, 0, "salve") == nil, "use salve");
+		t.assert(g.run.party[0].c.hp > 10, "salve heals");
+		t.asserteq(game->use(g, 0, "missing") != nil, 1, "missing item refused");
+
 		step := game->move(g, 1, 0);
 		t.assert(step != nil && step.kind == Explore->MOVED, "game move");
 		t.asserteq(g.walk.x, walk.x + 1, "walk moved");

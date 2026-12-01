@@ -16,4 +16,6 @@ Game: module
 	save:	fn(g: ref State, dir: string): string;
 	move:	fn(g: ref State, dx, dy: int): ref Explore->Step;
 	menu:	fn(g: ref State, action, dir: string): (ref State, string);
+	equip:	fn(g: ref State, member: int, item: string): string;
+	use:	fn(g: ref State, member: int, item: string): string;
 };

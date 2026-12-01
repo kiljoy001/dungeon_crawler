@@ -1473,3 +1473,8 @@ deviations from the sections above, for review:
   and moves the current `Explore.Walk`.  It has a `-check` data-only
   mode used by `app_test`; save/menu, battle transitions and the other
   screens are not wired into the live loop yet.
+- **Inventory actions are wired.**  `Game.equip` moves an item into the
+  weapon/armor/charm slot, returns the old item to the bag, and
+  recomputes equipment bonuses; `Game.use` applies heal, magic/psycho
+  restore, cleanse and revive consumables.  The bag screen itself still
+  needs tap-to-action wiring in the live app.
