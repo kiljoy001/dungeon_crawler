@@ -1234,11 +1234,16 @@ mkdir -p build/root/t build/root/data
 cp -a t/. build/root/t/
 cp -a data/. build/root/data/
 build/root/emu -r "$PWD/build/root" /dis/sh.dis -c \
-  '/dis/limbtest.dis -c -v /t'
+  'cd /t; /dis/limbtest.dis -c -v .'
 ```
 
-`limbtest` compiles `/t/*_test.b` with `-I /module` and exits non-zero
-on failure.  The harmless `fs: fsqid: top-bit dev` line is expected.
+`limbtest` compiles `/t/*_test.b` with `-I /module`.  The compiler's
+default output is the current directory, so the test directory must be
+the working directory; compiling `/t/*.b` from `/` leaves the `.dis`
+in `/` and `limbtest` reports "not created".  `limbtest` raises
+`fail:` on a failed test, but the emu `sh` wrapper can still exit 0,
+so the `Makefile` requires the final `PASS:` summary line.  The
+harmless `fs: fsqid: top-bit dev` line is expected.
 Tests read the shipped tables from `/data` in the copied root.  The
 exact commands go into a `Makefile` (`root`, `libs`, `app`, `check`,
 `data-check`, `clean`) so every step runs the same way.  `.ref` is
