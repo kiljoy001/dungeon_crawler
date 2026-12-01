@@ -8,6 +8,9 @@ include "draw.m";
 include "battleui.m";
 	bui: BattleUI;
 
+include "dialog.m";
+	dialogmod: Dialog;
+
 include "input.m";
 	input: Input;
 
@@ -16,6 +19,7 @@ Vaultfall: module {
 	bagTap: fn(g: ref Game->State, kind, index, member: int): string;
 	stackTest: fn(): int;
 	battleTest: fn(g: ref Game->State, w, h: int): int;
+	dialogTest: fn(r: ref Dialog->Runner, w, h: int): int;
 };
 
 stderr: ref Sys->FD;
@@ -27,13 +31,14 @@ screens: list of int;
 bagsel: int;
 logsel: int;
 loglines: list of string;
+dlg: ref Dialog->Runner;
 data: Data;
 game: Game;
 draw9: Draw9;
 flowmod: Flow;
 battlemod: Battle;
 
-EXPLORE, BAG, LOG, BATTLE: con iota;
+EXPLORE, BAG, LOG, BATTLE, DIALOG: con iota;
 
 BG:	con int 16r101018FF;
 CARD:	con int 16r202030FF;
@@ -63,6 +68,11 @@ BLayout: adt {
 
 LLayout: adt {
 	header, body: Rect;
+	rows: array of Rect;
+};
+
+DLayout: adt {
+	header, body, choicearea: Rect;
 	rows: array of Rect;
 };
 
@@ -296,7 +306,8 @@ tap(g: ref Game->State, ev: ref Input->Event, w, h: int)
 							pushscreen(BATTLE);
 						else
 							logmsg(e);
-					}
+					}else if(st.kind == Explore->STAIRS)
+						startdialog("stair-warning");
 				}
 			}
 		}
@@ -304,6 +315,10 @@ tap(g: ref Game->State, ev: ref Input->Event, w, h: int)
 	}
 	if(mode == BATTLE){
 		battleTap(g, ev.x, ev.y, w, h);
+		return;
+	}
+	if(mode == DIALOG){
+		dialogTap(ev.x, ev.y, w, h);
 		return;
 	}
 	if(mode == BAG){
@@ -377,6 +392,8 @@ redraw(fd: ref Sys->FD, b: ref Draw9->Batch, g: ref Game->State, w, h: int)
 		drawBag(b, g, w, h);
 	else if(mode == BATTLE)
 		drawBattle(b, g, w, h);
+	else if(mode == DIALOG)
+		drawDialog(b, dlg, w, h);
 	else
 		drawLog(b, w, h);
 	by := draw9->bytes(b);
@@ -552,13 +569,178 @@ drawLog(b: ref Draw9->Batch, w, h: int)
 	}
 }
 
+dialogLayout(w, h, n: int): ref DLayout
+{
+	if(n < 0) n = 0;
+	bh := 44;
+	ch := n*bh;
+	body := rect(8, 48, w-16, h-48-ch-8);
+	if(body.h < 40) body.h = 40;
+	choicearea := rect(8, body.y+body.h+4, w-16, ch);
+	rows := array[n] of Rect;
+	for(i := 0; i < n; i++)
+		rows[i] = rect(8, choicearea.y+i*bh, w-16, bh-4);
+	return ref DLayout(rect(0,0,w,40), body, choicearea, rows);
+}
+
+drawDialog(b: ref Draw9->Batch, r: ref Dialog->Runner, w, h: int)
+{
+	if(r == nil)
+		return;
+	ch := dialogmod->choices(r);
+	n := listlenstr(ch);
+	l := dialogLayout(w, h, n);
+	draw9->rect(b, 0, 0, w, h, BG);
+	draw9->rect(b, 0, 0, w, 40, ACCENT);
+	draw9->text(b, 8, 8, 2, FG, "DIALOG");
+	draw9->rect(b, l.body.x, l.body.y, l.body.w, l.body.h, CARD);
+	lines := wrap(dialogmod->text(r), l.body.w-16);
+	y := l.body.y+10;
+	for(; lines != nil; lines = tl lines){
+		if(y+10 > l.body.y+l.body.h)
+			break;
+		draw9->text(b, l.body.x+8, y, 1, FG, hd lines);
+		y += 16;
+	}
+	i := 0;
+	for(; ch != nil; ch = tl ch){
+		button(b, l.rows[i], hd ch);
+		i++;
+	}
+}
+
+# 1 acted, 0 ignored, -1 close the screen.
+dialogTapRunner(r: ref Dialog->Runner, x, y, w, h: int): int
+{
+	if(r == nil)
+		return -1;
+	ch := dialogmod->choices(r);
+	n := listlenstr(ch);
+	if(n > 0){
+		l := dialogLayout(w, h, n);
+		for(i := 0; i < n; i++)
+			if(inside(l.rows[i], x, y)){
+				e := dialogmod->choose(r, i);
+				if(e != nil) logmsg(e);
+				return 1;
+			}
+		return 0;
+	}
+	if(dialogmod->done(r))
+		return -1;
+	e := dialogmod->advance(r);
+	if(e != nil) logmsg(e);
+	return 1;
+}
+
+dialogTap(x, y, w, h: int)
+{
+	if(dialogTapRunner(dlg, x, y, w, h) < 0)
+		popscreen();
+}
+
+# Test hook: pick the first choice and report whether the text changed.
+dialogTest(r: ref Dialog->Runner, w, h: int): int
+{
+	if(r == nil)
+		return 0;
+	if(dialogmod == nil)
+		dialogmod = load Dialog Dialog->PATH;
+	if(dialogmod == nil)
+		return 0;
+	ch := dialogmod->choices(r);
+	if(ch == nil)
+		return 0;
+	before := dialogmod->text(r);
+	l := dialogLayout(w, h, listlenstr(ch));
+	if(dialogTapRunner(r, l.rows[0].x+2, l.rows[0].y+2, w, h) != 1)
+		return 0;
+	return dialogmod->text(r) != before;
+}
+
+startdialog(start: string)
+{
+	if(dialogmod == nil)
+		dialogmod = load Dialog Dialog->PATH;
+	if(dialogmod == nil){
+		logmsg("dialog module missing");
+		return;
+	}
+	text := slurp(datadir+"/dialog.tab");
+	if(text == ""){
+		logmsg("dialog: no dialog.tab");
+		return;
+	}
+	(r, e) := dialogmod->loadtext(text, start);
+	if(e != nil || r == nil){
+		logmsg("dialog: "+e);
+		return;
+	}
+	dlg = r;
+	pushscreen(DIALOG);
+}
+
+slurp(path: string): string
+{
+	fd := sys->open(path, Sys->OREAD);
+	if(fd == nil)
+		return "";
+	buf := array[1048576] of byte;
+	n := 0;
+	for(;;){
+		m := sys->read(fd, buf[n:], len buf - n);
+		if(m <= 0)
+			break;
+		n += m;
+		if(n == len buf)
+			break;
+	}
+	return string buf[0:n];
+}
+
+wrap(s: string, maxw: int): list of string
+{
+	out: list of string;
+	line := "";
+	for(;;){
+		i := indexof(s, ' ');
+		word := s;
+		if(i >= 0){
+			word = s[0:i];
+			s = s[i+1:];
+		}else
+			s = "";
+		if(word != ""){
+			if(line == "")
+				line = word;
+			else if(draw9->textwidth(line+" "+word, 1) <= maxw)
+				line += " "+word;
+			else{
+				out = appendstr(out, line);
+				line = word;
+			}
+		}
+		if(i < 0)
+			break;
+	}
+	if(line != "")
+		out = appendstr(out, line);
+	return out;
+}
+
+appendstr(l: list of string, s: string): list of string
+{
+	if(l == nil)
+		return s :: nil;
+	return hd l :: appendstr(tl l, s);
+}
+
 button(b: ref Draw9->Batch, r: Rect, label: string)
 {
 	draw9->rect(b, r.x, r.y, r.w, r.h, DIM);
 	tw := draw9->textwidth(label, 1);
 	draw9->text(b, r.x+(r.w-tw)/2, r.y+(r.h-7)/2, 1, FG, label);
 }
-
 rect(x, y, w, h: int): Rect
 {
 	return Rect(x, y, w, h);

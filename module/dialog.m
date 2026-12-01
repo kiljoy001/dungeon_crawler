@@ -1,5 +1,3 @@
-include "vtab.m";
-
 Dialog: module
 {
 	PATH: con "/dis/lib/vault/dialog.dis";

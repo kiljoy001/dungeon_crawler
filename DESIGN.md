@@ -1450,13 +1450,14 @@ deviations from the sections above, for review:
   living ally.
 - **Battle screen taps drive `Flow`.**  Command buttons select Attack,
   Magic, Psycho, Item, Guard or Flee; the ability/item overlay lists
-  select entries; unit rows select targets.  `Screen.drawFlow` draws the
-  overlay.  The screen still needs the screen stack, Back handling and
-  the live wm9 loop.
+  select entries; unit rows select targets.  `BattleUI` owns that in the
+  live app, while `Screen.drawFlow` keeps the earlier shared variant.
+  The app drives it through its screen stack, with Back cancelling
+  targeting or leaving the battle.
 - **Bag/equipment and log screens are in.**  `Screen.bagLayout`/`drawBag`
   show the shared bag, selected item detail and weapon/armor/charm
   slots; `Screen.logLayout`/`drawLog` show a selectable message log.
-  Equip/use actions and the dialog runner are not wired yet.
+  Equip/use actions and the dialog runner are wired in the live app.
 - **The 5x7 atlas fonts are uploaded once per scale per batch.**  Each
   scale uses `w`/`i`/`l`/`s`; the per-pixel text path is gone.  The
   atlas covers the supported ASCII subset with `?` fallback.  Byte-level
@@ -1489,7 +1490,10 @@ deviations from the sections above, for review:
   linear or labelled branches, validating all references and tracking
   history.  `data/dialog.tab` is the shipped stair scene; `dialog_test`
   covers branching, terminal nodes, bad references and the real table.
-  The live app does not display dialog yet.
+  The live app opens the stair scene when the player steps on stairs,
+  draws the current text with wrapped lines, renders choices as
+  buttons, advances on tap, and closes at the end.  `app_test` loads a
+  scene and checks the app's tap dispatch advances it.
 - **Game owns a battle.**  `Explore` no longer includes `Data`/`Rng`;
   `Explore.move` takes a caller-supplied roll.  `Game.startbattle`
   builds Battle/Flow state from an encounter step, and `Game.endbattle`

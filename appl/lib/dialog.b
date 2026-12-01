@@ -3,6 +3,8 @@ implement Dialog;
 include "sys.m";
 	sys: Sys;
 
+include "vtab.m";
+
 include "dialog.m";
 
 vtab: Vtab;

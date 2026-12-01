@@ -13,6 +13,9 @@ include "game.m";
 	game: Game;
 	data: Data;
 
+include "dialog.m";
+	dialog: Dialog;
+
 AppTest: module {
 	init: fn(ctxt: ref Draw->Context, args: list of string);
 };
@@ -22,7 +25,26 @@ Cmd: module {
 	bagTap: fn(g: ref Game->State, kind, index, member: int): string;
 	stackTest: fn(): int;
 	battleTest: fn(g: ref Game->State, w, h: int): int;
+	dialogTest: fn(r: ref Dialog->Runner, w, h: int): int;
 };
+
+ntext: con "schema=dialog\n"+
+	"\tcol=id\n"+
+	"\tcol=text\n"+
+	"\tcol=next\n"+
+	"\tcol=choices\n"+
+	"\n"+
+	"id=start\n"+
+	"\ttext=\"A door.\"\n"+
+	"\tchoices=open:branch wait:end\n"+
+	"\n"+
+	"id=branch\n"+
+	"\ttext=\"It opens.\"\n"+
+	"\tnext=end\n"+
+	"\n"+
+	"id=end\n"+
+	"\ttext=\"The end.\"\n"+
+	"# end\n";
 
 stderr: ref Sys->FD;
 
@@ -50,7 +72,8 @@ init(nil: ref Draw->Context, nil: list of string)
 
 	game = load Game Game->PATH;
 	data = load Data Data->PATH;
-	t.assert(game != nil && data != nil, "game modules load");
+	dialog = load Dialog Dialog->PATH;
+	t.assert(game != nil && data != nil && dialog != nil, "game modules load");
 	if(game != nil && data != nil){
 		(cat, err) := data->loaddir("/data");
 		t.assert(err == nil, "data for run");
@@ -77,6 +100,16 @@ init(nil: ref Draw->Context, nil: list of string)
 					t.asserteq(cmd->battleTest(g, 1024, 600), 1,
 						"app battle tap dispatch");
 			}
+		}
+	}
+	if(cmd != nil && dialog != nil){
+		(r, de) := dialog->loadtext(ntext, "start");
+		t.assert(r != nil && de == nil, "dialog source loads");
+		if(r != nil){
+			t.asserteq(cmd->dialogTest(r, 1024, 600), 1,
+				"app dialog tap dispatch");
+			t.assertseq(dialog->text(r), "It opens.",
+				"app dialog advanced");
 		}
 	}
 	if(cmd != nil)
