@@ -1,0 +1,45 @@
+EMUROOT ?= /home/scott/Repo/limbo-caldav/.ref/infernode-bin
+ROOT := build/root
+LIMBO := $(EMUROOT)/limbo
+MODULES := rng vtab
+TESTS := rng_test vtab_test
+PRECIOUS := $(MODULES:%=$(ROOT)/module/%.m) $(TESTS:%=$(ROOT)/t/%.b)
+
+.PHONY: all check root dis clean
+.SECONDARY: $(PRECIOUS)
+
+all: check
+
+check: root dis
+	@mkdir -p build
+	@cp -a module/. $(ROOT)/module/
+	@cp -a t/. $(ROOT)/t/
+	@rm -f $(ROOT)/t/*.dis
+	@$(ROOT)/emu -r "$(CURDIR)/$(ROOT)" /dis/sh.dis -c \
+		'cd /t; /dis/limbtest.dis -c -v .' >build/test.log 2>&1 || true
+	@cat build/test.log
+	@grep -q '^PASS: ' build/test.log
+
+root: $(ROOT)/.stamp
+
+$(ROOT)/.stamp:
+	rm -rf $(ROOT)
+	mkdir -p build
+	cp -a $(EMUROOT) $(ROOT)
+	chmod -R u+w $(ROOT)
+	mkdir -p $(ROOT)/dis/lib/vault $(ROOT)/dis/vault $(ROOT)/t $(ROOT)/data
+	touch $@
+
+$(ROOT)/module/%.m: module/%.m $(ROOT)/.stamp
+	cp $< $@
+
+dis: $(MODULES:%=$(ROOT)/dis/lib/vault/%.dis)
+
+$(ROOT)/dis/lib/vault/%.dis: appl/lib/%.b $(ROOT)/module/%.m
+	$(LIMBO) -I $(EMUROOT)/module -I module -o $@ $<
+
+$(ROOT)/t/%.b: t/%.b $(ROOT)/.stamp
+	cp $< $@
+
+clean:
+	rm -rf build
