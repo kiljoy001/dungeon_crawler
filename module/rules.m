@@ -90,6 +90,9 @@ Rules: module
 	charmaxmagic:	fn(c: ref Character): int;
 	charmaxpsycho:	fn(c: ref Character): int;
 	clampcurrent:	fn(c: ref Character);
+	ward:	fn(c: ref Character): int;	# percent reduction, 0..90
+	isskipped:	fn(c: ref Character): int;
+	useskip:	fn(c: ref Character): int;
 
 	addeffect:	fn(c: ref Character, e: ref Effect);
 	tickeffects:	fn(c: ref Character): int;	# DOT damage this turn

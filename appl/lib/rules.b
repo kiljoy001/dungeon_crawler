@@ -208,6 +208,35 @@ clampcurrent(c: ref Character)
 	c.psycho = clamp(c.psycho, 0, charmaxpsycho(c));
 }
 
+ward(c: ref Character): int
+{
+	w := 0;
+	if(c == nil)
+		return 0;
+	for(el := c.effects; el != nil; el = tl el){
+		e := hd el;
+		if(e.kind == WARD)
+			w += e.magnitude;
+	}
+	return clamp(w, 0, 90);
+}
+
+isskipped(c: ref Character): int
+{
+	if(c == nil)
+		return 0;
+	for(el := c.effects; el != nil; el = tl el)
+		if((hd el).kind == SKIP)
+			return 1;
+	return 0;
+}
+
+useskip(c: ref Character): int
+{
+	# The turn is consumed; expireeffects() decrements the duration.
+	return isskipped(c);
+}
+
 # ---- effects ------------------------------------------------------
 
 appendapplied(l: list of ref Applied, a: ref Applied): list of ref Applied
@@ -383,7 +412,11 @@ attackdamage(actor: ref Character, target: ref Character, a: ref Ability,
 			}
 		}
 	}
-	return max(1, raw * variance / 100);
+	dmg := max(1, raw * variance / 100);
+	w := ward(target);
+	if(w > 0)
+		dmg = max(1, dmg * (100 - w) / 100);
+	return dmg;
 }
 
 # ---- progression --------------------------------------------------

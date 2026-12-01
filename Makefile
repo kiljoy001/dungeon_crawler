@@ -1,11 +1,11 @@
 EMUROOT ?= /home/scott/Repo/limbo-caldav/.ref/infernode-bin
 ROOT := build/root
 LIMBO := $(EMUROOT)/limbo
-MODULES := rng vtab rules data
-TESTS := rng_test vtab_test rules_test data_test
+MODULES := rng vtab rules data battle
+TESTS := rng_test vtab_test rules_test data_test battle_test
 PRECIOUS := $(MODULES:%=$(ROOT)/module/%.m) $(TESTS:%=$(ROOT)/t/%.b)
 
-.PHONY: all check root dis clean
+.PHONY: all check root dis clean FORCE
 .SECONDARY: $(PRECIOUS)
 
 all: check
@@ -36,11 +36,13 @@ $(ROOT)/module/%.m: module/%.m $(ROOT)/.stamp
 
 dis: $(MODULES:%=$(ROOT)/dis/lib/vault/%.dis)
 
-$(ROOT)/dis/lib/vault/%.dis: appl/lib/%.b $(ROOT)/module/%.m
+$(ROOT)/dis/lib/vault/%.dis: appl/lib/%.b $(ROOT)/module/%.m FORCE
 	$(LIMBO) -I $(EMUROOT)/module -I module -o $@ $<
 
 $(ROOT)/t/%.b: t/%.b $(ROOT)/.stamp
 	cp $< $@
+
+FORCE:
 
 clean:
 	rm -rf build

@@ -1,0 +1,370 @@
+implement BattleTest;
+
+include "sys.m";
+	sys: Sys;
+
+include "draw.m";
+
+include "testing.m";
+	testing: Testing;
+	T: import testing;
+
+include "battle.m";
+	battle: Battle;
+	Member: import battle;
+	Action: import battle;
+	Bag: import battle;
+	State: import battle;
+	Event: import battle;
+	PARTY, ENEMY: import battle;
+	ONGOING, VICTORY, DEFEAT, FLED: import battle;
+	ATTACK, MAGIC, PSYCHO, ITEM, GUARD, FLEE: import battle;
+	EVDAMAGE, EVMESSAGE, EVHIT, EVMISS: import battle;
+
+BattleTest: module {
+	init: fn(ctxt: ref Draw->Context, args: list of string);
+};
+
+stderr: ref Sys->FD;
+data: Data;
+rules: Rules;
+rng: Rng;
+cat: ref Data->Catalog;
+
+init(nil: ref Draw->Context, nil: list of string)
+{
+	sys = load Sys Sys->PATH;
+	stderr = sys->fildes(2);
+	testing = load Testing Testing->PATH;
+	if(testing == nil){
+		sys->fprint(stderr, "battle_test: cannot load %s: %r\n", Testing->PATH);
+		raise "fail:load";
+	}
+	testing->init();
+	battle = load Battle Battle->PATH;
+	if(battle == nil){
+		sys->fprint(stderr, "battle_test: cannot load %s: %r\n", Battle->PATH);
+		raise "fail:load";
+	}
+	data = load Data Data->PATH;
+	if(data == nil){
+		sys->fprint(stderr, "battle_test: cannot load %s: %r\n", Data->PATH);
+		raise "fail:load";
+	}
+	rules = load Rules Rules->PATH;
+	if(rules == nil){
+		sys->fprint(stderr, "battle_test: cannot load %s: %r\n", Rules->PATH);
+		raise "fail:load";
+	}
+	rng = load Rng Rng->PATH;
+	if(rng == nil){
+		sys->fprint(stderr, "battle_test: cannot load %s: %r\n", Rng->PATH);
+		raise "fail:load";
+	}
+	(catalog, err) := data->loaddir("/data");
+	cat = catalog;
+	if(err != nil){
+		# err is declared in the tuple above; keep the message.
+		t0 := testing->newT("battle");
+		t0.assert(0, "load /data: "+err);
+		finish(t0);
+		return;
+	}
+
+	t := testing->newT("battle");
+
+	# Turn order, units and starting state.
+	(w, en) := onerat(5);
+	st := battle->start(w, en, cat, bag(2), rng->new(big 5));
+	t.assert(st != nil, "start returns state");
+	t.asserteq(len st.units, 2, "two units");
+	t.asserteq(st.round, 1, "round one");
+	t.asserteq(st.result, ONGOING, "battle ongoing");
+	t.asserteq(battle->side(st, 0), PARTY, "unit 0 party");
+	t.asserteq(battle->side(st, 1), ENEMY, "unit 1 enemy");
+	t.asserteq(len st.order, 2, "order has two units");
+	t.asserteq(battle->current(st), 0, "party acts first");
+
+	# A three-member party against two enemies.
+	(p3, e2) := threeparty(8);
+	sb := battle->start(p3, e2, cat, bag(2), rng->new(big 8));
+	t.asserteq(len sb.units, 5, "three party and two enemies");
+	t.asserteq(len sb.order, 5, "five in the order");
+	loopbattle(sb, 120);
+	t.assert(battle->result(sb) != ONGOING, "party battle resolves");
+
+	# Attack.
+	hp0 := st.units[1].c.hp;
+	a := ref Action(ATTACK, "", "", 1);
+	ev := battle->act(st, a);
+	t.assert(ev != nil, "attack returned events");
+	t.assert(haskind(ev, EVDAMAGE) || haskind(ev, EVMISS), "attack hit or missed");
+	if(haskind(ev, EVHIT))
+		t.assert(st.units[1].c.hp < hp0, "attack reduced enemy hp");
+	t.asserteq(battle->current(st) >= 0 || st.result != ONGOING, 1, "turn advanced");
+
+	# A second fight for magic; the Emberwright acts first.
+	(em, en2) := oneember(5);
+	st = battle->start(em, en2, cat, bag(2), rng->new(big 5));
+	t.asserteq(battle->current(st), 0, "ember acts first");
+	mp0 := st.units[0].c.magic;
+	a = ref Action(MAGIC, "ember-lance", "", 1);
+	ev = battle->act(st, a);
+	t.assert(ev != nil, "magic events");
+	t.assert(st.units[0].c.magic < mp0, "magic cost paid");
+	t.assert(haskind(ev, EVDAMAGE) || haskind(ev, EVMISS), "magic resolved");
+
+	# Advance to the party's next turn, then try a spell without mana.
+	while(battle->current(st) >= 0 &&
+		battle->side(st, battle->current(st)) != PARTY)
+		battle->enemyact(st);
+	before := battle->current(st);
+	st.units[0].c.magic = 0;
+	a = ref Action(MAGIC, "ember-lance", "", 1);
+	t.assert(battle->valid(st, a) != nil, "insufficient magic invalid");
+	ev = battle->act(st, a);
+	t.assert(ev != nil && (hd ev).kind == EVMESSAGE, "insufficient magic message");
+	t.asserteq(battle->current(st), before, "invalid action keeps turn");
+
+	# An ally buff applies its effect through the ally target path.
+	(em2, en2b) := oneember(6);
+	st = battle->start(em2, en2b, cat, bag(1), rng->new(big 6));
+	t.asserteq(battle->current(st), 0, "ember acts first for ward");
+	a = ref Action(MAGIC, "ash-ward", "", 0);
+	t.assert(battle->valid(st, a) == nil, "ash ward valid");
+	ev = battle->act(st, a);
+	t.asserteq(rules->haseffect(st.units[0].c, "warded"), 1, "ash ward applied");
+	t.asserteq(rules->ward(st.units[0].c), 35, "ash ward magnitude");
+
+	# Psycho.
+	(bl, en3) := onebell(5);
+	st = battle->start(bl, en3, cat, bag(2), rng->new(big 5));
+	pp0 := st.units[0].c.psycho;
+	a = ref Action(PSYCHO, "dread-note", "", 1);
+	ev = battle->act(st, a);
+	t.assert(ev != nil, "psycho events");
+	t.assert(st.units[0].c.psycho < pp0, "psycho cost paid");
+
+	# Item use heals and consumes a stack.
+	(w4, en4) := onerat(7);
+	st = battle->start(w4, en4, cat, bag(2), rng->new(big 7));
+	st.units[0].c.hp = 10;
+	a = ref Action(ITEM, "", "salve", 0);
+	t.assert(battle->valid(st, a) == nil, "salve valid");
+	ev = battle->act(st, a);
+	t.assert(st.units[0].c.hp > 10, "salve healed");
+	t.asserteq(battle->bagcount(st.bag, "salve"), 1, "salve consumed");
+
+	# Guard sets the flag and restores some pools.
+	(w5, en5) := onerat(9);
+	st = battle->start(w5, en5, cat, bag(2), rng->new(big 9));
+	st.units[0].c.magic = 0;
+	st.units[0].c.psycho = 0;
+	a = ref Action(GUARD, "", "", 0);
+	ev = battle->act(st, a);
+	t.asserteq(st.units[0].c.guarding, 1, "guard flag set");
+	t.assert(st.units[0].c.magic > 0, "guard restores magic");
+	t.assert(st.units[0].c.psycho > 0, "guard restores psycho");
+
+	# A skip effect consumes the turn without performing the action.
+	(w6a, en6a) := onerat(10);
+	st = battle->start(w6a, en6a, cat, bag(1), rng->new(big 10));
+	stun := ref Rules->Effect("stun", "Stun", Rules->SKIP, "", 0, 0, 1, 100,
+		"Loses the next turn.");
+	rules->addeffect(st.units[0].c, stun);
+	ev = battle->act(st, ref Action(GUARD, "", "", 0));
+	t.asserteq(st.units[0].c.guarding, 0, "skip consumes the action");
+	t.assert(haskind(ev, EVMESSAGE), "skip produces a message");
+
+	# Bosses cannot be fled.
+	(w6, boss) := oneboss(3);
+	st = battle->start(w6, boss, cat, bag(2), rng->new(big 3));
+	a = ref Action(FLEE, "", "", 0);
+	ev = battle->act(st, a);
+	t.asserteq(st.result, ONGOING, "boss blocks flee");
+
+	# A fast party can flee a normal encounter for some seed.
+	fled := 0;
+	for(seed := 1; seed < 40; seed++){
+		(fw, fe) := onefast(6);
+		fs := battle->start(fw, fe, cat, bag(1), rng->new(big seed));
+		a = ref Action(FLEE, "", "", 0);
+		ev = battle->act(fs, a);
+		if(fs.result == FLED){
+			fled = 1;
+			break;
+		}
+	}
+	t.asserteq(fled, 1, "flee succeeds for a fast party");
+
+	# Victory, XP, gold and loot.
+	(vw, ve) := onerat(11);
+	vs := battle->start(vw, ve, cat, bag(1), rng->new(big 11));
+	loopbattle(vs, 40);
+	t.asserteq(vs.result, VICTORY, "battle victory");
+	t.assert(vs.gold > 0, "victory gold");
+	t.assert(vs.units[0].c.xp > 0, "victory xp");
+	t.assert(len vs.log > 0, "victory log");
+
+	# Defeat.
+	(dw, de) := weakboss(13);
+	ds := battle->start(dw, de, cat, bag(0), rng->new(big 13));
+	loopbattle(ds, 80);
+	t.asserteq(ds.result, DEFEAT, "battle defeat");
+
+	# Same seed and same script produce the same outcome.
+	h1 := runscript(big 21);
+	h2 := runscript(big 21);
+	(hp1, res1, n1) := h1;
+	(hp2, res2, n2) := h2;
+	t.asserteq(hp1, hp2, "deterministic hp");
+	t.asserteq(res1, res2, "deterministic result");
+	t.asserteq(n1, n2, "deterministic log length");
+
+	# The enemy AI takes a turn and produces events.
+	(aw, ae2) := onerat(17);
+	as := battle->start(aw, ae2, cat, bag(0), rng->new(big 17));
+	if(battle->side(as, battle->current(as)) == PARTY)
+		battle->act(as, ref Action(GUARD, "", "", 0));
+	ev = battle->enemyact(as);
+	t.assert(ev != nil, "enemy act events");
+
+	finish(t);
+}
+
+
+threeparty(seed: int): (array of ref Member, array of ref Data->Enemy)
+{
+	m := array[3] of ref Member;
+	m[0] = ref Member(rules->newcharacter("Warden", "warden",
+		Rules->Stats(26, 16, 20, 14, 14), "cleave"), "cleave" :: nil);
+	m[1] = ref Member(rules->newcharacter("Ember", "emberwright",
+		Rules->Stats(12, 16, 20, 16, 28), "ember-lance"),
+		"ember-lance" :: "ash-ward" :: nil);
+	m[2] = ref Member(rules->newcharacter("Bell", "bellringer",
+		Rules->Stats(14, 18, 20, 28, 14), "dread-note"),
+		"dread-note" :: nil);
+	e := array[2] of ref Data->Enemy;
+	e[0] = data->findenemy(cat, "grout-rat");
+	e[1] = data->findenemy(cat, "glowmoth");
+	return (m, e);
+}
+
+bag(n: int): ref Bag
+{
+	b := battle->newbag();
+	if(n > 0)
+		battle->bagadd(b, "salve", n);
+	return b;
+}
+
+onerat(seed: int): (array of ref Member, array of ref Data->Enemy)
+{
+	m := array[1] of ref Member;
+	m[0] = ref Member(rules->newcharacter("Warden", "warden",
+		Rules->Stats(26, 16, 20, 14, 14), "cleave"), "cleave" :: nil);
+	e := array[1] of ref Data->Enemy;
+	e[0] = data->findenemy(cat, "grout-rat");
+	return (m, e);
+}
+
+oneember(seed: int): (array of ref Member, array of ref Data->Enemy)
+{
+	m := array[1] of ref Member;
+	m[0] = ref Member(rules->newcharacter("Ember", "emberwright",
+		Rules->Stats(12, 16, 20, 16, 28), "ember-lance"),
+		"ember-lance" :: "ash-ward" :: nil);
+	e := array[1] of ref Data->Enemy;
+	e[0] = data->findenemy(cat, "grout-rat");
+	return (m, e);
+}
+
+onebell(seed: int): (array of ref Member, array of ref Data->Enemy)
+{
+	m := array[1] of ref Member;
+	m[0] = ref Member(rules->newcharacter("Bell", "bellringer",
+		Rules->Stats(14, 18, 20, 28, 14), "dread-note"),
+		"dread-note" :: nil);
+	e := array[1] of ref Data->Enemy;
+	e[0] = data->findenemy(cat, "grout-rat");
+	return (m, e);
+}
+
+onefast(seed: int): (array of ref Member, array of ref Data->Enemy)
+{
+	m := array[1] of ref Member;
+	m[0] = ref Member(rules->newcharacter("Fast", "wayfarer",
+		Rules->Stats(16, 40, 16, 16, 18), "cleave"), "cleave" :: nil);
+	e := array[1] of ref Data->Enemy;
+	e[0] = data->findenemy(cat, "grout-rat");
+	return (m, e);
+}
+
+oneboss(seed: int): (array of ref Member, array of ref Data->Enemy)
+{
+	m := array[1] of ref Member;
+	m[0] = ref Member(rules->newcharacter("Warden", "warden",
+		Rules->Stats(26, 16, 20, 14, 14), "cleave"), "cleave" :: nil);
+	e := array[1] of ref Data->Enemy;
+	e[0] = data->findenemy(cat, "ash-warden");
+	return (m, e);
+}
+
+weakboss(seed: int): (array of ref Member, array of ref Data->Enemy)
+{
+	m := array[1] of ref Member;
+	m[0] = ref Member(rules->newcharacter("Weak", "none",
+		Rules->Stats(2, 2, 2, 2, 2), ""), nil);
+	e := array[1] of ref Data->Enemy;
+	e[0] = data->findenemy(cat, "ash-warden");
+	return (m, e);
+}
+
+# Resolve a battle with a simple script: attack if a party turn, else
+# let the AI act.  This is also the deterministic replay script.
+loopbattle(st: ref State, limit: int)
+{
+	for(i := 0; i < limit && battle->result(st) == ONGOING; i++){
+		cur := battle->current(st);
+		if(cur < 0)
+			break;
+		if(battle->side(st, cur) == PARTY){
+			# target the first living enemy
+			target := 0;
+			for(j := 0; j < len st.units; j++)
+				if(st.units[j].side == ENEMY && st.units[j].c.hp > 0){
+					target = j;
+					break;
+				}
+			battle->act(st, ref Action(ATTACK, "", "", target));
+		}else
+			battle->enemyact(st);
+	}
+}
+
+runscript(seed: big): (int, int, int)
+{
+	(m, e) := onerat(0);
+	st := battle->start(m, e, cat, bag(1), rng->new(seed));
+	loopbattle(st, 60);
+	return (st.units[0].c.hp, st.result, len st.log);
+}
+
+
+haskind(evs: list of ref Event, kind: int): int
+{
+	for(l := evs; l != nil; l = tl l)
+		if((hd l).kind == kind)
+			return 1;
+	return 0;
+}
+
+finish(t: ref T)
+{
+	if(testing->done(t)){
+		testing->summary(1, 0, 0);
+		return;
+	}
+	testing->summary(1, 1, 0);
+	raise "fail:battle tests failed";
+}

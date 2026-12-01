@@ -138,10 +138,17 @@ init(nil: ref Draw->Context, nil: list of string)
 	t.asserteq(rules->tickeffects(c), 0, "sear expired");
 	t.asserteq(rules->haseffect(c, "sear"), 0, "sear gone");
 
+	# Wards reduce incoming damage.
+	warded := ref Effect("warded", "Warded", WARD, "", 0, 35, 2, 100,
+		"Damage is reduced.");
+	rules->addeffect(c, warded);
+	t.asserteq(rules->ward(c), 35, "ward magnitude");
+
 	# Clear effects.
 	rules->addeffect(c, fear);
 	rules->cleareffects(c);
 	t.asserteq(rules->haseffect(c, "fear"), 0, "effects cleared");
+	t.asserteq(rules->ward(c), 0, "clear removes ward");
 
 	# Pool clamping after equipment or load.
 	c.hp = 999;
@@ -186,6 +193,16 @@ init(nil: ref Draw->Context, nil: list of string)
 	zero := abil("bash", "physical", "physical", 7, 0, 0, 90);
 	t.asserteq(rules->attackpower(c, zero), 7, "scale zero base power");
 	t.asserteq(rules->rawdamage(c, rat, zero), 4, "scale zero still damages");
+
+	# A ward lowers the resolved damage for the same roll.
+	rA := rng->new(big 77);
+	savedstate := rng->save(rA);
+	plain := rules->attackdamage(c, rat, cleave, rA);
+	rB := rng->restore(savedstate);
+	rules->addeffect(rat, warded);
+	wardeddam := rules->attackdamage(c, rat, cleave, rB);
+	t.assert(wardeddam < plain, "ward reduces resolved damage");
+	rules->cleareffects(rat);
 
 	# Attack damage is deterministic within the variance band.
 	r := rng->new(big 7);
