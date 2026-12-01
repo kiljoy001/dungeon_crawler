@@ -42,8 +42,12 @@ new(st: ref Battle->State): ref State
 	inits();
 	f := ref State(st, COMMAND, Battle->ATTACK, -1, "", "", "");
 	if(st != nil && battlemod != nil){
-		# Let any enemy that is already first take its turn.
-		for(;;){
+		# Let any enemy that is already first take its turn.  The
+		# bound is an invariant guard: a normal settle sees at most
+		# one turn per combatant.  A broken Battle module must not be
+		# able to hang the UI.
+		limit := len(st.units) + 2;
+		for(n := 0; n < limit; n++){
 			i := battlemod->current(st);
 			if(i < 0 || battlemod->side(st, i) != Battle->ENEMY)
 				break;
@@ -153,6 +157,12 @@ targets(f: ref State): list of int
 		if(ab != nil && ab.target == "ally")
 			want = "ally";
 	}
+	downok := 0;
+	if(f.cmd == Battle->ITEM){
+		it := datamod->finditem(st.cat, f.item);
+		if(it != nil && it.use == "revive")
+			downok = 1;
+	}
 	for(j := 0; j < len st.units; j++){
 		v := st.units[j];
 		if(v == nil)
@@ -160,7 +170,7 @@ targets(f: ref State): list of int
 		if(want == "enemy" && v.side != u.side && v.c.hp > 0)
 			out = appendint(out, j);
 		if(want == "ally" && v.side == u.side &&
-			(v.c.hp > 0 || f.cmd == Battle->ITEM))
+			(v.c.hp > 0 || downok))
 			out = appendint(out, j);
 	}
 	return out;
@@ -182,11 +192,14 @@ runaction(f: ref State, a: ref Battle->Action): list of ref Battle->Event
 		return evs;
 	}
 	evs = battlemod->act(f.st, a);
-	for(;;){
+	limit := len(f.st.units) + 2;
+	for(n := 0; n < limit; n++){
 		i := battlemod->current(f.st);
 		if(i < 0 || battlemod->side(f.st, i) != Battle->ENEMY)
 			break;
 		evs = appendel(evs, battlemod->enemyact(f.st));
+		if(n == limit - 1)
+			f.message = "enemy turn limit";
 	}
 	if(battlemod->result(f.st) != Battle->ONGOING){
 		f.mode = OVER;

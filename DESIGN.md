@@ -1442,3 +1442,9 @@ deviations from the sections above, for review:
   `load` to the two-slot save path and returns the restored run for
   Load.  New run and Quit are recognized but not implemented, and the
   screen stack/live app loop still decide when the Menu is shown.
+- **Flow/load review fixes.**  `Game.menu("load")` returns the existing
+  state plus the error when a load fails, so the caller never loses the
+  current run.  Enemy turns in `Flow` are bounded by `len(units)+2` so a
+  broken battle module cannot hang the UI.  Item targeting opens downed
+  allies only for `use=revive` items; heal and restore items require a
+  living ally.

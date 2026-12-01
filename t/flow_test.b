@@ -106,6 +106,26 @@ init(nil: ref Draw->Context, nil: list of string)
 	t.assert(st.units[0].c.hp > 10, "item healed");
 	t.asserteq(battle->bagcount(st.bag, "salve"), 1, "item consumed");
 
+	# Healing cannot target a downed ally; revive can.
+	rev := ref Rules->Item("revive-tonic", "Revive tonic", "", "revive", "", "",
+		0, 0, 0, 1, 0, 0, 0, 0, 0, 0);
+	cat.items = rev :: cat.items;
+	st = fight2();
+	st.units[1].c.hp = 0;
+	f = flow->new(st);
+	ev = flow->command(f, Battle->ITEM);
+	t.assert(flow->items(f) != nil, "two-item list");
+	ev = flow->item(f, "salve");
+	t.assert(!hasint(flow->targets(f), 1), "heal excludes downed ally");
+	ev = flow->target(f, 1);
+	t.assert(ev == nil, "heal cannot target downed ally");
+	ev = flow->command(f, Battle->ITEM);
+	ev = flow->item(f, "revive-tonic");
+	t.assert(hasint(flow->targets(f), 1), "revive includes downed ally");
+	ev = flow->target(f, 1);
+	t.assert(st.units[1].c.hp > 0, "revive raises ally");
+	t.asserteq(battle->bagcount(st.bag, "revive-tonic"), 0, "revive consumed");
+
 	# Back cancels an unfinished command.
 	st = fight("warden", "cleave");
 	f = flow->new(st);
@@ -114,6 +134,32 @@ init(nil: ref Draw->Context, nil: list of string)
 	t.asserteq(flow->cancel(f), flow->COMMAND, "cancel keeps command");
 
 	finish(t);
+}
+
+fight2(): ref Battle->State
+{
+	c1 := rules->newcharacter("Bram", "warden",
+		Rules->Stats(26, 16, 20, 14, 14), "cleave");
+	c2 := rules->newcharacter("Maud", "bellringer",
+		Rules->Stats(14, 18, 20, 28, 14), "dread-note");
+	c2.hp = 0;
+	p := array[2] of ref Battle->Member;
+	p[0] = ref Battle->Member(c1, "cleave" :: nil);
+	p[1] = ref Battle->Member(c2, "dread-note" :: nil);
+	e := array[1] of ref Data->Enemy;
+	e[0] = data->findenemy(cat, "grout-rat");
+	b := battle->newbag();
+	battle->bagadd(b, "salve", 2);
+	battle->bagadd(b, "revive-tonic", 1);
+	return battle->start(p, e, cat, b, rng->new(big 5));
+}
+
+hasint(l: list of int, n: int): int
+{
+	for(; l != nil; l = tl l)
+		if(hd l == n)
+			return 1;
+	return 0;
 }
 
 fight(class, ability: string): ref Battle->State

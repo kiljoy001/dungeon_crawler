@@ -24,6 +24,8 @@ explore: Explore;
 save: Save;
 rng: Rng;
 dir: con "/tmp/vault-game-test";
+empty: con "/tmp/vault-game-empty";
+corrupt: con "/tmp/vault-game-corrupt";
 
 init(nil: ref Draw->Context, nil: list of string)
 {
@@ -44,7 +46,11 @@ init(nil: ref Draw->Context, nil: list of string)
 	testing->init();
 	t := testing->newT("game");
 	mkdir(dir, 8r777);
+	mkdir(empty, 8r777);
+	mkdir(corrupt, 8r777);
 	clean();
+	cleanat(empty);
+	cleanat(corrupt);
 
 	(cat, err) := data->loaddir("/data");
 	if(err != nil){
@@ -109,7 +115,30 @@ init(nil: ref Draw->Context, nil: list of string)
 	(nilgame, e4) := game->loadrun(cat, "/tmp/vault-game-nope");
 	t.assert(nilgame == nil && e4 != nil, "missing save refused");
 
+	# A failed menu Load must keep the current state and stay movable.
+	if(g != nil){
+		x := g.walk.x;
+		(gm, em) := game->menu(g, "load", empty);
+		t.assert(gm == g && em != nil, "empty menu load refused");
+		if(gm != nil)
+			t.asserteq(gm.walk.x, x, "empty load keeps position");
+		step := game->move(g, 1, 0);
+		t.assert(step != nil, "state still movable after empty load");
+
+		writefile(corrupt+"/save.cur", "0\n");
+		writefile(corrupt+"/save.0", "not a save\n");
+		x = g.walk.x;
+		(gm, em) = game->menu(g, "load", corrupt);
+		t.assert(gm == g && em != nil, "corrupt menu load refused");
+		if(gm != nil)
+			t.asserteq(gm.walk.x, x, "corrupt load keeps position");
+		step = game->move(g, 1, 0);
+		t.assert(step != nil, "state still movable after corrupt load");
+	}
+
 	clean();
+	cleanat(empty);
+	cleanat(corrupt);
 	finish(t);
 }
 
@@ -120,9 +149,23 @@ mkdir(path: string, perm: int)
 
 clean()
 {
-	sys->remove(dir+"/save.0");
-	sys->remove(dir+"/save.1");
-	sys->remove(dir+"/save.cur");
+	cleanat(dir);
+}
+
+cleanat(d: string)
+{
+	sys->remove(d+"/save.0");
+	sys->remove(d+"/save.1");
+	sys->remove(d+"/save.cur");
+}
+
+writefile(path, text: string)
+{
+	fd := sys->create(path, Sys->OWRITE, 8r600);
+	if(fd == nil)
+		return;
+	b := array of byte text;
+	sys->write(fd, b, len b);
 }
 
 finish(t: ref T)

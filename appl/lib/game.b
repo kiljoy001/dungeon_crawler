@@ -94,8 +94,12 @@ menu(g: ref State, action, dir: string): (ref State, string)
 			return (g, e);
 		return (g, nil);
 	}
-	if(action == "load")
-		return loadrun(g.cat, dir);
+	if(action == "load"){
+		(r, e) := loadrun(g.cat, dir);
+		if(e != nil)
+			return (g, e);
+		return (r, nil);
+	}
 	return (g, "game: unknown menu action");
 }
 
