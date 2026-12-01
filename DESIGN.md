@@ -1036,11 +1036,14 @@ trigger a re-layout; nothing is cached across a size change.
 The app writes draw9 batches through a small encoder in `draw9.b`
 (no dependency on a C host library).  It supports rectangle fill,
 line, and text.  Text uses an **original built-in 5x7 bitmap font**
-(ASCII 32–126) uploaded once as an atlas and drawn with the `l`/`s`
-glyph operations, at integer scales 1–3.  This keeps the app legible
-without the font service and identical on every device.  If Wada's
-subfonts are available, a later loader can substitute them without
-changing the screens.
+(ASCII core set, with a `?` fallback for unsupported characters) at
+integer scales 1–3.  The headless encoder currently expands each lit
+glyph pixel into a filled rectangle; the planned optimisation is to
+upload the font as an atlas and use the `l`/`s` glyph operations,
+which does not change the screens.  This keeps the app legible without
+the font service and identical on every device.  If Wada's subfonts
+are available, a later loader can substitute them without changing the
+screens.
 
 Colours come from a built-in palette.  When `/n/tab/theme.colors`
 exists it is read once and used for background, foreground and accent,
@@ -1397,3 +1400,9 @@ deviations from the sections above, for review:
 - **Battle tests are pinned.**  The first attack at seed 5 and the
   seed-21/22 scripts assert exact HP, result and log length; a balance
   change updates those deliberately.
+- **draw9 text is per-pixel rectangles, not atlas glyphs.**  The
+  built-in 5x7 table is used to emit `d`/rectangle commands, and the
+  font covers a practical ASCII subset with `?` fallback.  The `l`/`s`
+  atlas optimisation and the actual wm9 pixel check remain for the live
+  UI step.  `line` uses the draw9 `L` command; its bytes are tested but
+  have not yet been rendered by draw9d/drawrec.

@@ -1,0 +1,19 @@
+Draw9: module
+{
+	PATH: con "/dis/lib/vault/draw9.dis";
+
+	Batch: adt
+	{
+		b: array of byte;
+		n: int;
+		w, h: int;
+	};
+
+	new:	fn(w, h: int): ref Batch;
+	reset:	fn(b: ref Batch);
+	rect:	fn(b: ref Batch, x, y, w, h, color: int);
+	line:	fn(b: ref Batch, x0, y0, x1, y1, radius, color: int);
+	text:	fn(b: ref Batch, x, y, scale, color: int, s: string): int;
+	textwidth:	fn(s: string, scale: int): int;
+	bytes:	fn(b: ref Batch): array of byte;
+};

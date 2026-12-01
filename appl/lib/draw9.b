@@ -1,0 +1,222 @@
+implement Draw9;
+
+include "draw9.m";
+
+RGBA32: con int 16r08182848;
+
+put32(b: array of byte, o, v: int): int
+{
+	b[o] = byte v;
+	b[o+1] = byte (v >> 8);
+	b[o+2] = byte (v >> 16);
+	b[o+3] = byte (v >> 24);
+	return o + 4;
+}
+
+put16(b: array of byte, o, v: int): int
+{
+	b[o] = byte v;
+	b[o+1] = byte (v >> 8);
+	return o + 2;
+}
+
+putrect(b: array of byte, o, x, y, w, h: int): int
+{
+	o = put32(b, o, x);
+	o = put32(b, o, y);
+	o = put32(b, o, x + w);
+	o = put32(b, o, y + h);
+	return o;
+}
+
+grow(b: ref Batch, n: int)
+{
+	if(b.n + n <= len b.b)
+		return;
+	nb := len b.b * 2;
+	while(nb < b.n + n)
+		nb *= 2;
+	nb2 := array[nb] of byte;
+	nb2[0:] = b.b[0:b.n];
+	b.b = nb2;
+}
+
+new(w, h: int): ref Batch
+{
+	return ref Batch(array[16384] of byte, 0, w, h);
+}
+
+reset(b: ref Batch)
+{
+	if(b != nil)
+		b.n = 0;
+}
+
+# A one-pixel solid image, then a draw command.  This is the same
+# sequence the Wada AppKit uses; image 1 is redefined each time.
+solid(b: ref Batch, color: int)
+{
+	grow(b, 80);
+	buf := b.b;
+	o := b.n;
+	buf[o] = byte 'b'; o++;
+	o = put32(buf, o, 1);		# image
+	o = put32(buf, o, 0);		# screen
+	buf[o] = byte 0; o++;		# refresh
+	o = put32(buf, o, RGBA32);
+	buf[o] = byte 0; o++;		# repl
+	o = putrect(buf, o, 0, 0, 1, 1);
+	o = putrect(buf, o, 0, 0, 1, 1);
+	o = put32(buf, o, color);
+	b.n = o;
+}
+
+rect(b: ref Batch, x, y, w, h, color: int)
+{
+	if(b == nil || w <= 0 || h <= 0)
+		return;
+	solid(b, color);
+	grow(b, 80);
+	buf := b.b;
+	o := b.n;
+	buf[o] = byte 'd'; o++;
+	o = put32(buf, o, 0);		# dst
+	o = put32(buf, o, 1);		# src
+	o = put32(buf, o, 0);		# mask
+	o = putrect(buf, o, x, y, w, h);
+	o = put32(buf, o, 0);		# srcpoint x
+	o = put32(buf, o, 0);		# srcpoint y
+	o = put32(buf, o, 0);		# maskpoint x
+	o = put32(buf, o, 0);		# maskpoint y
+	b.n = o;
+}
+
+putpoint(b: array of byte, o, x, y: int): int
+{
+	o = put32(b, o, x);
+	o = put32(b, o, y);
+	return o;
+}
+
+line(b: ref Batch, x0, y0, x1, y1, radius, color: int)
+{
+	if(b == nil)
+		return;
+	solid(b, color);
+	grow(b, 64);
+	buf := b.b;
+	o := b.n;
+	buf[o] = byte 'L'; o++;
+	o = put32(buf, o, 0);		# dst
+	o = putpoint(buf, o, x0, y0);
+	o = putpoint(buf, o, x1, y1);
+	o = putpoint(buf, o, x0, y0);
+	o = putpoint(buf, o, x1, y1);
+	o = put32(buf, o, radius);
+	o = put32(buf, o, 1);		# src
+	o = putpoint(buf, o, 0, 0);
+	b.n = o;
+}
+
+# 5x7 glyphs, one row each, bit 4 at the left.  Letters are stored
+# lower-case; upper-case input maps to them.  Unknown characters use
+# '?', so no input can produce an empty box.
+glyph(c: int): array of int
+{
+	if(c >= 'A' && c <= 'Z')
+		c += 'a' - 'A';
+	case c {
+	'0' =>	return array[] of {16r0E, 16r11, 16r13, 16r15, 16r19, 16r11, 16r0E};
+	'1' =>	return array[] of {16r04, 16r0C, 16r04, 16r04, 16r04, 16r04, 16r0E};
+	'2' =>	return array[] of {16r0E, 16r11, 16r01, 16r02, 16r04, 16r08, 16r1F};
+	'3' =>	return array[] of {16r1F, 16r02, 16r04, 16r02, 16r01, 16r11, 16r0E};
+	'4' =>	return array[] of {16r02, 16r06, 16r0A, 16r12, 16r1F, 16r02, 16r02};
+	'5' =>	return array[] of {16r1F, 16r10, 16r1E, 16r01, 16r01, 16r11, 16r0E};
+	'6' =>	return array[] of {16r06, 16r08, 16r10, 16r1E, 16r11, 16r11, 16r0E};
+	'7' =>	return array[] of {16r1F, 16r01, 16r02, 16r04, 16r08, 16r08, 16r08};
+	'8' =>	return array[] of {16r0E, 16r11, 16r11, 16r0E, 16r11, 16r11, 16r0E};
+	'9' =>	return array[] of {16r0E, 16r11, 16r11, 16r0F, 16r01, 16r02, 16r0C};
+	'a' =>	return array[] of {16r00, 16r00, 16r0E, 16r01, 16r0F, 16r11, 16r0F};
+	'b' =>	return array[] of {16r10, 16r10, 16r16, 16r19, 16r11, 16r11, 16r1E};
+	'c' =>	return array[] of {16r00, 16r00, 16r0E, 16r10, 16r10, 16r11, 16r0E};
+	'd' =>	return array[] of {16r01, 16r01, 16r0D, 16r13, 16r11, 16r11, 16r0F};
+	'e' =>	return array[] of {16r00, 16r00, 16r0E, 16r11, 16r1F, 16r10, 16r0E};
+	'f' =>	return array[] of {16r06, 16r09, 16r08, 16r1C, 16r08, 16r08, 16r08};
+	'g' =>	return array[] of {16r00, 16r0F, 16r11, 16r11, 16r0F, 16r01, 16r0E};
+	'h' =>	return array[] of {16r10, 16r10, 16r16, 16r19, 16r11, 16r11, 16r11};
+	'i' =>	return array[] of {16r04, 16r00, 16r0C, 16r04, 16r04, 16r04, 16r0E};
+	'j' =>	return array[] of {16r02, 16r00, 16r06, 16r02, 16r02, 16r12, 16r0C};
+	'k' =>	return array[] of {16r10, 16r10, 16r12, 16r14, 16r18, 16r14, 16r12};
+	'l' =>	return array[] of {16r0C, 16r04, 16r04, 16r04, 16r04, 16r04, 16r0E};
+	'm' =>	return array[] of {16r00, 16r00, 16r1A, 16r15, 16r15, 16r11, 16r11};
+	'n' =>	return array[] of {16r00, 16r00, 16r16, 16r19, 16r11, 16r11, 16r11};
+	'o' =>	return array[] of {16r00, 16r00, 16r0E, 16r11, 16r11, 16r11, 16r0E};
+	'p' =>	return array[] of {16r00, 16r00, 16r1E, 16r11, 16r1E, 16r10, 16r10};
+	'q' =>	return array[] of {16r00, 16r00, 16r0D, 16r13, 16r0F, 16r01, 16r01};
+	'r' =>	return array[] of {16r00, 16r00, 16r16, 16r19, 16r10, 16r10, 16r10};
+	's' =>	return array[] of {16r00, 16r00, 16r0E, 16r10, 16r0E, 16r01, 16r1E};
+	't' =>	return array[] of {16r08, 16r08, 16r1C, 16r08, 16r08, 16r09, 16r06};
+	'u' =>	return array[] of {16r00, 16r00, 16r11, 16r11, 16r11, 16r13, 16r0D};
+	'v' =>	return array[] of {16r00, 16r00, 16r11, 16r11, 16r11, 16r0A, 16r04};
+	'w' =>	return array[] of {16r00, 16r00, 16r11, 16r11, 16r15, 16r15, 16r0A};
+	'x' =>	return array[] of {16r00, 16r00, 16r11, 16r0A, 16r04, 16r0A, 16r11};
+	'y' =>	return array[] of {16r00, 16r00, 16r11, 16r11, 16r0F, 16r01, 16r0E};
+	'z' =>	return array[] of {16r00, 16r00, 16r1F, 16r02, 16r04, 16r08, 16r1F};
+	'.' =>	return array[] of {16r00, 16r00, 16r00, 16r00, 16r00, 16r0C, 16r0C};
+	'_' =>	return array[] of {16r00, 16r00, 16r00, 16r00, 16r00, 16r00, 16r1F};
+	'-' =>	return array[] of {16r00, 16r00, 16r00, 16r1F, 16r00, 16r00, 16r00};
+	':' =>	return array[] of {16r00, 16r0C, 16r0C, 16r00, 16r0C, 16r0C, 16r00};
+	'%' =>	return array[] of {16r18, 16r19, 16r02, 16r04, 16r08, 16r13, 16r03};
+	'?' =>	return array[] of {16r0E, 16r11, 16r01, 16r02, 16r04, 16r00, 16r04};
+	'!' =>	return array[] of {16r04, 16r04, 16r04, 16r04, 16r04, 16r00, 16r04};
+	',' =>	return array[] of {16r00, 16r00, 16r00, 16r00, 16r0C, 16r04, 16r08};
+	16r27 =>	return array[] of {16r04, 16r04, 16r00, 16r00, 16r00, 16r00, 16r00};
+	'(' =>	return array[] of {16r02, 16r04, 16r08, 16r08, 16r08, 16r04, 16r02};
+	')' =>	return array[] of {16r08, 16r04, 16r02, 16r02, 16r02, 16r04, 16r08};
+	'/' =>	return array[] of {16r01, 16r01, 16r02, 16r04, 16r08, 16r10, 16r10};
+	'+' =>	return array[] of {16r00, 16r04, 16r04, 16r1F, 16r04, 16r04, 16r00};
+	'=' =>	return array[] of {16r00, 16r00, 16r1F, 16r00, 16r1F, 16r00, 16r00};
+	'*' =>	return array[] of {16r00, 16r0A, 16r04, 16r1F, 16r04, 16r0A, 16r00};
+	';' =>	return array[] of {16r00, 16r0C, 16r0C, 16r00, 16r0C, 16r04, 16r08};
+	'"' =>	return array[] of {16r0A, 16r0A, 16r00, 16r00, 16r00, 16r00, 16r00};
+	}
+	if(c == ' ')
+		return nil;
+	return glyph('?');
+}
+
+text(b: ref Batch, x, y, scale, color: int, s: string): int
+{
+	if(scale < 1)
+		scale = 1;
+	if(scale > 3)
+		scale = 3;
+	x0 := x;
+	for(i := 0; i < len s; i++){
+		g := glyph(int s[i]);
+		for(row := 0; g != nil && row < 7; row++)
+			for(col := 0; col < 5; col++)
+				if(g[row] & (16r10 >> col))
+					rect(b, x + col*scale, y + row*scale, scale, scale, color);
+		x += 6*scale;
+	}
+	return x - x0;
+}
+
+textwidth(s: string, scale: int): int
+{
+	if(scale < 1)
+		scale = 1;
+	if(scale > 3)
+		scale = 3;
+	return len s * 6 * scale;
+}
+
+bytes(b: ref Batch): array of byte
+{
+	if(b == nil || b.n == 0)
+		return array[0] of byte;
+	out := array[b.n] of byte;
+	out[0:] = b.b[0:b.n];
+	return out;
+}

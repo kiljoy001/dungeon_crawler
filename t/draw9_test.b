@@ -1,0 +1,114 @@
+implement Draw9Test;
+
+include "sys.m";
+	sys: Sys;
+
+include "draw.m";
+
+include "testing.m";
+	testing: Testing;
+	T: import testing;
+
+include "draw9.m";
+	draw9: Draw9;
+
+Draw9Test: module {
+	init: fn(ctxt: ref Draw->Context, args: list of string);
+};
+
+stderr: ref Sys->FD;
+
+init(nil: ref Draw->Context, nil: list of string)
+{
+	sys = load Sys Sys->PATH;
+	stderr = sys->fildes(2);
+	testing = load Testing Testing->PATH;
+	if(testing == nil){
+		sys->fprint(stderr, "draw9_test: cannot load %s: %r\n", Testing->PATH);
+		raise "fail:load";
+	}
+	testing->init();
+	draw9 = load Draw9 Draw9->PATH;
+	if(draw9 == nil){
+		sys->fprint(stderr, "draw9_test: cannot load %s: %r\n", Draw9->PATH);
+		raise "fail:load";
+	}
+
+	t := testing->newT("draw9");
+	b := draw9->new(800, 600);
+	t.assert(b != nil, "batch");
+	t.asserteq(b.w, 800, "batch width");
+	t.asserteq(b.h, 600, "batch height");
+	t.asserteq(len draw9->bytes(b), 0, "empty batch");
+
+	draw9->rect(b, 10, 20, 30, 40, int 16rFF0000FF);
+	bytes := draw9->bytes(b);
+	t.assert(len bytes > 0, "rect bytes");
+	t.asserteq(int bytes[0], 'b', "rect starts with image");
+	t.asserteq(findcmd(bytes, 'd') >= 0, 1, "rect has draw command");
+	t.asserteq(findcmd(bytes, 'b') >= 0, 1, "rect has image command");
+
+	# A line is a solid image plus the L command.
+	before := len bytes;
+	draw9->line(b, 1, 2, 30, 40, 1, 16r00FF00FF);
+	bytes = draw9->bytes(b);
+	t.assert(len bytes > before, "line appends bytes");
+	t.asserteq(findcmd(bytes[before:], 'L') >= 0, 1, "line command");
+
+	# Text is a run of 5x7 glyph cells drawn as rectangles.
+	t.asserteq(draw9->textwidth("A", 1), 6, "text width one");
+	t.asserteq(draw9->textwidth("AB", 2), 24, "text width scale");
+	t.asserteq(draw9->textwidth("A", 0), 6, "scale floor");
+	t.asserteq(draw9->textwidth("A", 9), 18, "scale ceiling");
+	before = len draw9->bytes(b);
+	used := draw9->text(b, 5, 6, 1, int 16rFFFFFFFF, "A");
+	t.asserteq(used, 6, "text advance");
+	bytes = draw9->bytes(b);
+	t.assert(len bytes > before, "text bytes");
+	t.asserteq(findcmd(bytes[before:], 'd') >= 0, 1, "text draws");
+
+	# Space advances without drawing.
+	before = len bytes;
+	used = draw9->text(b, 5, 6, 1, int 16rFFFFFFFF, " ");
+	t.asserteq(used, 6, "space advance");
+	bytes = draw9->bytes(b);
+	t.asserteq(len bytes, before, "space draws nothing");
+
+	# Unknown characters fall back to '?', not an empty or crashing text run.
+	before = len bytes;
+	used = draw9->text(b, 5, 6, 1, int 16rFFFFFFFF, "\u0001");
+	t.assert(used > 0, "unknown advances");
+	bytes = draw9->bytes(b);
+	t.assert(len bytes > before, "unknown draws fallback");
+
+	# Reset discards the batch.
+	draw9->reset(b);
+	t.asserteq(len draw9->bytes(b), 0, "reset empty");
+	t.asserteq(b.n, 0, "reset count");
+
+	# A large text run forces the buffer to grow.
+	b = draw9->new(100, 100);
+	for(i := 0; i < 40; i++)
+		draw9->text(b, 0, i*8, 3, int 16rFFFFFFFF, "VAULTFALL 123");
+	t.assert(len draw9->bytes(b) > 16384, "buffer grows");
+
+	finish(t);
+}
+
+findcmd(b: array of byte, c: int): int
+{
+	for(i := 0; i < len b; i++)
+		if(int b[i] == c)
+			return i;
+	return -1;
+}
+
+finish(t: ref T)
+{
+	if(testing->done(t)){
+		testing->summary(1, 0, 0);
+		return;
+	}
+	testing->summary(1, 1, 0);
+	raise "fail:draw9 tests failed";
+}
