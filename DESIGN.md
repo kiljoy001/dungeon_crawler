@@ -1448,3 +1448,8 @@ deviations from the sections above, for review:
   broken battle module cannot hang the UI.  Item targeting opens downed
   allies only for `use=revive` items; heal and restore items require a
   living ally.
+- **Battle screen taps drive `Flow`.**  Command buttons select Attack,
+  Magic, Psycho, Item, Guard or Flee; the ability/item overlay lists
+  select entries; unit rows select targets.  `Screen.drawFlow` draws the
+  overlay.  The screen still needs the screen stack, Back handling and
+  the live wm9 loop.

@@ -5,6 +5,7 @@ include "screen.m";
 d9: Draw9;
 rulesmod: Rules;
 datamod: Data;
+flowmod: Flow;
 
 BG:	con int 16r101018FF;
 CARD:	con int 16r202030FF;
@@ -23,6 +24,8 @@ inits()
 		rulesmod = load Rules Rules->PATH;
 	if(datamod == nil)
 		datamod = load Data Data->PATH;
+	if(flowmod == nil)
+		flowmod = load Flow Flow->PATH;
 }
 
 rect(x, y, w, h: int): Rect
@@ -183,8 +186,15 @@ battleLayout(w, h: int): ref BattleLayout
 				bw, bh);
 		}
 	}
+	overlay := rect(party.x + 8, party.y + 8, party.w - 16, party.h - 16);
+	lrows := array[8] of Rect;
+	lh := (overlay.h - 28) / 8;
+	if(lh < 12)
+		lh = 12;
+	for(i := 0; i < 8; i++)
+		lrows[i] = rect(overlay.x, overlay.y + i*(lh+2), overlay.w, lh);
 	return ref BattleLayout(w, h, rect(0, 0, w, hh), enemy, logr,
-		party, command, cmds);
+		party, command, cmds, overlay, lrows);
 }
 
 drawCommand(b: ref Draw9->Batch, r: Rect, label: string, selected: int)
@@ -258,6 +268,124 @@ drawBattle(b: ref Draw9->Batch, l: ref BattleLayout, st: ref Battle->State,
 	labels[5] = "FLEE";
 	for(i = 0; i < 6; i++)
 		drawCommand(b, l.commands[i], labels[i], i == selectedcmd);
+}
+
+inrect(r: Rect, x, y: int): int
+{
+	return x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h;
+}
+
+unitrect(l: ref BattleLayout, st: ref Battle->State, idx: int): Rect
+{
+	ey := l.enemy.y + 8;
+	py := l.party.y + 4;
+	for(i := 0; i < len st.units; i++){
+		u := st.units[i];
+		if(u == nil)
+			continue;
+		if(u.side == 1){
+			if(i == idx)
+				return rect(l.enemy.x + 8, ey - 4, l.enemy.w - 16, 30);
+			ey += 34;
+		}else{
+			if(i == idx)
+				return rect(l.party.x + 8, py - 4, l.party.w - 16, 30);
+			py += 32;
+		}
+	}
+	return rect(0, 0, 0, 0);
+}
+
+unitat(l: ref BattleLayout, st: ref Battle->State, x, y: int): int
+{
+	for(i := 0; i < len st.units; i++){
+		r := unitrect(l, st, i);
+		if(inrect(r, x, y))
+			return i;
+	}
+	return -1;
+}
+
+drawFlow(b: ref d9->Batch, l: ref BattleLayout, f: ref Flow->State)
+{
+	inits();
+	if(b == nil || l == nil || f == nil)
+		return;
+	mode := flowmod->modeof(f);
+	if(mode != Flow->ABILITY && mode != Flow->ITEM)
+		return;
+	d9->rect(b, l.overlay.x, l.overlay.y, l.overlay.w, l.overlay.h, CARD);
+	ids: list of string;
+	if(mode == Flow->ABILITY)
+		ids = flowmod->abilities(f);
+	else
+		ids = flowmod->items(f);
+	i := 0;
+	for(; ids != nil && i < len l.overlayrows; ids = tl ids){
+		id := hd ids;
+		label := id;
+		if(mode == Flow->ABILITY){
+			ab := datamod->findability(f.st.cat, id);
+			if(ab != nil)
+				label = ab.name + "  " + ab.class + " " + string ab.cost;
+		}else{
+			it := datamod->finditem(f.st.cat, id);
+			if(it != nil)
+				label = it.name;
+		}
+		drawCommand(b, l.overlayrows[i], label, 0);
+		i++;
+	}
+}
+
+taplist(l: ref BattleLayout, ids: list of string, x, y: int): string
+{
+	for(i := 0; ids != nil && i < len l.overlayrows; ids = tl ids){
+		if(inrect(l.overlayrows[i], x, y))
+			return hd ids;
+		i++;
+	}
+	return "";
+}
+
+tapBattle(l: ref BattleLayout, f: ref Flow->State,
+	x, y: int): list of ref Battle->Event
+{
+	evs: list of ref Battle->Event;
+	inits();
+	if(l == nil || f == nil || flowmod == nil)
+		return evs;
+	mode := flowmod->modeof(f);
+	if(mode == Flow->COMMAND){
+		for(i := 0; i < len l.commands && i < 6; i++)
+			if(inrect(l.commands[i], x, y)){
+				if(i == 0) return flowmod->command(f, Battle->ATTACK);
+				if(i == 1) return flowmod->command(f, Battle->MAGIC);
+				if(i == 2) return flowmod->command(f, Battle->PSYCHO);
+				if(i == 3) return flowmod->command(f, Battle->ITEM);
+				if(i == 4) return flowmod->command(f, Battle->GUARD);
+				if(i == 5) return flowmod->command(f, Battle->FLEE);
+			}
+		return evs;
+	}
+	if(mode == Flow->ABILITY){
+		id := taplist(l, flowmod->abilities(f), x, y);
+		if(id != "")
+			return flowmod->ability(f, id);
+		return evs;
+	}
+	if(mode == Flow->ITEM){
+		id := taplist(l, flowmod->items(f), x, y);
+		if(id != "")
+			return flowmod->item(f, id);
+		return evs;
+	}
+	if(mode == Flow->TARGET){
+		i := unitat(l, f.st, x, y);
+		if(i >= 0)
+			return flowmod->target(f, i);
+	}
+	return evs;
 }
 
 effstats(c: ref Rules->Character): Rules->Stats

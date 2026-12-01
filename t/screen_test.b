@@ -24,6 +24,7 @@ data: Data;
 rules: Rules;
 draw9: Draw9;
 battle: Battle;
+flow: Flow;
 rng: Rng;
 cat: ref Data->Catalog;
 
@@ -42,8 +43,9 @@ init(nil: ref Draw->Context, nil: list of string)
 	rules = load Rules Rules->PATH;
 	draw9 = load Draw9 Draw9->PATH;
 	battle = load Battle Battle->PATH;
+	flow = load Flow Flow->PATH;
 	rng = load Rng Rng->PATH;
-	if(screen == nil || data == nil || rules == nil || draw9 == nil || battle == nil || rng == nil){
+	if(screen == nil || data == nil || rules == nil || draw9 == nil || battle == nil || flow == nil || rng == nil){
 		sys->fprint(stderr, "screen_test: cannot load a module: %r\n");
 		raise "fail:load";
 	}
@@ -107,6 +109,36 @@ init(nil: ref Draw->Context, nil: list of string)
 	screen->drawBattle(b, bl2, st, 0);
 	t.assert(len draw9->bytes(b) > 0, "portrait battle draws");
 
+	# Screen taps drive the headless Flow: command, ability, target.
+	f := flow->new(st);
+	ev := screen->tapBattle(bl, f, bl.commands[0].x + 2, bl.commands[0].y + 2);
+	t.assert(flow->modeof(f) == Flow->TARGET, "tap attack enters target");
+	hp := st.units[1].c.hp;
+	ev = screen->tapBattle(bl, f, bl.enemy.x + 20, bl.enemy.y + 20);
+	t.assert(ev != nil, "tap enemy resolves attack");
+	t.assert(st.units[1].c.hp <= hp, "attack does not heal");
+
+	# Magic: command -> overlay ability row -> target.
+	em := rules->newcharacter("Ember", "emberwright",
+		Rules->Stats(12, 16, 20, 16, 28), "ember-lance");
+	mp := array[1] of ref Battle->Member;
+	mp[0] = ref Battle->Member(em, "ember-lance" :: nil);
+	me := array[1] of ref Data->Enemy;
+	me[0] = data->findenemy(cat, "grout-rat");
+	mst := battle->start(mp, me, cat, battle->newbag(), rng->new(big 4));
+	mf := flow->new(mst);
+	bl = screen->battleLayout(1024, 600);
+	screen->tapBattle(bl, mf, bl.commands[1].x + 2, bl.commands[1].y + 2);
+	t.assert(flow->modeof(mf) == Flow->ABILITY, "tap magic enters abilities");
+	b = draw9->new(1024, 600);
+	screen->drawFlow(b, bl, mf);
+	t.assert(len draw9->bytes(b) > 0, "ability overlay draws");
+	screen->tapBattle(bl, mf, bl.overlayrows[0].x + 2, bl.overlayrows[0].y + 2);
+	t.assert(flow->modeof(mf) == Flow->TARGET, "ability enters target");
+	mp0 := mst.units[0].c.magic;
+	screen->tapBattle(bl, mf, bl.enemy.x + 20, bl.enemy.y + 20);
+	t.assert(mst.units[0].c.magic < mp0, "magic cost from screen flow");
+
 	finish(t);
 }
 
@@ -129,6 +161,8 @@ checkBattle(t: ref T, l: ref screen->BattleLayout, w, h: int)
 			t.asserteq(overlap(l.commands[i-1], l.commands[i]), 0,
 				"commands separate");
 	}
+	t.asserteq(inrect(l.overlay, w, h), 1, "overlay inside");
+	t.asserteq(len l.overlayrows, 8, "overlay rows");
 }
 
 checkParty(t: ref T, w, h, n: int)

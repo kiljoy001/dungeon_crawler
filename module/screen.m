@@ -1,5 +1,5 @@
 include "draw9.m";
-include "battle.m";
+include "flow.m";
 
 Screen: module
 {
@@ -31,6 +31,8 @@ Screen: module
 		w, h: int;
 		header, enemy, log, party, command: Rect;
 		commands: array of Rect;	# ATTACK..FLEE
+		overlay: Rect;			# ability/item overlay
+		overlayrows: array of Rect;	# up to 8 rows
 	};
 
 	partyLayout:	fn(w, h, members: int): ref PartyLayout;
@@ -41,4 +43,8 @@ Screen: module
 	battleLayout:	fn(w, h: int): ref BattleLayout;
 	drawBattle:	fn(b: ref Draw9->Batch, l: ref BattleLayout,
 			st: ref Battle->State, selectedcmd: int);
+	drawFlow:	fn(b: ref Draw9->Batch, l: ref BattleLayout,
+			f: ref Flow->State);
+	tapBattle:	fn(l: ref BattleLayout, f: ref Flow->State,
+			x, y: int): list of ref Battle->Event;
 };
