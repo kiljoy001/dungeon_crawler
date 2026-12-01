@@ -21,6 +21,7 @@ Cmd: module {
 	init: fn(ctxt: ref Draw->Context, args: list of string);
 	bagTap: fn(g: ref Game->State, kind, index, member: int): string;
 	stackTest: fn(): int;
+	battleTest: fn(g: ref Game->State, w, h: int): int;
 };
 
 stderr: ref Sys->FD;
@@ -66,6 +67,15 @@ init(nil: ref Draw->Context, nil: list of string)
 				t.assert(cmd->bagTap(g, Game->BAG_USE, 0, 0) == nil,
 					"app use dispatch");
 				t.assert(g.run.party[0].c.hp > 10, "salve healed");
+				st := ref Explore->Step(Explore->ENCOUNTER, 0, 1,
+					"", "grout-rat");
+				t.assert(game->startbattle(g, st) == nil,
+					"app battle starts");
+				t.assert(g.battle != nil && g.flow != nil,
+					"app battle state");
+				if(g.battle != nil && g.flow != nil)
+					t.asserteq(cmd->battleTest(g, 1024, 600), 1,
+						"app battle tap dispatch");
 			}
 		}
 	}

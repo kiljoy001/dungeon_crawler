@@ -1496,3 +1496,7 @@ deviations from the sections above, for review:
   copies loot/gold back and marks fixed/boss encounters.  The live app
   has a minimal battle mode and a push/pop screen stack (Explore, Bag,
   Log, Battle) with Back unwinding it.
+- **The battle screen is its own module.**  `BattleUI` computes a
+  layout, draws bars/commands and resolves taps for command, ability or
+  item lists, and unit targets.  `battleui_test` drives attack, magic
+  and item flows; `app_test` checks the app's tap dispatch uses it.
