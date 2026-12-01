@@ -1,4 +1,5 @@
 include "draw9.m";
+include "input.m";
 include "explore.m";
 
 Ui: module
@@ -11,6 +12,13 @@ Ui: module
 	Rect: adt
 	{
 		x, y, w, h: int;
+	};
+
+	A_NONE, A_MOVE, A_PARTY, A_BAG, A_MENU, A_INSPECT: con iota;
+
+	Action: adt
+	{
+		kind, dx, dy: int;
 	};
 
 	Layout: adt
@@ -34,4 +42,7 @@ Ui: module
 
 	drawTitle:	fn(b: ref Draw9->Batch, t: ref Title);
 	drawExplore:	fn(b: ref Draw9->Batch, l: ref Layout, w: ref Explore->Walk);
+	exploreTap:	fn(l: ref Layout, w: ref Explore->Walk,
+			ev: ref Input->Event, rng: ref Rng->State):
+			(ref Action, ref Explore->Step);
 };

@@ -1411,3 +1411,8 @@ deviations from the sections above, for review:
   and the screen stack are not implemented yet.  Layout metrics are
   proportional to the window; the 1024x600, 600x1024 and 800x500
   invariants are tested headlessly.
+- **Explore taps are wired, the app loop is not.**  `Ui.exploreTap`
+  turns a map or D-pad tap into `Explore.move` and a MOVE action;
+  Party, Bag and Menu return actions without state changes, and a
+  hold on the player's cell returns INSPECT.  The wm9 loop, screen
+  stack, other screens and drawrec stills remain.

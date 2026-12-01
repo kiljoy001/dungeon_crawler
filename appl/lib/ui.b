@@ -3,6 +3,7 @@ implement Ui;
 include "ui.m";
 
 d9: Draw9;
+exploremod: Explore;
 
 BG:	con int 16r101018FF;
 CARD:	con int 16r202030FF;
@@ -174,6 +175,70 @@ drawExplore(b: ref d9->Batch, l: ref Layout, w: ref Explore->Walk)
 	drawButton(b, l.party, "PARTY", 1);
 	drawButton(b, l.bag, "BAG", 1);
 	drawButton(b, l.menu, "MENU", 1);
+}
+
+inrect(r: Rect, x, y: int): int
+{
+	return x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h;
+}
+
+action(kind, dx, dy: int): ref Action
+{
+	return ref Action(kind, dx, dy);
+}
+
+exploreTap(l: ref Layout, w: ref Explore->Walk, ev: ref Input->Event,
+	rng: ref Rng->State): (ref Action, ref Explore->Step)
+{
+	if(l == nil || w == nil || ev == nil)
+		return (nil, nil);
+	if(ev.kind != Input->TAP && ev.kind != Input->HOLD)
+		return (nil, nil);
+
+	for(d := 0; d < 4; d++)
+		if(inrect(l.dpad[d], ev.x, ev.y)){
+			dx := 0;
+			dy := 0;
+			case d {
+			UP =>	dy = -1;
+			RIGHT =>	dx = 1;
+			DOWN =>	dy = 1;
+			LEFT =>	dx = -1;
+			}
+			if(exploremod == nil)
+				exploremod = load Explore Explore->PATH;
+			return (action(A_MOVE, dx, dy), exploremod->move(w, dx, dy, rng));
+		}
+	if(inrect(l.party, ev.x, ev.y))
+		return (action(A_PARTY, 0, 0), nil);
+	if(inrect(l.bag, ev.x, ev.y))
+		return (action(A_BAG, 0, 0), nil);
+	if(inrect(l.menu, ev.x, ev.y))
+		return (action(A_MENU, 0, 0), nil);
+
+	if(inrect(l.map, ev.x, ev.y)){
+		x := (ev.x - l.mx) / l.cell;
+		y := (ev.y - l.my) / l.cell;
+		if(x < 0 || y < 0 || y >= len w.rows || x >= len w.rows[y])
+			return (nil, nil);
+		dx := x - w.x;
+		dy := y - w.y;
+		if(dx == 0 && dy == 0)
+			return (action(A_INSPECT, 0, 0), nil);
+		if(abs(dx) + abs(dy) != 1)
+			return (nil, nil);
+		if(exploremod == nil)
+			exploremod = load Explore Explore->PATH;
+		return (action(A_MOVE, dx, dy), exploremod->move(w, dx, dy, rng));
+	}
+	return (nil, nil);
+}
+
+abs(v: int): int
+{
+	if(v < 0)
+		return -v;
+	return v;
 }
 
 max(a, b: int): int

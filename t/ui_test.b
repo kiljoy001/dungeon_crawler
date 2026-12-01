@@ -14,6 +14,8 @@ include "ui.m";
 	draw9: Draw9;
 	explore: Explore;
 	Layout: import ui;
+	Action: import ui;
+	A_MOVE, A_PARTY, A_INSPECT: import ui;
 	Title: import ui;
 	Rect: import ui;
 
@@ -24,6 +26,7 @@ UiTest: module {
 
 stderr: ref Sys->FD;
 data: Data;
+rng: Rng;
 
 init(nil: ref Draw->Context, nil: list of string)
 {
@@ -39,7 +42,8 @@ init(nil: ref Draw->Context, nil: list of string)
 	ui = load Ui Ui->PATH;
 	explore = load Explore Explore->PATH;
 	data = load Data Data->PATH;
-	if(draw9 == nil || ui == nil || explore == nil || data == nil){
+	rng = load Rng Rng->PATH;
+	if(draw9 == nil || ui == nil || explore == nil || data == nil || rng == nil){
 		sys->fprint(stderr, "ui_test: cannot load a module: %r\n");
 		raise "fail:load";
 	}
@@ -59,6 +63,7 @@ init(nil: ref Draw->Context, nil: list of string)
 	}
 	walk := explore->new(fl);
 	t.assert(walk != nil, "walk");
+	l: ref Layout;
 
 	checkExplore(t, 1024, 600, 11, 7);
 	checkExplore(t, 600, 1024, 11, 7);
@@ -68,9 +73,50 @@ init(nil: ref Draw->Context, nil: list of string)
 	checkTitle(t, 600, 1024);
 	checkTitle(t, 800, 500);
 
+	# Explore taps go through the headless core.
+	l = ui->exploreLayout(1024, 600, 11, 7);
+	walk = explore->new(fl);
+	right := l.dpad[1];
+	ev := ref Input->Event(Input->TAP,
+		right.x + right.w/2, right.y + right.h/2, 0, 0, 0, 0, "");
+	(act, stp) := ui->exploreTap(l, walk, ev, rng->new(big 1));
+	t.assert(act != nil && act.kind == A_MOVE, "dpad action");
+	t.assert(stp != nil, "dpad step");
+	t.asserteq(walk.x, 2, "dpad moved x");
+
+	# A map tap on an adjacent cell moves one step.
+	walk = explore->new(fl);
+	mx := l.mx + 2*l.cell + l.cell/2;
+	my := l.my + 1*l.cell + l.cell/2;
+	ev = ref Input->Event(Input->TAP, mx, my, 0, 0, 0, 0, "");
+	(act, stp) = ui->exploreTap(l, walk, ev, rng->new(big 1));
+	t.assert(act != nil && act.kind == A_MOVE, "map action");
+	t.asserteq(walk.x, 2, "map moved x");
+
+	# Non-adjacent map taps and the panel buttons.
+	walk = explore->new(fl);
+	ev = ref Input->Event(Input->TAP,
+		l.mx + 5*l.cell + l.cell/2, l.my + 1*l.cell + l.cell/2,
+		0, 0, 0, 0, "");
+	(act, stp) = ui->exploreTap(l, walk, ev, rng->new(big 1));
+	t.assert(act == nil && stp == nil, "non-adjacent tap ignored");
+	ev = ref Input->Event(Input->TAP,
+		l.party.x + l.party.w/2, l.party.y + l.party.h/2,
+		0, 0, 0, 0, "");
+	(act, stp) = ui->exploreTap(l, walk, ev, rng->new(big 1));
+	t.assert(act != nil && act.kind == A_PARTY, "party button");
+	t.assert(stp == nil, "party no step");
+
+	# Holding the player's cell inspects instead of moving.
+	ev = ref Input->Event(Input->HOLD,
+		l.mx + walk.x*l.cell + l.cell/2, l.my + walk.y*l.cell + l.cell/2,
+		0, 0, 0, 0, "");
+	(act, stp) = ui->exploreTap(l, walk, ev, rng->new(big 1));
+	t.assert(act != nil && act.kind == A_INSPECT, "inspect action");
+
 	# Both screens produce draw9 batches.
 	b := draw9->new(1024, 600);
-	l := ui->exploreLayout(1024, 600, 11, 7);
+	l = ui->exploreLayout(1024, 600, 11, 7);
 	ui->drawExplore(b, l, walk);
 	t.assert(len draw9->bytes(b) > 0, "explore draws");
 	b = draw9->new(600, 1024);
