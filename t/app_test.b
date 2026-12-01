@@ -148,10 +148,20 @@ init(nil: ref Draw->Context, nil: list of string)
 				if(lg != nil)
 					t.assert(lg.run.gold != 77,
 						"load restores saved gold");
+				mg.run.gold = 55;
 				t.asserteq(cmd->menuTapTest(mg, menuDir, 1024, 600, 2),
 					3, "menu new run opens create");
+				(ng2, ne2) := game->menu(mg, "load", menuDir);
+				t.assert(ng2 != nil && ne2 == nil, "new run autosaves");
+				if(ng2 != nil)
+					t.asserteq(ng2.run.gold, 55, "new run saved gold");
+				mg.run.gold = 99;
 				t.asserteq(cmd->menuTapTest(mg, menuDir, 1024, 600, 3),
 					7, "menu quit sets flag");
+				(qg, qe) := game->menu(mg, "load", menuDir);
+				t.assert(qg != nil && qe == nil, "quit autosaves");
+				if(qg != nil)
+					t.asserteq(qg.run.gold, 99, "quit saved gold");
 			}
 		}
 	}

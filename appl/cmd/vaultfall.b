@@ -347,10 +347,24 @@ menuTap(g: ref Game->State, x, y, w, h: int)
 			screens = nil;
 		}
 	Ui->M_NEW =>
+		if(g != nil){
+			(sg, e) := game->menu(g, "save", savepath);
+			if(e != nil){
+				logmsg(e);
+				return;
+			}
+		}
 		initcreate();
 		mode = CREATE;
 		screens = nil;
 	Ui->M_QUIT =>
+		if(g != nil){
+			(sg, e) := game->menu(g, "save", savepath);
+			if(e != nil){
+				logmsg(e);
+				return;
+			}
+		}
 		quitting = 1;
 	}
 }
