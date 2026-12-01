@@ -28,6 +28,9 @@ Vaultfall: module {
 	uiTest: fn(w, h: int): int;
 	createTest: fn(): ref Game->State;
 	createCycleTest: fn(): int;
+	titleTapTest: fn(g: ref Game->State, w, h, row: int): int;
+	menuTapTest: fn(g: ref Game->State, dir: string, w, h, row: int): int;
+	pendingTest: fn(): ref Game->State;
 };
 
 stderr: ref Sys->FD;
@@ -43,6 +46,7 @@ loglines: list of string;
 dlg: ref Dialog->Runner;
 cat: ref Data->Catalog;
 nextgame: ref Game->State;
+quitting: int;
 picks: array of int;
 pnames: array of int;
 partysz: int;
@@ -57,7 +61,7 @@ dialogmod: Dialog;
 flowmod: Flow;
 battlemod: Battle;
 
-EXPLORE, BAG, LOG, BATTLE, DIALOG, PARTY, CREATE: con iota;
+EXPLORE, BAG, LOG, BATTLE, DIALOG, PARTY, CREATE, TITLE, MENU: con iota;
 
 BG:	con int 16r101018FF;
 CARD:	con int 16r202030FF;
@@ -73,6 +77,17 @@ DLayout: adt {
 	header, body, choicearea: Rect;
 	rows: array of Rect;
 };
+
+aboutsrc: con "schema=dialog\n"+
+	"\tcol=id\n"+
+	"\tcol=text\n"+
+	"\tcol=next\n"+
+	"\tcol=choices\n"+
+	"\n"+
+	"id=about\n"+
+	"\ttext=\"Vaultfall.  A party crawler for the stair.  "+
+	"Choose three or four callings, then descend.\"\n"+
+	"# end\n";
 
 init(nil: ref Draw->Context, args: list of string)
 {
@@ -116,19 +131,18 @@ init(nil: ref Draw->Context, args: list of string)
 		return;
 	}
 	(g, err2) := game->loadrun(cat, savepath);
-	mode = EXPLORE;
+	mode = TITLE;
 	screens = nil;
+	quitting = 0;
 	bagsel = 0;
 	partysel = 0;
 	logsel = 0;
-	if(g == nil){
-		initcreate();
-		mode = CREATE;
-		loglines = "Choose a party." :: nil;
-		run(nil);
-		return;
-	}
-	loglines = "A cold stair." :: nil;
+	if(g == nil)
+		loglines = "No save.  Choose New run." :: nil;
+	else
+		loglines = "A cold stair." :: nil;
+	if(g == nil && err2 != nil)
+		logmsg("load: "+err2);
 	run(g);
 }
 
@@ -256,6 +270,134 @@ createCycleTest(): int
 	return 1;
 }
 
+modecode(): int
+{
+	case mode {
+	EXPLORE =>	return 1;
+	TITLE =>	return 2;
+	CREATE =>	return 3;
+	DIALOG =>	return 4;
+	MENU =>	return 5;
+	}
+	return 0;
+}
+
+titleTap(g: ref Game->State, x, y, w, h: int)
+{
+	l := uimod->titleLayout(w, h);
+	row := -1;
+	for(i := 0; i < len l.rows; i++)
+		if(inside(l.rows[i], x, y))
+			row = i;
+	case row {
+	0 =>
+		initcreate();
+		mode = CREATE;
+		screens = nil;
+	1 =>
+		if(g != nil){
+			mode = EXPLORE;
+			screens = nil;
+		}else
+			logmsg("no save");
+	2 =>
+		showabout();
+	}
+}
+
+showabout()
+{
+	if(dialogmod == nil)
+		dialogmod = load Dialog Dialog->PATH;
+	if(dialogmod == nil){
+		logmsg("dialog module missing");
+		return;
+	}
+	(r, e) := dialogmod->loadtext(aboutsrc, "about");
+	if(r == nil){
+		logmsg("about: "+e);
+		return;
+	}
+	dlg = r;
+	pushscreen(DIALOG);
+}
+
+menuTap(g: ref Game->State, x, y, w, h: int)
+{
+	if(g == nil)
+		return;
+	l := uimod->menuLayout(w, h);
+	row := uimod->menuAction(l, x, y);
+	case row {
+	Ui->M_SAVE =>
+		(sg, e) := game->menu(g, "save", savepath);
+		if(e != nil)
+			logmsg(e);
+		else{
+			mode = EXPLORE;
+			screens = nil;
+		}
+	Ui->M_LOAD =>
+		(ng, e) := game->menu(g, "load", savepath);
+		if(e != nil)
+			logmsg(e);
+		else{
+			nextgame = ng;
+			mode = EXPLORE;
+			screens = nil;
+		}
+	Ui->M_NEW =>
+		initcreate();
+		mode = CREATE;
+		screens = nil;
+	Ui->M_QUIT =>
+		quitting = 1;
+	}
+}
+
+titleTapTest(g: ref Game->State, w, h, row: int): int
+{
+	mode = TITLE;
+	screens = nil;
+	quitting = 0;
+	l := uimod->titleLayout(w, h);
+	if(row < 0 || row >= len l.rows)
+		return 0;
+	r := l.rows[row];
+	tap(g, ref Input->Event(Input->TAP, r.x+2, r.y+2, 0, 0, 0, 0, ""),
+		w, h);
+	return modecode();
+}
+
+menuTapTest(g: ref Game->State, dir: string, w, h, row: int): int
+{
+	if(g == nil || uimod == nil)
+		return 0;
+	savepath = dir;
+	mode = MENU;
+	screens = EXPLORE :: nil;
+	quitting = 0;
+	nextgame = nil;
+	l := uimod->menuLayout(w, h);
+	if(row < 0 || row >= len l.rows)
+		return 0;
+	r := l.rows[row];
+	tap(g, ref Input->Event(Input->TAP, r.x+2, r.y+2, 0, 0, 0, 0, ""),
+		w, h);
+	if(quitting)
+		return 7;
+	if(nextgame != nil)
+		return 6;
+	return modecode();
+}
+
+pendingTest(): ref Game->State
+{
+	g := nextgame;
+	nextgame = nil;
+	return g;
+}
+
 stackTest(): int
 {
 	mode = EXPLORE;
@@ -358,7 +500,7 @@ run(g: ref Game->State)
 	redraw(datafd, batch, g, w, h);
 	line := "";
 	mbuf := array[1024] of byte;
-	for(;;){
+	for(; !quitting; ){
 		n = sys->read(mouse, mbuf, len mbuf);
 		if(n <= 0)
 			break;
@@ -381,7 +523,7 @@ run(g: ref Game->State)
 				continue;
 			}
 			if(ev.kind == Input->KEY && (ev.key == "back" || ev.key == "menu")){
-				if(mode == CREATE){
+				if(mode == CREATE || mode == TITLE){
 					redraw(datafd, batch, g, w, h);
 					continue;
 				}
@@ -392,8 +534,11 @@ run(g: ref Game->State)
 						finishbattle(g);
 				}else if(ev.key == "back" && mode != EXPLORE)
 					popscreen();
-				else if(ev.key == "menu")
-					game->save(g, savepath);
+				else if(ev.key == "menu"){
+					if(mode == EXPLORE || mode == BAG || mode == LOG ||
+						mode == PARTY)
+						pushscreen(MENU);
+				}
 				redraw(datafd, batch, g, w, h);
 				continue;
 			}
@@ -404,6 +549,8 @@ run(g: ref Game->State)
 					nextgame = nil;
 				}
 				redraw(datafd, batch, g, w, h);
+				if(quitting)
+					break;
 			}
 		}
 	}
@@ -427,6 +574,14 @@ popscreen()
 
 tap(g: ref Game->State, ev: ref Input->Event, w, h: int)
 {
+	if(mode == TITLE){
+		titleTap(g, ev.x, ev.y, w, h);
+		return;
+	}
+	if(mode == MENU){
+		menuTap(g, ev.x, ev.y, w, h);
+		return;
+	}
 	if(mode == CREATE){
 		createTap(ev.x, ev.y, w, h);
 		return;
@@ -459,7 +614,7 @@ tap(g: ref Game->State, ev: ref Input->Event, w, h: int)
 		Ui->A_LOG =>
 			pushscreen(LOG);
 		Ui->A_MENU =>
-			game->save(g, savepath);
+			pushscreen(MENU);
 		Ui->A_INSPECT =>
 			logmsg("inspect");
 		}
@@ -553,7 +708,11 @@ redraw(fd: ref Sys->FD, b: ref Draw9->Batch, g: ref Game->State, w, h: int)
 	if(b == nil || b.w != w || b.h != h)
 		b = draw9->new(w, h);
 	draw9->reset(b);
-	if(mode == CREATE)
+	if(mode == TITLE)
+		uimod->drawTitle(b, uimod->titleLayout(w, h));
+	else if(mode == MENU)
+		uimod->drawMenu(b, uimod->menuLayout(w, h), -1);
+	else if(mode == CREATE)
 		screenmod->drawCreate(b,
 			screenmod->createLayout(w, h, partysz),
 			cat, picks, pnames, partysz);

@@ -29,6 +29,9 @@ Cmd: module {
 	uiTest: fn(w, h: int): int;
 	createTest: fn(): ref Game->State;
 	createCycleTest: fn(): int;
+	titleTapTest: fn(g: ref Game->State, w, h, row: int): int;
+	menuTapTest: fn(g: ref Game->State, dir: string, w, h, row: int): int;
+	pendingTest: fn(): ref Game->State;
 };
 
 ntext: con "schema=dialog\n"+
@@ -50,6 +53,7 @@ ntext: con "schema=dialog\n"+
 	"# end\n";
 
 stderr: ref Sys->FD;
+menuDir: con "/tmp/vault-app-menu";
 
 init(nil: ref Draw->Context, nil: list of string)
 {
@@ -61,6 +65,7 @@ init(nil: ref Draw->Context, nil: list of string)
 		raise "fail:load";
 	}
 	testing->init();
+	mkdir(menuDir, 8r777);
 	t := testing->newT("app");
 	cmd := load Cmd "/dis/vault/vaultfall.dis";
 	t.assert(cmd != nil, "app command loads");
@@ -120,6 +125,34 @@ init(nil: ref Draw->Context, nil: list of string)
 			}
 			t.asserteq(cmd->createCycleTest(), 1,
 				"creation cycle skips used callings");
+			(mg, me) := game->newrun(cat, big 31);
+			t.assert(mg != nil && me == nil, "menu run");
+			if(mg != nil){
+				t.asserteq(cmd->titleTapTest(nil, 1024, 600, 1), 2,
+					"title continue without save");
+				t.asserteq(cmd->titleTapTest(mg, 1024, 600, 0), 3,
+					"title new run opens create");
+				t.asserteq(cmd->titleTapTest(mg, 1024, 600, 2), 4,
+					"title about opens dialog");
+				t.asserteq(cmd->titleTapTest(mg, 1024, 600, 1), 1,
+					"title continue enters explore");
+				t.asserteq(cmd->menuTapTest(mg, menuDir, 1024, 600, 0),
+					1, "menu save");
+				t.assert(fileexists(menuDir+"/save.cur"),
+					"save file written");
+				mg.run.gold = 77;
+				t.asserteq(cmd->menuTapTest(mg, menuDir, 1024, 600, 1),
+					6, "menu load pending");
+				lg := cmd->pendingTest();
+				t.assert(lg != nil, "loaded state");
+				if(lg != nil)
+					t.assert(lg.run.gold != 77,
+						"load restores saved gold");
+				t.asserteq(cmd->menuTapTest(mg, menuDir, 1024, 600, 2),
+					3, "menu new run opens create");
+				t.asserteq(cmd->menuTapTest(mg, menuDir, 1024, 600, 3),
+					7, "menu quit sets flag");
+			}
 		}
 	}
 	if(cmd != nil && dialog != nil){
@@ -137,6 +170,19 @@ init(nil: ref Draw->Context, nil: list of string)
 	if(cmd != nil)
 		t.asserteq(cmd->uiTest(1024, 600), 1, "app ui module dispatch");
 	finish(t);
+}
+
+mkdir(path: string, perm: int)
+{
+	sys->create(path, Sys->OREAD, Sys->DMDIR|perm);
+}
+
+fileexists(path: string): int
+{
+	fd := sys->open(path, Sys->OREAD);
+	if(fd == nil)
+		return 0;
+	return 1;
 }
 
 findbag(bag: list of (string, int), id: string): int
