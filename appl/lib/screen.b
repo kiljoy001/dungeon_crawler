@@ -151,6 +151,115 @@ drawParty(b: ref d9->Batch, l: ref PartyLayout,
 	}
 }
 
+battleLayout(w, h: int): ref BattleLayout
+{
+	if(w < 1) w = 1;
+	if(h < 1) h = 1;
+	hh := clamp(h/14, 28, 44);
+	land := w >= h;
+	ch := 64;
+	if(!land)
+		ch = 150;
+	avail := h - hh - ch;
+	if(avail < 80)
+		avail = 80;
+	enemy := rect(0, hh, w, avail*42/100);
+	logr := rect(0, enemy.y + enemy.h, w, 26);
+	party := rect(0, logr.y + logr.h, w, h - ch - (logr.y + logr.h));
+	command := rect(0, h - ch, w, ch);
+	cmds := array[6] of Rect;
+	g := 6;
+	if(land){
+		bw := (w - 7*g) / 6;
+		for(i := 0; i < 6; i++)
+			cmds[i] = rect(g + i*(bw+g), command.y + 10, bw, ch - 20);
+	}else{
+		bw := (w - 3*g) / 2;
+		bh := (ch - 4*g) / 3;
+		for(i := 0; i < 6; i++){
+			col := i % 2;
+			row := i / 2;
+			cmds[i] = rect(g + col*(bw+g), command.y + g + row*(bh+g),
+				bw, bh);
+		}
+	}
+	return ref BattleLayout(w, h, rect(0, 0, w, hh), enemy, logr,
+		party, command, cmds);
+}
+
+drawCommand(b: ref Draw9->Batch, r: Rect, label: string, selected: int)
+{
+	col := DIM;
+	if(selected)
+		col = ACCENT;
+	d9->rect(b, r.x, r.y, r.w, r.h, col);
+	tw := d9->textwidth(label, 1);
+	d9->text(b, r.x + (r.w - tw)/2, r.y + (r.h - 7)/2, 1, FG, label);
+}
+
+drawBattle(b: ref Draw9->Batch, l: ref BattleLayout, st: ref Battle->State,
+	selectedcmd: int)
+{
+	inits();
+	if(b == nil || l == nil || st == nil)
+		return;
+	d9->rect(b, 0, 0, l.w, l.h, BG);
+	d9->rect(b, 0, 0, l.w, l.header.h, ACCENT);
+	d9->text(b, 10, 8, 2, FG, "BATTLE  round " + string st.round);
+
+	# Enemies: name and HP bar.
+	ey := l.enemy.y + 8;
+	for(i := 0; i < len st.units; i++){
+		u := st.units[i];
+		if(u == nil || u.side != 1 || u.c == nil)
+			continue;
+		c := u.c;
+		d9->text(b, l.enemy.x + 10, ey, 1, FG, c.name);
+		d9->rect(b, l.enemy.x + 10, ey + 12, l.enemy.w/2, 10, DIM);
+		hp := c.hp;
+		ml := rulesmod->charmaxhp(c);
+		if(ml > 0 && hp > 0){
+			fill := (l.enemy.w/2) * clamp(hp, 0, ml) / ml;
+			d9->rect(b, l.enemy.x + 10, ey + 12, fill, 10, HPCOL);
+		}
+		ey += 34;
+	}
+
+	# Party rows: HP, magic and psycho pools.
+	py := l.party.y + 4;
+	for(i = 0; i < len st.units && py < l.party.y + l.party.h - 18; i++){
+		u := st.units[i];
+		if(u == nil || u.side != 0 || u.c == nil)
+			continue;
+		c := u.c;
+		d9->text(b, l.party.x + 8, py, 1, FG, c.name);
+		bw := l.party.w/3 - 16;
+		if(bw < 30)
+			bw = 30;
+		drawBar(b, rect(l.party.x + 8, py + 12, bw, 8),
+			c.hp, rulesmod->charmaxhp(c), HPCOL, "");
+		drawBar(b, rect(l.party.x + 8 + bw + 8, py + 12, bw, 8),
+			c.magic, rulesmod->charmaxmagic(c), MPCOL, "");
+		drawBar(b, rect(l.party.x + 8 + 2*(bw + 8), py + 12, bw, 8),
+			c.psycho, rulesmod->charmaxpsycho(c), PPCOL, "");
+		py += 32;
+	}
+
+	# Latest log line, if any.
+	if(st.log != nil && (hd st.log).text != "")
+		d9->text(b, l.log.x + 8, l.log.y + 8, 1, FG, (hd st.log).text);
+
+	labels := array[6] of string;
+	labels[0] = "ATTACK";
+	labels[1] = "MAGIC";
+	labels[2] = "PSYCHO";
+	labels[3] = "ITEM";
+	labels[4] = "GUARD";
+	labels[5] = "FLEE";
+	for(i = 0; i < 6; i++)
+		drawCommand(b, l.commands[i], labels[i], i == selectedcmd);
+}
+
 effstats(c: ref Rules->Character): Rules->Stats
 {
 	return Rules->Stats(rulesmod->effective_stat(c, Rules->PHY),

@@ -1420,3 +1420,8 @@ deviations from the sections above, for review:
   cover member tabs, five stats, equipment and the HP/MP/PP bars at
   1024x600, 600x1024 and 800x500.  The Battle screen, screen stack and
   live wm9 loop remain.
+- **Battle screen is in.**  `Screen.battleLayout`/`drawBattle` cover enemy
+  HP, party HP/MP/PP pool bars, the log strip and the six command
+  buttons in landscape (one row) and portrait (two columns).  Command
+  selection is visual only; the screen is not wired to the app loop or
+  battle action flow yet.

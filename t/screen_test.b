@@ -23,6 +23,8 @@ stderr: ref Sys->FD;
 data: Data;
 rules: Rules;
 draw9: Draw9;
+battle: Battle;
+rng: Rng;
 cat: ref Data->Catalog;
 
 init(nil: ref Draw->Context, nil: list of string)
@@ -39,7 +41,9 @@ init(nil: ref Draw->Context, nil: list of string)
 	data = load Data Data->PATH;
 	rules = load Rules Rules->PATH;
 	draw9 = load Draw9 Draw9->PATH;
-	if(screen == nil || data == nil || rules == nil || draw9 == nil){
+	battle = load Battle Battle->PATH;
+	rng = load Rng Rng->PATH;
+	if(screen == nil || data == nil || rules == nil || draw9 == nil || battle == nil || rng == nil){
 		sys->fprint(stderr, "screen_test: cannot load a module: %r\n");
 		raise "fail:load";
 	}
@@ -85,7 +89,46 @@ init(nil: ref Draw->Context, nil: list of string)
 	one := screen->partyLayout(600, 1024, 1);
 	t.asserteq(len one.tab, 1, "one tab");
 
+	# Battle layout and drawing with pools and six commands.
+	bp := array[1] of ref Battle->Member;
+	bp[0] = ref Battle->Member(party[0].c, "cleave" :: nil);
+	be := array[1] of ref Data->Enemy;
+	be[0] = data->findenemy(cat, "grout-rat");
+	st := battle->start(bp, be, cat, battle->newbag(), rng->new(big 3));
+	t.assert(st != nil, "battle start");
+	bl := screen->battleLayout(1024, 600);
+	checkBattle(t, bl, 1024, 600);
+	bl2 := screen->battleLayout(600, 1024);
+	checkBattle(t, bl2, 600, 1024);
+	b = draw9->new(1024, 600);
+	screen->drawBattle(b, bl, st, 2);
+	t.assert(len draw9->bytes(b) > 0, "battle draws");
+	b = draw9->new(600, 1024);
+	screen->drawBattle(b, bl2, st, 0);
+	t.assert(len draw9->bytes(b) > 0, "portrait battle draws");
+
 	finish(t);
+}
+
+checkBattle(t: ref T, l: ref screen->BattleLayout, w, h: int)
+{
+	t.assert(l != nil, "battle layout");
+	if(l == nil)
+		return;
+	t.asserteq(l.w, w, "battle width");
+	t.asserteq(l.h, h, "battle height");
+	t.asserteq(inrect(l.header, w, h), 1, "battle header");
+	t.asserteq(inrect(l.enemy, w, h), 1, "enemy area");
+	t.asserteq(inrect(l.log, w, h), 1, "log strip");
+	t.asserteq(inrect(l.party, w, h), 1, "party area");
+	t.asserteq(inrect(l.command, w, h), 1, "command area");
+	t.asserteq(len l.commands, 6, "six commands");
+	for(i := 0; i < 6; i++){
+		t.asserteq(inrect(l.commands[i], w, h), 1, "command inside");
+		if(i > 0)
+			t.asserteq(overlap(l.commands[i-1], l.commands[i]), 0,
+				"commands separate");
+	}
 }
 
 checkParty(t: ref T, w, h, n: int)

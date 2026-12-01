@@ -26,8 +26,19 @@ Screen: module
 		abilities: Rect;
 	};
 
+	BattleLayout: adt
+	{
+		w, h: int;
+		header, enemy, log, party, command: Rect;
+		commands: array of Rect;	# ATTACK..FLEE
+	};
+
 	partyLayout:	fn(w, h, members: int): ref PartyLayout;
 	drawParty:	fn(b: ref Draw9->Batch, l: ref PartyLayout,
 			party: array of ref PartyMember, selected: int,
 			cat: ref Data->Catalog);
+
+	battleLayout:	fn(w, h: int): ref BattleLayout;
+	drawBattle:	fn(b: ref Draw9->Batch, l: ref BattleLayout,
+			st: ref Battle->State, selectedcmd: int);
 };
