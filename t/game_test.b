@@ -127,6 +127,48 @@ init(nil: ref Draw->Context, nil: list of string)
 
 	}
 
+	# Party construction from callings and names.
+	(cg, ce) := game->newrun(cat, big 21);
+	t.assert(cg != nil && ce == nil, "default run");
+	if(cg != nil){
+		t.asserteq(len cg.run.party, 3, "default party three");
+		t.assertseq(cg.run.party[0].c.calling, "Warden", "default first calling");
+		t.assertseq(cg.run.party[0].c.name, data->nameat(cat, 0),
+			"default first name");
+		t.assertseq(cg.run.party[0].c.innate, "cleave", "default first innate");
+		t.asserteq(cg.run.party[0].c.stats.physical, 26, "default first stats");
+	}
+	(wg, we) := game->newrunwith(cat, big 22,
+		"wayfarer" :: "bellringer" :: "emberwright" :: nil,
+		"Sable" :: "Rook" :: "Wren" :: nil);
+	t.assert(wg != nil && we == nil, "explicit party");
+	if(wg != nil){
+		t.asserteq(len wg.run.party, 3, "explicit party three");
+		t.assertseq(wg.run.party[0].c.name, "Sable", "explicit first name");
+		t.assertseq(wg.run.party[0].c.calling, "Wayfarer",
+			"explicit first calling");
+		t.assertseq(wg.run.party[0].c.innate, "slipstep",
+			"explicit first innate");
+		t.asserteq(wg.run.party[0].c.stats.agility, 26, "explicit first agility");
+		t.assertseq(wg.run.party[1].c.name, "Rook", "explicit second name");
+	}
+	(fg, fe) := game->newrunwith(cat, big 23,
+		"warden" :: "wayfarer" :: "emberwright" :: "bellringer" :: nil,
+		"Bram" :: "Ily" :: "Maud" :: "Sable" :: nil);
+	t.assert(fg != nil && fe == nil, "four-member party");
+	if(fg != nil)
+		t.asserteq(len fg.run.party, 4, "four members");
+	(cg, we) = game->newrunwith(cat, big 24,
+		"warden" :: "wayfarer" :: nil, "Bram" :: "Ily" :: nil);
+	t.assert(cg == nil && we != nil, "two-member party refused");
+	(cg, we) = game->newrunwith(cat, big 25, "missing" :: "warden" ::
+		"wayfarer" :: nil, "Bram" :: "Ily" :: "Maud" :: nil);
+	t.assert(cg == nil && we != nil, "unknown calling refused");
+	(cg, we) = game->newrunwith(cat, big 26,
+		"warden" :: "wayfarer" :: "emberwright" :: nil,
+		"Bram" :: "Ily" :: nil);
+	t.assert(cg == nil && we != nil, "party count mismatch refused");
+
 	# Battle-to-explore transition: start from an encounter step and
 	# finish a victory back into the run.
 	(bg, e5) := game->newrun(cat, big 11);

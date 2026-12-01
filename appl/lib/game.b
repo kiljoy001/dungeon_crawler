@@ -92,11 +92,51 @@ loadrun(cat: ref Data->Catalog, dir: string): (ref State, string)
 	return (ref State(cat, run, walk, rng, nil, nil, nil), nil);
 }
 
+appendstr(l: list of string, s: string): list of string
+{
+	if(l == nil)
+		return s :: nil;
+	return hd l :: appendstr(tl l, s);
+}
+
+listcountstr(l: list of string): int
+{
+	n := 0;
+	for(; l != nil; l = tl l)
+		n++;
+	return n;
+}
+
 newrun(cat: ref Data->Catalog, seed: big): (ref State, string)
+{
+	inits();
+	if(cat == nil)
+		return (nil, "game: no catalog");
+	callings: list of string;
+	names: list of string;
+	n := datamod->callingcount(cat);
+	if(n < 3)
+		return (nil, "game: need three callings");
+	for(i := 0; i < 3; i++)
+		callings = appendstr(callings, datamod->callingat(cat, i).id);
+	if(datamod->namecount(cat) < 3)
+		return (nil, "game: need three names");
+	for(i = 0; i < 3; i++)
+		names = appendstr(names, datamod->nameat(cat, i));
+	return newrunwith(cat, seed, callings, names);
+}
+
+newrunwith(cat: ref Data->Catalog, seed: big,
+	callings, names: list of string): (ref State, string)
 {
 	inits();
 	if(cat == nil || rulesmod == nil || exploremod == nil || rngmod == nil)
 		return (nil, "game: cannot load modules");
+	np := listcountstr(callings);
+	if(np != listcountstr(names))
+		return (nil, "game: party names do not match callings");
+	if(np < 3 || np > 4)
+		return (nil, "game: party must have three or four members");
 	fl := tofloor(datamod->findfloor(cat, "upper-stair"));
 	if(fl == nil)
 		return (nil, "game: missing upper-stair");
@@ -104,15 +144,26 @@ newrun(cat: ref Data->Catalog, seed: big): (ref State, string)
 	rng := rngmod->new(seed);
 	if(walk == nil || rng == nil)
 		return (nil, "game: cannot start run");
-	party := array[3] of ref Save->Member;
-	party[0] = ref Save->Member(rulesmod->newcharacter("Bram", "warden",
-		Rules->Stats(26, 16, 20, 14, 14), "cleave"), "cleave" :: nil);
-	party[1] = ref Save->Member(rulesmod->newcharacter("Ily", "emberwright",
-		Rules->Stats(12, 16, 20, 16, 28), "ember-lance"),
-		"ember-lance" :: "ash-ward" :: nil);
-	party[2] = ref Save->Member(rulesmod->newcharacter("Maud", "bellringer",
-		Rules->Stats(14, 18, 20, 28, 14), "dread-note"),
-		"dread-note" :: nil);
+	party := array[np] of ref Save->Member;
+	cl := callings;
+	nl := names;
+	for(i := 0; i < np; i++){
+		cid := hd cl;
+		nm := hd nl;
+		c := datamod->findcalling(cat, cid);
+		if(c == nil)
+			return (nil, "game: unknown calling "+cid);
+		if(nm == "")
+			return (nil, "game: empty name");
+		abils: list of string;
+		if(c.innate != "")
+			abils = c.innate :: nil;
+		party[i] = ref Save->Member(
+			rulesmod->newcharacter(nm, c.name, c.stats, c.innate),
+			abils);
+		cl = tl cl;
+		nl = tl nl;
+	}
 	bag := ("salve", 2) :: ("iron-shard", 1) ::
 		("ward-plate", 1) :: ("ash-tonic", 1) :: nil;
 	run := ref Save->Run(seed, rngmod->save(rng), 0, fl.id,
