@@ -1,0 +1,449 @@
+implement Rules;
+
+include "rules.m";
+
+MOD:	con big 4294967296;
+MULT:	con big 1664525;
+INC:	con big 1013904223;
+
+max(a, b: int): int
+{
+	if(a > b)
+		return a;
+	return b;
+}
+
+# ---- construction and stats ---------------------------------------
+
+newcharacter(name, calling: string, s: Stats, innate: string): ref Character
+{
+	hp := maxhp(s);
+	mp := maxmagic(s);
+	pp := maxpsycho(s);
+	return ref Character(name, calling, s, Stats(0, 0, 0, 0, 0),
+		1, 0, 0, hp, mp, pp,
+		"", "", "", nil, 0, innate);
+}
+
+statindex(name: string): int
+{
+	case name {
+	"physical" =>	return PHY;
+	"agility" =>	return AGI;
+	"willpower" =>	return WIL;
+	"charisma" =>	return CHA;
+	"intelligence" =>	return INT;
+	}
+	return -1;
+}
+
+statname(i: int): string
+{
+	case i {
+	PHY =>	return "physical";
+	AGI =>	return "agility";
+	WIL =>	return "willpower";
+	CHA =>	return "charisma";
+	INT =>	return "intelligence";
+	}
+	return "";
+}
+
+getstat(s: Stats, i: int): int
+{
+	case i {
+	PHY =>	return s.physical;
+	AGI =>	return s.agility;
+	WIL =>	return s.willpower;
+	CHA =>	return s.charisma;
+	INT =>	return s.intelligence;
+	}
+	return 0;
+}
+
+clamp(v, lo, hi: int): int
+{
+	if(v < lo)
+		return lo;
+	if(v > hi)
+		return hi;
+	return v;
+}
+
+clampstat(v: int): int
+{
+	return clamp(v, 1, 99);
+}
+
+# ---- derived values -----------------------------------------------
+
+maxhp(s: Stats): int
+{
+	phy := clampstat(s.physical);
+	wil := clampstat(s.willpower);
+	return max(1, (phy * wil + 5) / 10);
+}
+
+maxmagic(s: Stats): int
+{
+	wil := clampstat(s.willpower);
+	intel := clampstat(s.intelligence);
+	return max(1, (wil * intel + 6) / 12);
+}
+
+maxpsycho(s: Stats): int
+{
+	wil := clampstat(s.willpower);
+	cha := clampstat(s.charisma);
+	return max(1, (wil * cha + 4) / 8);
+}
+
+speed(s: Stats): int
+{
+	phy := clampstat(s.physical);
+	agi := clampstat(s.agility);
+	wil := clampstat(s.willpower);
+	intel := clampstat(s.intelligence);
+	return max(1, ((5*agi + phy) * (10*wil + 3*intel) + 150) / 300);
+}
+
+guile(s: Stats): int
+{
+	cha := clampstat(s.charisma);
+	intel := clampstat(s.intelligence);
+	return clamp(cha + intel/10, 0, 100);
+}
+
+knowledge(s: Stats, stat_max: int): int
+{
+	if(stat_max <= 0)
+		stat_max = 1;
+	return clamp(clampstat(s.intelligence) * 100 / stat_max, 0, 100);
+}
+
+derived(s: Stats): Derived
+{
+	return Derived(maxhp(s), maxmagic(s), maxpsycho(s), speed(s), guile(s));
+}
+
+# ---- equipment, effective stats, pools ----------------------------
+
+itembonus(i: ref Item): Stats
+{
+	if(i == nil)
+		return Stats(0, 0, 0, 0, 0);
+	return Stats(i.physical, i.agility, i.willpower, i.charisma, i.intelligence);
+}
+
+addbonus(c: ref Character, b: Stats)
+{
+	if(c == nil)
+		return;
+	c.bonus.physical += b.physical;
+	c.bonus.agility += b.agility;
+	c.bonus.willpower += b.willpower;
+	c.bonus.charisma += b.charisma;
+	c.bonus.intelligence += b.intelligence;
+	clampcurrent(c);
+}
+
+permanentstats(c: ref Character): Stats
+{
+	if(c == nil)
+		return Stats(1, 1, 1, 1, 1);
+	return Stats(c.stats.physical + c.bonus.physical,
+		c.stats.agility + c.bonus.agility,
+		c.stats.willpower + c.bonus.willpower,
+		c.stats.charisma + c.bonus.charisma,
+		c.stats.intelligence + c.bonus.intelligence);
+}
+
+permanent_stat(c: ref Character, i: int): int
+{
+	if(c == nil)
+		return 1;
+	return clamp(getstat(c.stats, i) + getstat(c.bonus, i), 1, 99);
+}
+
+effective_stat(c: ref Character, i: int): int
+{
+	if(c == nil)
+		return 1;
+	v := getstat(c.stats, i) + getstat(c.bonus, i);
+	for(el := c.effects; el != nil; el = tl el){
+		e := hd el;
+		if(e.kind == STAT && e.stat == i)
+			v += e.delta;
+	}
+	return clamp(v, 1, 99);
+}
+
+charmaxhp(c: ref Character): int
+{
+	if(c == nil)
+		return 1;
+	return maxhp(permanentstats(c));
+}
+
+charmaxmagic(c: ref Character): int
+{
+	if(c == nil)
+		return 1;
+	return maxmagic(permanentstats(c));
+}
+
+charmaxpsycho(c: ref Character): int
+{
+	if(c == nil)
+		return 1;
+	return maxpsycho(permanentstats(c));
+}
+
+clampcurrent(c: ref Character)
+{
+	if(c == nil)
+		return;
+	c.hp = clamp(c.hp, 0, charmaxhp(c));
+	c.magic = clamp(c.magic, 0, charmaxmagic(c));
+	c.psycho = clamp(c.psycho, 0, charmaxpsycho(c));
+}
+
+# ---- effects ------------------------------------------------------
+
+appendapplied(l: list of ref Applied, a: ref Applied): list of ref Applied
+{
+	if(l == nil)
+		return a :: nil;
+	return hd l :: appendapplied(tl l, a);
+}
+
+addeffect(c: ref Character, e: ref Effect)
+{
+	if(c == nil || e == nil)
+		return;
+	for(el := c.effects; el != nil; el = tl el){
+		a := hd el;
+		if(a.id == e.id){
+			a.kind = e.kind;
+			a.stat = statindex(e.stat);
+			a.delta = e.delta;
+			a.magnitude = e.magnitude;
+			a.turns = e.turns;
+			return;
+		}
+	}
+	c.effects = ref Applied(e.id, e.kind, statindex(e.stat),
+		e.delta, e.magnitude, e.turns) :: c.effects;
+}
+
+tickeffects(c: ref Character): int
+{
+	total := 0;
+	if(c == nil)
+		return 0;
+	for(el := c.effects; el != nil; el = tl el){
+		a := hd el;
+		if(a.kind == DOT)
+			total += a.magnitude;
+	}
+	return total;
+}
+
+expireeffects(c: ref Character)
+{
+	if(c == nil)
+		return;
+	out: list of ref Applied;
+	for(el := c.effects; el != nil; el = tl el){
+		a := hd el;
+		a.turns--;
+		if(a.turns > 0)
+			out = appendapplied(out, a);
+	}
+	c.effects = out;
+}
+
+cleareffects(c: ref Character)
+{
+	if(c != nil)
+		c.effects = nil;
+}
+
+haseffect(c: ref Character, id: string): int
+{
+	if(c == nil)
+		return 0;
+	for(el := c.effects; el != nil; el = tl el)
+		if((hd el).id == id)
+			return 1;
+	return 0;
+}
+
+effectchance(e: ref Effect, caster_stat: int, target: ref Character): int
+{
+	if(e == nil)
+		return 0;
+	res := e.chance + caster_stat/2 - effective_stat(target, WIL)/2;
+	return clamp(res, 5, 95);
+}
+
+# ---- requirements -------------------------------------------------
+
+requirementmet(c: ref Character, reqs: list of (string, int)): int
+{
+	for(rl := reqs; rl != nil; rl = tl rl){
+		(s, need) := hd rl;
+		i := statindex(s);
+		if(i < 0 || permanent_stat(c, i) < need)
+			return 0;
+	}
+	return 1;
+}
+
+canuse(c: ref Character, a: ref Ability): int
+{
+	if(c == nil || a == nil)
+		return 0;
+	if(c.innate != "" && c.innate == a.id)
+		return 1;
+	return requirementmet(c, a.requires);
+}
+
+# ---- combat maths -------------------------------------------------
+
+attackpower(actor: ref Character, a: ref Ability): int
+{
+	if(a == nil)
+		return 0;
+	i := statindex(a.stat);
+	base := 0;
+	if(i >= 0)
+		base = effective_stat(actor, i);
+	return a.power + base * a.scale / 100;
+}
+
+defence(target: ref Character, class: string): int
+{
+	if(target == nil)
+		return 0;
+	d := 0;
+	case class {
+	"physical" =>
+		d = effective_stat(target, PHY) / 4;
+	"magic" =>
+		d = effective_stat(target, WIL) / 4;
+	"psycho" =>
+		d = (effective_stat(target, WIL) + effective_stat(target, CHA)) / 8;
+	}
+	if(target.guarding)
+		d += effective_stat(target, PHY) / 3;
+	return d;
+}
+
+rawdamage(actor: ref Character, target: ref Character, a: ref Ability): int
+{
+	return max(1, attackpower(actor, a) - defence(target, a.class));
+}
+
+attackaccuracy(actor: ref Character, target: ref Character, a: ref Ability): int
+{
+	if(a == nil)
+		return 20;
+	base := a.accuracy;
+	if(base <= 0)
+		base = 90;
+	case a.class {
+	"physical" =>
+		base += effective_stat(actor, AGI)/2 - effective_stat(target, AGI)/2;
+	"magic" =>
+		base += effective_stat(actor, INT)/2 - effective_stat(target, WIL)/2;
+	"psycho" =>
+		base += effective_stat(actor, CHA)/2 - effective_stat(target, WIL)/2;
+	}
+	return clamp(base, 20, 98);
+}
+
+attackdamage(actor: ref Character, target: ref Character, a: ref Ability,
+	rng: ref Rng->State): int
+{
+	raw := rawdamage(actor, target, a);
+	variance := 100;
+	if(rng != nil){
+		# The same 32-bit LCG and rejection bounds as Rng: battle
+		# passes one run state, and the draw order must not depend
+		# on a second module's private state.  rng_test pins the
+		# sequence.
+		lim := big 2147483648 - (big 2147483648 % big 21);
+		for(;;){
+			rng.s = (MULT * rng.s + INC) % MOD;
+			v := rng.s >> 1;
+			if(v < lim){
+				variance = 90 + int (v % big 21);
+				break;
+			}
+		}
+	}
+	return max(1, raw * variance / 100);
+}
+
+# ---- progression --------------------------------------------------
+
+xptonext(level: int): int
+{
+	if(level < 1)
+		level = 1;
+	return 20 * level * level;
+}
+
+gainxp(c: ref Character, amount: int): int
+{
+	if(c == nil)
+		return 0;
+	if(amount < 0)
+		amount = 0;
+	c.xp += amount;
+	levels := 0;
+	while(c.level < 10 && c.xp >= xptonext(c.level)){
+		c.xp -= xptonext(c.level);
+		c.level++;
+		c.points += 2;
+		levels++;
+	}
+	return levels;
+}
+
+spendpoint(c: ref Character, stat: int): int
+{
+	if(c == nil || c.points <= 0)
+		return 0;
+	if(stat < PHY || stat > INT)
+		return 0;
+	case stat {
+	PHY =>
+		if(c.stats.physical >= 40) return 0;
+	AGI =>
+		if(c.stats.agility >= 40) return 0;
+	WIL =>
+		if(c.stats.willpower >= 40) return 0;
+	CHA =>
+		if(c.stats.charisma >= 40) return 0;
+	INT =>
+		if(c.stats.intelligence >= 40) return 0;
+	}
+	oldhp := charmaxhp(c);
+	oldmp := charmaxmagic(c);
+	oldpp := charmaxpsycho(c);
+	case stat {
+	PHY =>	c.stats.physical++;
+	AGI =>	c.stats.agility++;
+	WIL =>	c.stats.willpower++;
+	CHA =>	c.stats.charisma++;
+	INT =>	c.stats.intelligence++;
+	}
+	c.points--;
+	c.hp += charmaxhp(c) - oldhp;
+	c.magic += charmaxmagic(c) - oldmp;
+	c.psycho += charmaxpsycho(c) - oldpp;
+	clampcurrent(c);
+	return 1;
+}

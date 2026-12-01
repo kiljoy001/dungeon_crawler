@@ -1,8 +1,8 @@
 EMUROOT ?= /home/scott/Repo/limbo-caldav/.ref/infernode-bin
 ROOT := build/root
 LIMBO := $(EMUROOT)/limbo
-MODULES := rng vtab
-TESTS := rng_test vtab_test
+MODULES := rng vtab rules
+TESTS := rng_test vtab_test rules_test
 PRECIOUS := $(MODULES:%=$(ROOT)/module/%.m) $(TESTS:%=$(ROOT)/t/%.b)
 
 .PHONY: all check root dis clean

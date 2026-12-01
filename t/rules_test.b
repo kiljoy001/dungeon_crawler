@@ -1,0 +1,240 @@
+implement RulesTest;
+
+include "sys.m";
+	sys: Sys;
+
+include "draw.m";
+
+include "testing.m";
+	testing: Testing;
+	T: import testing;
+
+include "rules.m";
+	rules: Rules;
+	rng: Rng;
+	Stats: import rules;
+	Derived: import rules;
+	Effect: import rules;
+	Item: import rules;
+	Ability: import rules;
+	Character: import rules;
+	PHY, AGI, WIL, CHA, INT: import rules;
+	STAT, DOT, SKIP, WARD: import rules;
+
+RulesTest: module {
+	init: fn(ctxt: ref Draw->Context, args: list of string);
+};
+
+stderr: ref Sys->FD;
+
+abil(id, class, stat: string, power, scale, cost, accuracy: int): ref Ability
+{
+	return ref Ability(id, id, class, stat, "one", "", "",
+		power, scale, cost, accuracy, nil);
+}
+
+init(nil: ref Draw->Context, nil: list of string)
+{
+	sys = load Sys Sys->PATH;
+	stderr = sys->fildes(2);
+	testing = load Testing Testing->PATH;
+	if(testing == nil){
+		sys->fprint(stderr, "rules_test: cannot load %s: %r\n", Testing->PATH);
+		raise "fail:load";
+	}
+	testing->init();
+	rng = load Rng Rng->PATH;
+	if(rng == nil){
+		sys->fprint(stderr, "rules_test: cannot load %s: %r\n", Rng->PATH);
+		raise "fail:load";
+	}
+	rules = load Rules Rules->PATH;
+	if(rules == nil){
+		sys->fprint(stderr, "rules_test: cannot load %s: %r\n", Rules->PATH);
+		raise "fail:load";
+	}
+
+	t := testing->newT("rules");
+	w := Stats(26, 16, 20, 14, 14);
+
+	# Derived values.
+	t.asserteq(rules->maxhp(w), 52, "warden health");
+	t.asserteq(rules->maxmagic(w), 23, "warden magic");
+	t.asserteq(rules->maxpsycho(w), 35, "warden psycho");
+	t.asserteq(rules->speed(w), 86, "warden speed");
+	t.asserteq(rules->guile(w), 15, "warden guile");
+
+	d := rules->derived(w);
+	t.asserteq(d.health, 52, "derived health");
+	t.asserteq(d.magic, 23, "derived magic");
+	t.asserteq(d.psycho, 35, "derived psycho");
+	t.asserteq(d.speed, 86, "derived speed");
+	t.asserteq(d.guile, 15, "derived guile");
+
+	low := Stats(1, 1, 1, 1, 1);
+	t.asserteq(rules->maxhp(low), 1, "minimum health");
+	t.asserteq(rules->maxmagic(low), 1, "minimum magic");
+	t.asserteq(rules->maxpsycho(low), 1, "minimum psycho");
+	t.asserteq(rules->speed(low), 1, "minimum speed");
+
+	# Knowledge clamps and cannot divide by zero.
+	t.asserteq(rules->knowledge(w, 40), 35, "knowledge at forty");
+	t.asserteq(rules->knowledge(low, 40), 2, "knowledge at one");
+	t.asserteq(rules->knowledge(w, 0), 100, "knowledge zero max is clamped");
+	t.asserteq(rules->knowledge(w, 5), 100, "knowledge clamps at 100");
+
+	# Stat lookup and clamps.
+	t.asserteq(rules->statindex("physical"), PHY, "statindex physical");
+	t.asserteq(rules->statindex("intelligence"), INT, "statindex intelligence");
+	t.asserteq(rules->statindex("bogus"), -1, "statindex unknown");
+	t.asserteq(rules->getstat(w, WIL), 20, "getstat willpower");
+	t.asserteq(rules->clamp(-2, 1, 99), 1, "clamp low");
+	t.asserteq(rules->clamp(1000, 1, 99), 99, "clamp high");
+
+	# Character construction sets pools from permanent stats.
+	c := rules->newcharacter("Warden", "warden", w, "cleave");
+	t.assert(c != nil, "newcharacter");
+	t.asserteq(c.level, 1, "level one");
+	t.asserteq(c.hp, 52, "current hp at max");
+	t.asserteq(c.magic, 23, "current magic at max");
+	t.asserteq(c.psycho, 35, "current psycho at max");
+	t.asserteq(c.points, 0, "no points at level one");
+
+	# Equipment adds, effects add, and temporary effects can be removed.
+	plate := ref Item("ward-plate", "Ward plate", "armor", "", "", "",
+		0, 0, 3, 0, 40, 0, 0, 2, 0, 0);
+	b := rules->itembonus(plate);
+	t.asserteq(b.willpower, 2, "item willpower bonus");
+	rules->addbonus(c, b);
+	t.asserteq(rules->permanent_stat(c, WIL), 22, "permanent stat with equipment");
+	t.asserteq(rules->effective_stat(c, WIL), 22, "effective stat with equipment");
+	t.asserteq(rules->charmaxhp(c), 57, "pool maximum uses equipment");
+	t.asserteq(rules->charmaxmagic(c), 26, "magic maximum uses equipment");
+
+	fear := ref Effect("fear", "Fear", STAT, "physical", -4, 0, 3, 40,
+		"Physical power is reduced.");
+	rules->addeffect(c, fear);
+	t.asserteq(rules->effective_stat(c, PHY), 22, "fear reduces physical");
+	t.asserteq(rules->permanent_stat(c, PHY), 26, "fear does not change base");
+	t.asserteq(rules->haseffect(c, "fear"), 1, "fear present");
+
+	# Refresh does not stack.
+	rules->expireeffects(c);
+	rules->addeffect(c, fear);
+	for(el := c.effects; el != nil; el = tl el)
+		if((hd el).id == "fear")
+			t.asserteq((hd el).turns, 3, "refresh restores duration");
+
+	# DOT ticks and expires after its three turns.
+	sear := ref Effect("sear", "Searing", DOT, "", 0, 3, 3, 35,
+		"Takes damage each turn.");
+	rules->addeffect(c, sear);
+	t.asserteq(rules->tickeffects(c), 3, "sear dot damage");
+	rules->expireeffects(c);
+	t.asserteq(rules->tickeffects(c), 3, "sear second tick");
+	rules->expireeffects(c);
+	t.asserteq(rules->tickeffects(c), 3, "sear third tick");
+	rules->expireeffects(c);
+	t.asserteq(rules->tickeffects(c), 0, "sear expired");
+	t.asserteq(rules->haseffect(c, "sear"), 0, "sear gone");
+
+	# Clear effects.
+	rules->addeffect(c, fear);
+	rules->cleareffects(c);
+	t.asserteq(rules->haseffect(c, "fear"), 0, "effects cleared");
+
+	# Pool clamping after equipment or load.
+	c.hp = 999;
+	c.magic = 999;
+	c.psycho = 999;
+	rules->clampcurrent(c);
+	t.asserteq(c.hp, 57, "hp clamped to equipped max");
+	t.asserteq(c.magic, 26, "magic clamped to equipped max");
+	t.asserteq(c.psycho, rules->charmaxpsycho(c), "psycho clamped");
+
+	# Requirements use permanent stats and the innate is a bypass handled
+	# by the caller; this function is the threshold check.
+	cleave := ref Ability("cleave", "Cleave", "physical", "physical", "one",
+		"", "", 7, 60, 0, 88, ("physical", 20) :: nil);
+	t.asserteq(rules->requirementmet(c, cleave.requires), 1, "cleave requirement met");
+	weak := rules->newcharacter("Weak", "none", Stats(10, 10, 10, 10, 10), "");
+	t.asserteq(rules->requirementmet(weak, cleave.requires), 0, "cleave requirement missed");
+	t.asserteq(rules->canuse(c, cleave), 1, "canuse threshold");
+	t.asserteq(rules->canuse(weak, cleave), 0, "canuse locked");
+
+	# Damage: power, defence, guard, accuracy.
+	ratstats := Stats(12, 16, 8, 6, 6);
+	rat := rules->newcharacter("Rat", "rat", ratstats, "");
+	t.asserteq(rules->attackpower(c, cleave), 22, "cleave power");
+	t.asserteq(rules->defence(rat, "physical"), 3, "physical defence");
+	t.asserteq(rules->rawdamage(c, rat, cleave), 19, "raw damage");
+	t.asserteq(rules->attackaccuracy(c, rat, cleave), 88, "physical accuracy");
+
+	rat.guarding = 1;
+	t.asserteq(rules->defence(rat, "physical"), 7, "guard defence");
+	t.asserteq(rules->rawdamage(c, rat, cleave), 15, "guarded raw damage");
+	rat.guarding = 0;
+
+	magic := abil("ember", "magic", "intelligence", 8, 80, 6, 92);
+	# Emberwright stats: INT 28, target WIL 8 -> 92 + 14 - 4 = 102, clamp 98.
+	emb := rules->newcharacter("Ember", "emberwright", Stats(12, 16, 20, 16, 28), "ember-lance");
+	t.asserteq(rules->attackpower(emb, magic), 30, "magic power");
+	t.asserteq(rules->defence(rat, "magic"), 2, "magic defence");
+	t.asserteq(rules->attackaccuracy(emb, rat, magic), 98, "magic accuracy clips");
+
+	# The old decorator bug: scale zero must still return the base power.
+	zero := abil("bash", "physical", "physical", 7, 0, 0, 90);
+	t.asserteq(rules->attackpower(c, zero), 7, "scale zero base power");
+	t.asserteq(rules->rawdamage(c, rat, zero), 4, "scale zero still damages");
+
+	# Attack damage is deterministic within the variance band.
+	r := rng->new(big 7);
+	bad := 0;
+	for(i := 0; i < 200; i++){
+		dam := rules->attackdamage(c, rat, cleave, r);
+		if(dam < 17 || dam > 20)
+			bad++;
+	}
+	t.asserteq(bad, 0, "damage variance band");
+	t.assert(rules->attackdamage(c, rat, cleave, r) > 0, "damage always positive");
+
+	# Effect chance uses the caster stat and target willpower.
+	ch := rules->effectchance(fear, 26, rat);
+	t.asserteq(ch, 40 + 13 - 4, "effect chance");
+	t.asserteq(rules->effectchance(fear, 1, rat) >= 5, 1, "effect chance floor");
+
+	# XP thresholds, level-up points, and stat spending.
+	x := rules->newcharacter("New", "none", Stats(10, 10, 10, 10, 10), "");
+	t.asserteq(rules->xptonext(1), 20, "xp level 1");
+	t.asserteq(rules->xptonext(2), 80, "xp level 2");
+	t.asserteq(rules->xptonext(10), 2000, "xp level 10");
+	t.asserteq(rules->gainxp(x, 19), 0, "partial xp");
+	t.asserteq(x.level, 1, "still level one");
+	t.asserteq(rules->gainxp(x, 1), 1, "level up");
+	t.asserteq(x.level, 2, "level two");
+	t.asserteq(x.xp, 0, "xp reset on level");
+	t.asserteq(x.points, 2, "two points gained");
+
+	oldhp := rules->charmaxhp(x);
+	t.asserteq(rules->spendpoint(x, PHY), 1, "spend physical");
+	t.asserteq(x.stats.physical, 11, "physical increased");
+	t.asserteq(x.points, 1, "point consumed");
+	t.asserteq(rules->charmaxhp(x) > oldhp, 1, "max hp grew");
+	t.asserteq(rules->spendpoint(x, PHY), 1, "spend second");
+	t.asserteq(rules->spendpoint(x, PHY), 0, "no points left");
+	x.stats.physical = 40;
+	x.points = 1;
+	t.asserteq(rules->spendpoint(x, PHY), 0, "stat cap");
+
+	finish(t);
+}
+
+finish(t: ref T)
+{
+	if(testing->done(t)){
+		testing->summary(1, 0, 0);
+		return;
+	}
+	testing->summary(1, 1, 0);
+	raise "fail:rules tests failed";
+}
