@@ -1,0 +1,14 @@
+schema=encounter
+	col=id
+	col=name
+	col=enemies
+	col=flee
+	col=text
+
+id=stair-ambush
+	name=Stair ambush
+	enemies=grout-rat grout-rat glowmoth
+	flee=1
+	text="Three shapes come up the stair at once."
+
+# end

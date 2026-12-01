@@ -1,0 +1,213 @@
+implement SaveTest;
+
+include "sys.m";
+	sys: Sys;
+
+include "draw.m";
+
+include "testing.m";
+	testing: Testing;
+	T: import testing;
+
+include "save.m";
+	save: Save;
+	Member: import save;
+	Run: import save;
+
+
+SaveTest: module {
+	init: fn(ctxt: ref Draw->Context, args: list of string);
+};
+
+stderr: ref Sys->FD;
+rules: Rules;
+rng: Rng;
+dir: con "/tmp/vault-save-test";
+
+init(nil: ref Draw->Context, nil: list of string)
+{
+	sys = load Sys Sys->PATH;
+	stderr = sys->fildes(2);
+	testing = load Testing Testing->PATH;
+	if(testing == nil){
+		sys->fprint(stderr, "save_test: cannot load %s: %r\n", Testing->PATH);
+		raise "fail:load";
+	}
+	testing->init();
+	save = load Save Save->PATH;
+	if(save == nil){
+		sys->fprint(stderr, "save_test: cannot load %s: %r\n", Save->PATH);
+		raise "fail:load";
+	}
+	rules = load Rules Rules->PATH;
+	if(rules == nil){
+		sys->fprint(stderr, "save_test: cannot load %s: %r\n", Rules->PATH);
+		raise "fail:load";
+	}
+	rng = load Rng Rng->PATH;
+	if(rng == nil){
+		sys->fprint(stderr, "save_test: cannot load %s: %r\n", Rng->PATH);
+		raise "fail:load";
+	}
+
+	t := testing->newT("save");
+	mkdir(dir, 8r777);
+	clean();
+
+	c := rules->newcharacter("Sennet", "wayfarer",
+		Rules->Stats(18, 32, 17, 18, 20), "cleave");
+	c.level = 3;
+	c.xp = 64;
+	c.points = 2;
+	c.hp = 31;
+	c.magic = 26;
+	c.psycho = 34;
+	c.weapon = "iron-shard";
+	c.bonus = Rules->Stats(0, 0, 2, 0, 0);
+	abilities := "cleave" :: "ember-lance" :: "dread-note" :: nil;
+	party := array[1] of ref Member;
+	party[0] = ref Member(c, abilities);
+
+	r := rng->new(big 9);
+	for(i := 0; i < 7; i++)
+		rng->nextu(r);
+	state := rng->save(r);
+	seen := array[2] of string;
+	seen[0] = "##";
+	seen[1] = "..";
+	fstate := ref Explore->FloorState("upper-stair", seen, 50 :: 12 :: nil, 39 :: 3 :: nil, 0);
+	bag := ("salve", 2) :: ("ash-tonic", 1) :: nil;
+	run := ref Run(big 9, state, 37, "upper-stair", 2, 1, 12, 3, 0,
+		big 1830, party, bag, fstate :: nil);
+
+	# Encode and decode the whole run.
+	text := save->encode(run);
+	t.assert(len text > 0, "encoded text");
+	(r2, err) := save->decode(text);
+	t.assert(r2 != nil && err == nil, "decode run");
+	if(r2 != nil){
+		t.asserteq(r2.gold, 37, "gold");
+		t.assertseq(r2.floor, "upper-stair", "floor id");
+		t.asserteq(r2.x, 2, "x");
+		t.asserteq(r2.calmsteps, 3, "calmsteps");
+		t.asserteq(len r2.party, 1, "party size");
+		if(len r2.party == 1){
+			c2 := r2.party[0].c;
+			t.assertseq(c2.name, "Sennet", "name");
+			t.asserteq(c2.level, 3, "level");
+			t.asserteq(c2.stats.agility, 32, "stat");
+			t.asserteq(c2.bonus.willpower, 2, "equipment bonus");
+			t.asserteq(c2.hp, 31, "hp");
+			t.assert(r2.party[0].abilities != nil, "abilities");
+			t.assertseq(hd r2.party[0].abilities, "cleave", "ability order first");
+			t.assertseq(hd tl r2.party[0].abilities, "ember-lance", "ability order second");
+		}
+		t.asserteq(len r2.bag, 2, "bag size");
+		t.asserteq(len r2.floors, 1, "floor count");
+		if(len r2.floors == 1){
+			f2 := hd r2.floors;
+			t.assertseq(f2.seen[0], "##", "seen row 0");
+			t.assertseq(f2.seen[1], "..", "seen row 1");
+			t.asserteq(hd f2.opened, 50, "opened index first");
+			t.asserteq(hd tl f2.opened, 12, "opened index order");
+			t.asserteq(hd f2.cleared, 39, "cleared index first");
+			t.asserteq(hd tl f2.cleared, 3, "cleared index order");
+		}
+		# RNG resumes from the same state.
+		rr := rng->restore(r2.rng);
+		t.assert(rr != nil, "restore saved rng");
+		t.asserteq(rng->nextu(rr), rng->nextu(r), "rng state matches");
+	}
+
+	# Two generations and fallback to the other slot.
+	run.gold = 38;
+	e0 := save->store(dir, run);
+	t.assert(e0 == nil, "store first");
+	(r3, e1) := save->loaddir(dir);
+	t.assert(r3 != nil && e1 == nil, "load first");
+	if(r3 != nil) t.asserteq(r3.gold, 38, "first load gold");
+	cur := readint(dir+"/save.cur");
+	t.asserteq(cur, 0, "first store slot 0");
+
+	run.gold = 39;
+	e2 := save->store(dir, run);
+	t.assert(e2 == nil, "store second");
+	(r4, e3) := save->loaddir(dir);
+	t.assert(r4 != nil && e3 == nil, "load second");
+	if(r4 != nil) t.asserteq(r4.gold, 39, "second load gold");
+	cur = readint(dir+"/save.cur");
+	t.asserteq(cur, 1, "second store slot 1");
+
+	# Corrupt the newest slot; the older one must load.
+	writefile(dir+"/save.1", "garbage\n");
+	(r5, e4) := save->loaddir(dir);
+	t.assert(r5 != nil && e4 == nil, "fallback load");
+	if(r5 != nil) t.asserteq(r5.gold, 38, "fallback gold");
+
+	# Missing save.cur: both slots are tried.
+	sys->remove(dir+"/save.cur");
+	(r6, e5) := save->loaddir(dir);
+	t.assert(r6 != nil && e5 == nil, "load without cur");
+
+	# Newer schema is refused.
+	bad := text;
+	for(j := 0; j < len bad; j++)
+		if(j + 9 <= len bad && bad[j:j+9] == "version=1")
+			bad = bad[0:j] + "version=2" + bad[j+9:];
+	(r7, e6) := save->decode(bad);
+	t.assert(r7 == nil && e6 != nil, "newer version refused");
+
+	clean();
+	finish(t);
+}
+
+mkdir(path: string, perm: int)
+{
+	sys->create(path, Sys->OREAD, Sys->DMDIR|perm);
+}
+
+clean()
+{
+	sys->remove(dir+"/save.0");
+	sys->remove(dir+"/save.1");
+	sys->remove(dir+"/save.cur");
+}
+
+readint(path: string): int
+{
+	fd := sys->open(path, Sys->OREAD);
+	if(fd == nil)
+		return -1;
+	buf := array[32] of byte;
+	n := sys->read(fd, buf, len buf);
+	if(n <= 0)
+		return -1;
+	s := string buf[0:n];
+	v := 0;
+	for(i := 0; i < len s; i++){
+		c := int s[i];
+		if(c < '0' || c > '9')
+			break;
+		v = v * 10 + (c - '0');
+	}
+	return v;
+}
+
+writefile(path, s: string)
+{
+	fd := sys->create(path, Sys->OWRITE, 8r600);
+	if(fd == nil)
+		return;
+	b := array of byte s;
+	sys->write(fd, b, len b);
+}
+
+finish(t: ref T)
+{
+	if(testing->done(t)){
+		testing->summary(1, 0, 0);
+		return;
+	}
+	testing->summary(1, 1, 0);
+	raise "fail:save tests failed";
+}

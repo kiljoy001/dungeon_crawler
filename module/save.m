@@ -1,0 +1,32 @@
+include "vtab.m";
+include "explore.m";
+
+Save: module
+{
+	PATH: con "/dis/lib/vault/save.dis";
+	VERSION: con 1;
+
+	Member: adt
+	{
+		c: ref Rules->Character;
+		abilities: list of string;
+	};
+
+	Run: adt
+	{
+		seed: big;
+		rng: string;		# Rng state text
+		gold: int;
+		floor: string;
+		x, y, steps, calmsteps, complete: int;
+		playtime: big;
+		party: array of ref Member;
+		bag: list of (string, int);
+		floors: list of ref Explore->FloorState;
+	};
+
+	encode:	fn(r: ref Run): string;
+	decode:	fn(text: string): (ref Run, string);
+	store:	fn(dir: string, r: ref Run): string;
+	loaddir:	fn(dir: string): (ref Run, string);
+};

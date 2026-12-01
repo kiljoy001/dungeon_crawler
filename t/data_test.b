@@ -65,6 +65,8 @@ init(nil: ref Draw->Context, nil: list of string)
 	t.asserteq(len cat.effects, 3, "three effects");
 	t.asserteq(len cat.items, 5, "five items");
 	t.asserteq(len cat.enemies, 3, "three enemies");
+	t.asserteq(len cat.floors, 3, "three floors");
+	t.asserteq(len cat.encounters, 1, "one fixed encounter");
 	t.assert(data->check(cat) == nil, "shipped data validates");
 
 	lance := data->findability(cat, "ember-lance");
@@ -105,6 +107,21 @@ init(nil: ref Draw->Context, nil: list of string)
 	if(boss != nil){
 		t.asserteq(boss.boss, 1, "boss flag");
 		t.asserteq(len boss.abilities, 3, "boss three abilities");
+	}
+	fl := data->findfloor(cat, "upper-stair");
+	t.assert(fl != nil, "find upper stair");
+	if(fl != nil){
+		t.asserteq(fl.width, 11, "floor width");
+		t.asserteq(fl.height, 7, "floor height");
+		t.assertseq(fl.fixedgroup, "stair-ambush", "floor fixed group");
+		t.assert(fl.chests != nil, "floor chest");
+		t.assert(fl.encounters != nil, "floor encounters");
+	}
+	enc := data->findencounter(cat, "stair-ambush");
+	t.assert(enc != nil, "find encounter");
+	if(enc != nil){
+		t.asserteq(len enc.enemies, 3, "encounter enemies");
+		t.asserteq(enc.flee, 1, "encounter flee");
 	}
 
 	# A bad reference is refused by the loader.

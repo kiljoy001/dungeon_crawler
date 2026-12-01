@@ -199,13 +199,84 @@ parseenemy(e: ref Vtab->Entry): ref Enemy
 		parseint(vtab->get(e, "boss"), 0));
 }
 
+
+appendfloor(l: list of ref Floor, f: ref Floor): list of ref Floor
+{
+	if(l == nil)
+		return f :: nil;
+	return hd l :: appendfloor(tl l, f);
+}
+
+appendencounter(l: list of ref Encounter, e: ref Encounter): list of ref Encounter
+{
+	if(l == nil)
+		return e :: nil;
+	return hd l :: appendencounter(tl l, e);
+}
+
+parseweights(s: string): list of (string, int)
+{
+	out: list of (string, int);
+	(n, toks) := sys->tokenize(s, " \t");
+	for(; toks != nil; toks = tl toks){
+		(nn, parts) := sys->tokenize(hd toks, ":");
+		if(nn == 2)
+			out = (hd parts, parseint(hd tl parts, 0)) :: out;
+	}
+	return out;
+}
+
+parsechests(s: string): list of (int, string)
+{
+	out: list of (int, string);
+	(n, toks) := sys->tokenize(s, " \t");
+	for(; toks != nil; toks = tl toks){
+		(nn, parts) := sys->tokenize(hd toks, ":");
+		if(nn == 2)
+			out = (parseint(hd parts, -1), hd tl parts) :: out;
+	}
+	return out;
+}
+
+parsefloor(e: ref Vtab->Entry): ref Floor
+{
+	return ref Floor(vtab->get(e, "id"), vtab->get(e, "name"),
+		parseint(vtab->get(e, "depth"), 0),
+		parseint(vtab->get(e, "width"), 0),
+		parseint(vtab->get(e, "height"), 0),
+		parseint(vtab->get(e, "rate"), 0),
+		parseint(vtab->get(e, "calm"), 0),
+		parseweights(vtab->get(e, "encounters")),
+		vtab->get(e, "fixed"),
+		parsechests(vtab->get(e, "chests")),
+		vtab->get(e, "boss"),
+		vtab->get(e, "map"));
+}
+
+parseencounter(e: ref Vtab->Entry): ref Encounter
+{
+	return ref Encounter(vtab->get(e, "id"), vtab->get(e, "name"),
+		parselist(vtab->get(e, "enemies")),
+		parseint(vtab->get(e, "flee"), 1),
+		vtab->get(e, "text"));
+}
+
 loadtext(abilitytext, effecttext, itemtext, enemytext: string): (ref Catalog, string)
 {
 	inits();
 	if(sys == nil || vtab == nil)
 		return (nil, "cannot load Sys or Vtab");
 
-	cat := ref Catalog(nil, nil, nil, nil);
+	return loadtextfull(abilitytext, effecttext, itemtext, enemytext, "", "");
+}
+
+loadtextfull(abilitytext, effecttext, itemtext, enemytext, floortext, encountertext: string): (ref Catalog, string)
+{
+	inits();
+	if(sys == nil || vtab == nil)
+		return (nil, "cannot load Sys or Vtab");
+
+	cat := ref Catalog(nil, nil, nil, nil, nil, nil);
 	at := vtab->parse(abilitytext);
 	et := vtab->parse(effecttext);
 	it := vtab->parse(itemtext);
@@ -227,6 +298,21 @@ loadtext(abilitytext, effecttext, itemtext, enemytext: string): (ref Catalog, st
 		cat.items = appenditem(cat.items, parseitem(hd el));
 	for(el = nt.entries; el != nil; el = tl el)
 		cat.enemies = appendenemy(cat.enemies, parseenemy(hd el));
+
+	if(len floortext > 0){
+		ft := vtab->parse(floortext);
+		if(ft == nil)
+			return (nil, "floors: no schema");
+		for(el = ft.entries; el != nil; el = tl el)
+			cat.floors = appendfloor(cat.floors, parsefloor(hd el));
+	}
+	if(len encountertext > 0){
+		xt := vtab->parse(encountertext);
+		if(xt == nil)
+			return (nil, "encounters: no schema");
+		for(el = xt.entries; el != nil; el = tl el)
+			cat.encounters = appendencounter(cat.encounters, parseencounter(hd el));
+	}
 
 	err := check(cat);
 	if(err != nil)
@@ -266,7 +352,11 @@ loaddir(dir: string): (ref Catalog, string)
 	if(ie != nil) return (nil, ie);
 	(en, ne) := readfile(d+"enemies.tab");
 	if(ne != nil) return (nil, ne);
-	return loadtext(ab, ef, it, en);
+	(fl, fe) := readfile(d+"floors.tab");
+	if(fe != nil) return (nil, fe);
+	(xc, xe) := readfile(d+"encounters.tab");
+	if(xe != nil) return (nil, xe);
+	return loadtextfull(ab, ef, it, en, fl, xc);
 }
 
 check(cat: ref Catalog): string
@@ -300,6 +390,88 @@ check(cat: ref Catalog): string
 			(n, parts) := sys->tokenize(hd ll, ":");
 			if(n != 2 || finditem(cat, hd parts) == nil)
 				return "enemy "+e.id+": bad loot "+hd ll;
+		}
+	}
+
+	for(xl := cat.encounters; xl != nil; xl = tl xl){
+		x := hd xl;
+		if(x.id == "")
+			return "encounter with empty id";
+		if(x.enemies == nil)
+			return "encounter "+x.id+": no enemies";
+		for(el := x.enemies; el != nil; el = tl el)
+			if(findenemy(cat, hd el) == nil)
+				return "encounter "+x.id+": unknown enemy "+hd el;
+	}
+	for(fl := cat.floors; fl != nil; fl = tl fl){
+		f := hd fl;
+		if(f.id == "")
+			return "floor with empty id";
+		if(f.width <= 0 || f.height <= 0)
+			return "floor "+f.id+": bad size";
+		if(f.rate < 0 || f.rate > 100 || f.calm < 0)
+			return "floor "+f.id+": bad rate/calm";
+		(nr, rows) := sys->tokenize(f.map, "\n");
+		if(nr != f.height)
+			return "floor "+f.id+": row count";
+		e := 0;
+		t := 0;
+		stairs := 0;
+		boss := 0;
+		y := 0;
+		for(rl := rows; rl != nil; rl = tl rl){
+			row := hd rl;
+			if(len row != f.width)
+				return "floor "+f.id+": row width";
+			for(x := 0; x < len row; x++){
+				case row[x] {
+				'E' =>	e++;
+				'T' =>	t++;
+				'>' =>	stairs++;
+				'B' =>	boss++;
+				'#' or '.' or '+' or '!' or '~' =>
+					;
+				* =>
+					return "floor "+f.id+": bad map character";
+				}
+			}
+			y++;
+		}
+		if(e != 1)
+			return "floor "+f.id+": needs one entrance";
+		if(f.boss != ""){
+			if(boss != 1)
+				return "floor "+f.id+": needs one boss";
+			if(findenemy(cat, f.boss) == nil &&
+				findencounter(cat, f.boss) == nil)
+				return "floor "+f.id+": unknown boss "+f.boss;
+		}else if(stairs != 1)
+			return "floor "+f.id+": needs one stairs down";
+		if(f.fixedgroup != "" && findencounter(cat, f.fixedgroup) == nil)
+			return "floor "+f.id+": unknown fixed group "+f.fixedgroup;
+		nchest := 0;
+		for(cl := f.chests; cl != nil; cl = tl cl){
+			(ix, item) := hd cl;
+			if(ix < 0 || ix >= f.width * f.height)
+				return "floor "+f.id+": chest index";
+			if(finditem(cat, item) == nil)
+				return "floor "+f.id+": chest item";
+			# index -> row/col; rows is the tokenised map.
+			rr := ix / f.width;
+			cc := ix % f.width;
+			rl2 := rows;
+			for(k := 0; k < rr && rl2 != nil; k++)
+				rl2 = tl rl2;
+			if(rl2 == nil || cc >= len (hd rl2) || (hd rl2)[cc] != 'T')
+				return "floor "+f.id+": chest not on a T";
+			nchest++;
+		}
+		if(nchest != t)
+			return "floor "+f.id+": chest count";
+		for(wl := f.encounters; wl != nil; wl = tl wl){
+			(eid, weight) := hd wl;
+			if(weight <= 0 || findenemy(cat, eid) == nil)
+				return "floor "+f.id+": bad encounter entry";
 		}
 	}
 	return nil;
@@ -340,6 +512,26 @@ findenemy(cat: ref Catalog, id: string): ref Enemy
 	if(cat == nil)
 		return nil;
 	for(l := cat.enemies; l != nil; l = tl l)
+		if((hd l).id == id)
+			return hd l;
+	return nil;
+}
+
+findfloor(cat: ref Catalog, id: string): ref Floor
+{
+	if(cat == nil)
+		return nil;
+	for(l := cat.floors; l != nil; l = tl l)
+		if((hd l).id == id)
+			return hd l;
+	return nil;
+}
+
+findencounter(cat: ref Catalog, id: string): ref Encounter
+{
+	if(cat == nil)
+		return nil;
+	for(l := cat.encounters; l != nil; l = tl l)
 		if((hd l).id == id)
 			return hd l;
 	return nil;

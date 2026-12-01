@@ -1,0 +1,54 @@
+schema=floor
+	col=id
+	col=name
+	col=depth
+	col=width
+	col=height
+	col=rate
+	col=calm
+	col=encounters
+	col=fixed
+	col=chests
+	col=boss
+	col=map
+
+id=upper-stair
+	name=The upper stair
+	depth=1
+	width=11
+	height=7
+	rate=8
+	calm=6
+	encounters=grout-rat:60 glowmoth:40
+	fixed=stair-ambush
+	chests=50:salve
+	boss=
+	map="###########&#10;#E...#....#&#10;#.##.#.##.#&#10;#.#..#!.#.#&#10;#.#.##T.#.#&#10;#......>..#&#10;###########"
+
+id=cistern
+	name=The cistern
+	depth=2
+	width=13
+	height=7
+	rate=10
+	calm=5
+	encounters=glowmoth:50 grout-rat:50
+	fixed=
+	chests=70:ash-tonic
+	boss=
+	map="#############&#10;#E..#...#...#&#10;#.#.#.#.#.#.#&#10;#...#...#...#&#10;#.#####.###.#&#10;#....T....>.#&#10;#############"
+
+id=ash-vault
+	name=The ash vault
+	depth=3
+	width=11
+	height=7
+	rate=0
+	calm=99
+	encounters=
+	fixed=
+	chests=
+	boss=ash-warden
+	map="###########&#10;#E..#.....#&#10;#.#.#.###.#&#10;#.#...#B#.#&#10;#.#####.#.#&#10;#.......#.#&#10;###########"
+
+# end

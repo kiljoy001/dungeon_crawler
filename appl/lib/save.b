@@ -1,0 +1,468 @@
+implement Save;
+
+include "sys.m";
+	sys: Sys;
+
+include "save.m";
+
+vtab: Vtab;
+
+rulesmod: Rules;
+rngmod: Rng;
+
+inits()
+{
+	if(sys == nil)
+		sys = load Sys Sys->PATH;
+	if(vtab == nil)
+		vtab = load Vtab Vtab->PATH;
+	if(rulesmod == nil)
+		rulesmod = load Rules Rules->PATH;
+	if(rngmod == nil)
+		rngmod = load Rng Rng->PATH;
+}
+
+atoi(s: string): int
+{
+	v := 0;
+	i := 0;
+	if(len s > 0 && s[0] == '-'){
+		i = 1;
+	}
+	for(; i < len s; i++){
+		c := int s[i];
+		if(c < '0' || c > '9')
+			break;
+		v = v * 10 + (c - '0');
+	}
+	if(len s > 0 && s[0] == '-')
+		v = -v;
+	return v;
+}
+
+joinrows(rows: array of string): string
+{
+	out := "";
+	for(i := 0; i < len rows; i++){
+		if(i > 0)
+			out += "\n";
+		out += rows[i];
+	}
+	return out;
+}
+
+splitrows(s: string): array of string
+{
+	out := array[0] of string;
+	if(len s == 0)
+		return out;
+	i := 0;
+	for(;;){
+		j := i;
+		while(j < len s && s[j] != '\n')
+			j++;
+		out = appendrow(out, s[i:j]);
+		if(j >= len s)
+			break;
+		i = j + 1;
+	}
+	return out;
+}
+
+appendrow(a: array of string, s: string): array of string
+{
+	n := array[len a + 1] of string;
+	n[0:] = a;
+	n[len a] = s;
+	return n;
+}
+
+appendstr(l: list of string, s: string): list of string
+{
+	if(l == nil)
+		return s :: nil;
+	return hd l :: appendstr(tl l, s);
+}
+
+appendint(l: list of int, n: int): list of int
+{
+	if(l == nil)
+		return n :: nil;
+	return hd l :: appendint(tl l, n);
+}
+
+joinlist(l: list of string): string
+{
+	out := "";
+	for(; l != nil; l = tl l){
+		if(len out > 0)
+			out += " ";
+		out += hd l;
+	}
+	return out;
+}
+
+splitlist(s: string): list of string
+{
+	out: list of string;
+	(n, toks) := sys->tokenize(s, " \t");
+	for(; toks != nil; toks = tl toks)
+		out = appendstr(out, hd toks);
+	return out;
+}
+
+joinints(l: list of int): string
+{
+	out := "";
+	for(; l != nil; l = tl l){
+		if(len out > 0)
+			out += " ";
+		out += string hd l;
+	}
+	return out;
+}
+
+splitints(s: string): list of int
+{
+	out: list of int;
+	(n, toks) := sys->tokenize(s, " \t");
+	for(; toks != nil; toks = tl toks)
+		out = appendint(out, atoi(hd toks));
+	return out;
+}
+
+appendmember(a: array of ref Member, m: ref Member): array of ref Member
+{
+	n := array[len a + 1] of ref Member;
+	n[0:] = a;
+	n[len a] = m;
+	return n;
+}
+
+appendstack(l: list of (string, int), x: (string, int)): list of (string, int)
+{
+	if(l == nil)
+		return x :: nil;
+	return hd l :: appendstack(tl l, x);
+}
+
+appendfloor(l: list of ref Explore->FloorState, f: ref Explore->FloorState): list of ref Explore->FloorState
+{
+	if(l == nil)
+		return f :: nil;
+	return hd l :: appendfloor(tl l, f);
+}
+
+newentry(): ref Vtab->Entry
+{
+	return ref Vtab->Entry(nil);
+}
+
+put(e: ref Vtab->Entry, k, v: string)
+{
+	vtab->set(e, k, v);
+}
+
+appendentry(l: list of ref Vtab->Entry, e: ref Vtab->Entry): list of ref Vtab->Entry
+{
+	if(l == nil)
+		return e :: nil;
+	return hd l :: appendentry(tl l, e);
+}
+
+# ---- encode -------------------------------------------------------
+
+encode(r: ref Run): string
+{
+	inits();
+	if(r == nil)
+		return "";
+	tab := ref Vtab->Tab("vaultfall-save", "kind" :: "id" :: nil, nil);
+
+	meta := newentry();
+	put(meta, "kind", "meta");
+	put(meta, "version", string VERSION);
+	put(meta, "seed", string r.seed);
+	put(meta, "rng", r.rng);
+	put(meta, "gold", string r.gold);
+	put(meta, "floor", r.floor);
+	put(meta, "x", string r.x);
+	put(meta, "y", string r.y);
+	put(meta, "steps", string r.steps);
+	put(meta, "calmsteps", string r.calmsteps);
+	put(meta, "complete", string r.complete);
+	put(meta, "playtime", string r.playtime);
+	tab.entries = appendentry(tab.entries, meta);
+
+	for(i := 0; i < len r.party; i++){
+		m := r.party[i];
+		if(m == nil || m.c == nil)
+			continue;
+		c := m.c;
+		e := newentry();
+		put(e, "kind", "pc");
+		put(e, "id", string i);
+		put(e, "name", c.name);
+		put(e, "calling", c.calling);
+		put(e, "level", string c.level);
+		put(e, "xp", string c.xp);
+		put(e, "points", string c.points);
+		put(e, "physical", string c.stats.physical);
+		put(e, "agility", string c.stats.agility);
+		put(e, "willpower", string c.stats.willpower);
+		put(e, "charisma", string c.stats.charisma);
+		put(e, "intelligence", string c.stats.intelligence);
+		put(e, "bphysical", string c.bonus.physical);
+		put(e, "bagility", string c.bonus.agility);
+		put(e, "bwillpower", string c.bonus.willpower);
+		put(e, "bcharisma", string c.bonus.charisma);
+		put(e, "bintelligence", string c.bonus.intelligence);
+		put(e, "hp", string c.hp);
+		put(e, "magic", string c.magic);
+		put(e, "psycho", string c.psycho);
+		put(e, "weapon", c.weapon);
+		put(e, "armor", c.armor);
+		put(e, "charm", c.charm);
+		put(e, "innate", c.innate);
+		put(e, "abilities", joinlist(m.abilities));
+		tab.entries = appendentry(tab.entries, e);
+	}
+
+	for(l := r.bag; l != nil; l = tl l){
+		(id, count) := hd l;
+		e := newentry();
+		put(e, "kind", "inv");
+		put(e, "id", id);
+		put(e, "count", string count);
+		tab.entries = appendentry(tab.entries, e);
+	}
+
+	for(fl := r.floors; fl != nil; fl = tl fl){
+		f := hd fl;
+		e := newentry();
+		put(e, "kind", "floor");
+		put(e, "id", f.id);
+		put(e, "seen", joinrows(f.seen));
+		put(e, "opened", joinints(f.opened));
+		put(e, "cleared", joinints(f.cleared));
+		put(e, "bossdone", string f.bossdone);
+		tab.entries = appendentry(tab.entries, e);
+	}
+	return vtab->serialise(tab);
+}
+
+# ---- decode -------------------------------------------------------
+
+decodechar(e: ref Vtab->Entry): (ref Member, string)
+{
+	stats := Rules->Stats(atoi(vtab->get(e, "physical")),
+		atoi(vtab->get(e, "agility")),
+		atoi(vtab->get(e, "willpower")),
+		atoi(vtab->get(e, "charisma")),
+		atoi(vtab->get(e, "intelligence")));
+	c := rulesmod->newcharacter(vtab->get(e, "name"),
+		vtab->get(e, "calling"), stats, vtab->get(e, "innate"));
+	c.bonus = Rules->Stats(atoi(vtab->get(e, "bphysical")),
+		atoi(vtab->get(e, "bagility")),
+		atoi(vtab->get(e, "bwillpower")),
+		atoi(vtab->get(e, "bcharisma")),
+		atoi(vtab->get(e, "bintelligence")));
+	c.level = atoi(vtab->get(e, "level"));
+	c.xp = atoi(vtab->get(e, "xp"));
+	c.points = atoi(vtab->get(e, "points"));
+	c.hp = atoi(vtab->get(e, "hp"));
+	c.magic = atoi(vtab->get(e, "magic"));
+	c.psycho = atoi(vtab->get(e, "psycho"));
+	c.weapon = vtab->get(e, "weapon");
+	c.armor = vtab->get(e, "armor");
+	c.charm = vtab->get(e, "charm");
+	c.effects = nil;
+	c.guarding = 0;
+	rulesmod->clampcurrent(c);
+	return (ref Member(c, splitlist(vtab->get(e, "abilities"))), nil);
+}
+
+decode(text: string): (ref Run, string)
+{
+	inits();
+	tab := vtab->parse(text);
+	if(tab == nil)
+		return (nil, "save: no schema");
+	if(tab.schema != "vaultfall-save")
+		return (nil, "save: wrong schema");
+	meta := vtab->find(tab, "kind", "meta");
+	if(meta == nil)
+		return (nil, "save: no meta");
+	version := atoi(vtab->get(meta, "version"));
+	if(version != VERSION)
+		return (nil, "save: unsupported version "+string version);
+	rngs := vtab->get(meta, "rng");
+	r := rngmod->restore(rngs);
+	if(r == nil)
+		return (nil, "save: bad rng state");
+
+	slots := array[4] of ref Member;
+	np := 0;
+	for(l := tab.entries; l != nil; l = tl l){
+		e := hd l;
+		if(vtab->get(e, "kind") != "pc")
+			continue;
+		slot := atoi(vtab->get(e, "id"));
+		if(slot < 0 || slot > 3 || slots[slot] != nil)
+			return (nil, "save: bad party slot");
+		(m, err) := decodechar(e);
+		if(err != nil)
+			return (nil, err);
+		if(m == nil || m.c == nil)
+			return (nil, "save: bad party member");
+		slots[slot] = m;
+		np++;
+	}
+	if(np == 0 || np > 4)
+		return (nil, "save: party size");
+	party := array[np] of ref Member;
+	k := 0;
+	for(i := 0; i < 4; i++)
+		if(slots[i] != nil){
+			party[k] = slots[i];
+			k++;
+		}
+
+	bag: list of (string, int);
+	for(l = tab.entries; l != nil; l = tl l){
+		e := hd l;
+		if(vtab->get(e, "kind") != "inv")
+			continue;
+		id := vtab->get(e, "id");
+		count := atoi(vtab->get(e, "count"));
+		if(id == "" || count <= 0)
+			return (nil, "save: bad inventory entry");
+		bag = appendstack(bag, (id, count));
+	}
+
+	floors: list of ref Explore->FloorState;
+	for(l = tab.entries; l != nil; l = tl l){
+		e := hd l;
+		if(vtab->get(e, "kind") != "floor")
+			continue;
+		id := vtab->get(e, "id");
+		if(id == "")
+			return (nil, "save: bad floor entry");
+		floors = appendfloor(floors,
+			ref Explore->FloorState(id, splitrows(vtab->get(e, "seen")),
+				splitints(vtab->get(e, "opened")),
+				splitints(vtab->get(e, "cleared")),
+				atoi(vtab->get(e, "bossdone"))));
+	}
+	floor := vtab->get(meta, "floor");
+	if(floor == "")
+		return (nil, "save: no current floor");
+
+	return (ref Run(big vtab->get(meta, "seed"), rngs,
+		atoi(vtab->get(meta, "gold")), floor,
+		atoi(vtab->get(meta, "x")), atoi(vtab->get(meta, "y")),
+		atoi(vtab->get(meta, "steps")), atoi(vtab->get(meta, "calmsteps")),
+		atoi(vtab->get(meta, "complete")),
+		big vtab->get(meta, "playtime"),
+		party, bag, floors), nil);
+}
+
+# ---- files --------------------------------------------------------
+
+readfile(path: string): (string, string)
+{
+	inits();
+	fd := sys->open(path, Sys->OREAD);
+	if(fd == nil)
+		return (nil, path+": "+sys->sprint("%r"));
+	buf := array[1048576] of byte;
+	n := 0;
+	for(;;){
+		m := sys->read(fd, buf[n:], len buf - n);
+		if(m <= 0)
+			break;
+		n += m;
+		if(n == len buf)
+			return (nil, path+": too large");
+	}
+	return (string buf[0:n], nil);
+}
+
+writefile(path, text: string): string
+{
+	inits();
+	fd := sys->create(path, Sys->OWRITE, 8r600);
+	if(fd == nil)
+		return path+": "+sys->sprint("%r");
+	b := array of byte text;
+	if(sys->write(fd, b, len b) != len b)
+		return path+": short write";
+	return nil;
+}
+
+dirpath(dir, name: string): string
+{
+	if(len dir > 0 && dir[len dir - 1] == '/')
+		return dir + name;
+	return dir + "/" + name;
+}
+
+readcur(dir: string): int
+{
+	(s, err) := readfile(dirpath(dir, "save.cur"));
+	if(err != nil || len s == 0)
+		return -1;
+	n := atoi(s);
+	if(n != 0 && n != 1)
+		return -1;
+	return n;
+}
+
+store(dir: string, r: ref Run): string
+{
+	inits();
+	if(r == nil)
+		return "save: nil run";
+	cur := readcur(dir);
+	slot := 0;
+	if(cur >= 0)
+		slot = 1 - cur;
+	text := encode(r);
+	if(text == "")
+		return "save: encode failed";
+	e := writefile(dirpath(dir, "save."+string slot), text);
+	if(e != nil)
+		return "save slot: "+e;
+	return writefile(dirpath(dir, "save.cur"), string slot+"\n");
+}
+
+loadslot(dir: string, slot: int): (ref Run, string)
+{
+	(text, err) := readfile(dirpath(dir, "save."+string slot));
+	if(err != nil)
+		return (nil, err);
+	return decode(text);
+}
+
+loaddir(dir: string): (ref Run, string)
+{
+	inits();
+	cur := readcur(dir);
+	if(cur >= 0){
+		(r, err) := loadslot(dir, cur);
+		if(err == nil)
+			return (r, nil);
+		(r2, err2) := loadslot(dir, 1 - cur);
+		if(err2 == nil)
+			return (r2, nil);
+		return (nil, "both save slots failed: "+err+" / "+err2);
+	}
+	# Missing save.cur: try both slots.
+	(r, err) := loadslot(dir, 0);
+	if(err == nil)
+		return (r, nil);
+	(r2, err2) := loadslot(dir, 1);
+	if(err2 == nil)
+		return (r2, nil);
+	return (nil, "both save slots failed: "+err+" / "+err2);
+}
