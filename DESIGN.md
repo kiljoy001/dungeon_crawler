@@ -1406,3 +1406,8 @@ deviations from the sections above, for review:
   atlas optimisation and the actual wm9 pixel check remain for the live
   UI step.  `line` uses the draw9 `L` command; its bytes are tested but
   have not yet been rendered by draw9d/drawrec.
+- **Layout currently covers Title and Explore.**  The other screen
+  layouts in §5.3 (Create, Party, Bag, Level up, Battle, Menu, result)
+  and the screen stack are not implemented yet.  Layout metrics are
+  proportional to the window; the 1024x600, 600x1024 and 800x500
+  invariants are tested headlessly.

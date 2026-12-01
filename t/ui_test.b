@@ -1,0 +1,151 @@
+implement UiTest;
+
+include "sys.m";
+	sys: Sys;
+
+include "draw.m";
+
+include "testing.m";
+	testing: Testing;
+	T: import testing;
+
+include "ui.m";
+	ui: Ui;
+	draw9: Draw9;
+	explore: Explore;
+	Layout: import ui;
+	Title: import ui;
+	Rect: import ui;
+
+
+UiTest: module {
+	init: fn(ctxt: ref Draw->Context, args: list of string);
+};
+
+stderr: ref Sys->FD;
+data: Data;
+
+init(nil: ref Draw->Context, nil: list of string)
+{
+	sys = load Sys Sys->PATH;
+	stderr = sys->fildes(2);
+	testing = load Testing Testing->PATH;
+	if(testing == nil){
+		sys->fprint(stderr, "ui_test: cannot load %s: %r\n", Testing->PATH);
+		raise "fail:load";
+	}
+	testing->init();
+	draw9 = load Draw9 Draw9->PATH;
+	ui = load Ui Ui->PATH;
+	explore = load Explore Explore->PATH;
+	data = load Data Data->PATH;
+	if(draw9 == nil || ui == nil || explore == nil || data == nil){
+		sys->fprint(stderr, "ui_test: cannot load a module: %r\n");
+		raise "fail:load";
+	}
+
+	t := testing->newT("ui");
+	(cat, err) := data->loaddir("/data");
+	if(err != nil){
+		t.assert(0, "load /data: "+err);
+		finish(t);
+		return;
+	}
+	fl := data->findfloor(cat, "upper-stair");
+	t.assert(fl != nil, "floor");
+	if(fl == nil){
+		finish(t);
+		return;
+	}
+	walk := explore->new(fl);
+	t.assert(walk != nil, "walk");
+
+	checkExplore(t, 1024, 600, 11, 7);
+	checkExplore(t, 600, 1024, 11, 7);
+	checkExplore(t, 800, 500, 11, 7);
+
+	checkTitle(t, 1024, 600);
+	checkTitle(t, 600, 1024);
+	checkTitle(t, 800, 500);
+
+	# Both screens produce draw9 batches.
+	b := draw9->new(1024, 600);
+	l := ui->exploreLayout(1024, 600, 11, 7);
+	ui->drawExplore(b, l, walk);
+	t.assert(len draw9->bytes(b) > 0, "explore draws");
+	b = draw9->new(600, 1024);
+	title := ui->titleLayout(600, 1024);
+	ui->drawTitle(b, title);
+	t.assert(len draw9->bytes(b) > 0, "title draws");
+
+	finish(t);
+}
+
+checkExplore(t: ref T, w, h, cols, rows: int)
+{
+	l := ui->exploreLayout(w, h, cols, rows);
+	t.assert(l != nil, "layout");
+	if(l == nil)
+		return;
+	t.asserteq(l.w, w, "layout width");
+	t.asserteq(l.h, h, "layout height");
+	t.asserteq(inrect(l.header, w, h), 1, "header inside");
+	t.asserteq(inrect(l.map, w, h), 1, "map inside");
+	t.asserteq(inrect(l.panel, w, h), 1, "panel inside");
+	t.asserteq(overlap(l.map, l.panel), 0, "map/panel separate");
+	t.asserteq(l.cell > 0, 1, "cell size");
+	t.asserteq(inrect(l.dpad[0], w, h), 1, "dpad up inside");
+	t.asserteq(inrect(l.dpad[1], w, h), 1, "dpad right inside");
+	t.asserteq(inrect(l.dpad[2], w, h), 1, "dpad down inside");
+	t.asserteq(inrect(l.dpad[3], w, h), 1, "dpad left inside");
+	t.asserteq(inrect(l.party, w, h), 1, "party inside");
+	t.asserteq(inrect(l.bag, w, h), 1, "bag inside");
+	t.asserteq(inrect(l.menu, w, h), 1, "menu inside");
+	t.asserteq(overlap(l.dpad[0], l.dpad[1]), 0, "dpad up/right");
+	t.asserteq(overlap(l.dpad[1], l.dpad[2]), 0, "dpad right/down");
+	t.asserteq(overlap(l.dpad[2], l.dpad[3]), 0, "dpad down/left");
+	t.asserteq(overlap(l.dpad[3], l.dpad[0]), 0, "dpad left/up");
+	t.asserteq(overlap(l.dpad[0], l.party), 0, "dpad/buttons");
+	t.asserteq(overlap(l.party, l.bag), 0, "party/bag");
+	t.asserteq(overlap(l.bag, l.menu), 0, "bag/menu");
+}
+
+checkTitle(t: ref T, w, h: int)
+{
+	title := ui->titleLayout(w, h);
+	t.assert(title != nil, "title layout");
+	if(title == nil)
+		return;
+	t.asserteq(inrect(title.title, w, h), 1, "title inside");
+	t.asserteq(inrect(title.subtitle, w, h), 1, "subtitle inside");
+	for(i := 0; i < len title.rows; i++){
+		t.asserteq(inrect(title.rows[i], w, h), 1, "title row inside");
+		if(i > 0)
+			t.asserteq(overlap(title.rows[i-1], title.rows[i]), 0, "title rows separate");
+	}
+}
+
+inrect(r: Rect, w, h: int): int
+{
+	return r.x >= 0 && r.y >= 0 && r.w > 0 && r.h > 0 &&
+		r.x + r.w <= w && r.y + r.h <= h;
+}
+
+overlap(a, b: Rect): int
+{
+	if(a.x + a.w <= b.x || b.x + b.w <= a.x)
+		return 0;
+	if(a.y + a.h <= b.y || b.y + b.h <= a.y)
+		return 0;
+	return 1;
+}
+
+finish(t: ref T)
+{
+	if(testing->done(t)){
+		testing->summary(1, 0, 0);
+		return;
+	}
+	testing->summary(1, 1, 0);
+	raise "fail:ui tests failed";
+}
