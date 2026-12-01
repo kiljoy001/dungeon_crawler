@@ -1020,11 +1020,13 @@ It uses only the per-app `/dev` served by wm9:
 
 The `input` module parses those lines into `Tap`, `Drag`, `Hold`,
 `Key(menu|back|home)` events.  A tap is emitted on `up` only if no
-`hold` was seen for that press; a hold is emitted on `hold` and
-suppresses the tap.  The parser is tolerant of the fixed 49-byte
-`m`/`r` record used by the older appkit client, so either wm9dev
-encoding works; which one this stack sends is confirmed by a small
-probe at the start of the UI step.
+`hold` and no `move` was seen for that press; a hold suppresses the
+tap, and a move is reported as a drag and also suppresses the tap.
+The parser is tolerant of the fixed 49-byte `m`/`r` record used by the
+older appkit client; the `m` record is down/drag/up, and an `r` record
+is reported as a screen-refresh request (width/height 0, so the caller
+re-reads the draw ctl).  Which wm9dev encoding this stack sends is
+still confirmed by a small probe at the start of the live UI step.
 
 Coordinates are window-local.  `screen W H` and the resize record
 trigger a re-layout; nothing is cached across a size change.
@@ -1358,10 +1360,40 @@ Resolved:
 - Stairs: **descend-only in v1**; no up-stairs and no backtracking.
 - Gold: kept as a displayed, saved score/treasure field; no shop in v1.
 
-Remaining risks, not blocking steps 1–4:
+Remaining risks, not blocking the current headless work:
 
 - **Save durability.**  Does the Wada per-app run directory survive a
   shell restart on the tablet?  If not, the default save path must move
   before step 5.
 - **Encounter cadence.**  `rate=8`, `calm=6` is a starting guess and
   needs playtesting, not a proof.
+
+---
+
+## 12. Implementation notes and deviations
+
+The headless implementation is ahead of the UI wiring.  Known
+deviations from the sections above, for review:
+
+- **`Data.load` is `Data.loaddir`.**  `load` is a Limbo keyword.  The
+  four-table entry point is still `loadtext`; floors and encounter
+  groups use `loadtextfull`.
+- **Random encounters carry a count.**  `Explore.Step` reports an
+  enemy id and a count of 1–4; the app must spawn that many enemy
+  instances.  Fixed groups are returned by id and expanded by the
+  battle/app layer.
+- **`Explore.descend` is a library call.**  Descending and auto-save
+  are not wired into the app yet; the stair step and save calls exist.
+- **`Save.Run` stores equipment bonuses directly** (`bphysical`, …).
+  It does not resolve equipment ids through the item catalog on load.
+  Save version 1 is the only version; newer versions are refused.
+- **Input drags suppress taps.**  The parser emits `Drag` on every
+  `move` while held, a `Hold` on `hold`, and a `Tap` only for a press
+  that neither moved nor held.  The old 49-byte `r` record becomes a
+  `Screen(0,0)` refresh event, not a known window size.
+- **No draw9/font or screens yet.**  `draw9`, `ui`, the wm9 run loop,
+  layout checks and drawrec stills remain in step 6.  The input parser
+  is device-free and tested headlessly.
+- **Battle tests are pinned.**  The first attack at seed 5 and the
+  seed-21/22 scripts assert exact HP, result and log length; a balance
+  change updates those deliberately.
