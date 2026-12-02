@@ -1525,7 +1525,9 @@ deviations from the sections above, for review:
   are distinct: the cycler skips a calling another slot holds, and
   `Game.newrunwith` rejects duplicates.  Name ids are unique and shown
   on the creation card via `Data.nameidat`; name selection still cycles
-  by list position, since the app has no text entry.
+  by list position, since the app has no text entry.  The card shows
+  the calling kit (`Screen.callingkit`), and each new run seeds from
+  `sys->millisec()` plus a run serial so two runs differ.
 - **Title and menu are live.**  The app starts on `Ui.titleLayout`:
   New run opens `CREATE`, Continue enters the loaded run, and About
   opens a dialog.  In play, the MENU button and the `menu` key open
@@ -1538,8 +1540,8 @@ deviations from the sections above, for review:
 
 ### 12.1 Still open
 
-- **Creation polish.**  The screen uses a fixed seed, has no
-  confirmation step, and does not show the calling kit.
+- **Creation confirmation.**  Begin starts the run immediately; there
+  is no final review/confirm step.
 - **Validation depth.**  Required columns (ids/names, and the full
   calling schema) and duplicate ids are checked for every table, but
   §4.10's numeric and range checks for every field are not all

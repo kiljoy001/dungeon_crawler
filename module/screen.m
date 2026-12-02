@@ -105,6 +105,8 @@ Screen: module
 			prompt: string);
 	tapConfirm:	fn(l: ref ConfirmLayout, x, y: int): int;
 
+	callingkit:	fn(c: ref Data->Calling): string;
+
 	battleLayout:	fn(w, h: int): ref BattleLayout;
 	drawBattle:	fn(b: ref Draw9->Batch, l: ref BattleLayout,
 			st: ref Battle->State, selectedcmd: int);

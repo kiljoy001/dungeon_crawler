@@ -212,6 +212,11 @@ init(nil: ref Draw->Context, nil: list of string)
 	ca = screen->tapCreate(cl, cl.start.x + 2, cl.start.y + 2);
 	t.assert(ca != nil && ca.kind == C_START, "start tap");
 	t.assert(screen->tapCreate(cl, 0, 0) == nil, "create miss");
+	warden := data->findcalling(cat, "warden");
+	t.assert(warden != nil, "warden calling");
+	if(warden != nil)
+		t.assertseq(screen->callingkit(warden), "iron-shard salve",
+			"calling kit text");
 
 	# Confirmation overlay.
 	cf := screen->confirmLayout(1024, 600);

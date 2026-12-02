@@ -28,6 +28,7 @@ Vaultfall: module {
 	uiTest: fn(w, h: int): int;
 	createTest: fn(): ref Game->State;
 	createCycleTest: fn(): int;
+	createSeedTest: fn(): int;
 	titleTapTest: fn(g: ref Game->State, w, h, row: int): int;
 	menuTapTest: fn(g: ref Game->State, dir: string, w, h, row: int): int;
 	pendingTest: fn(): ref Game->State;
@@ -48,6 +49,7 @@ dlg: ref Dialog->Runner;
 cat: ref Data->Catalog;
 nextgame: ref Game->State;
 quitting: int;
+runserial: int;
 confirmPrompt: string;
 confirmAction: int;
 picks: array of int;
@@ -187,7 +189,9 @@ beginrun()
 		callings = appendstr(callings, c.id);
 		names = appendstr(names, data->nameat(cat, pnames[i]));
 	}
-	(ng, err) := game->newrunwith(cat, big 1, callings, names);
+	seed := big (sys->millisec() + runserial);
+	runserial++;
+	(ng, err) := game->newrunwith(cat, seed, callings, names);
 	if(ng == nil){
 		logmsg(err);
 		return;
@@ -270,6 +274,17 @@ createCycleTest(): int
 	picks[2] = 1;
 	n := nextcalling(0, nc);
 	if(n == 0 || n == picks[1] || n == picks[2])
+		return 0;
+	return 1;
+}
+
+createSeedTest(): int
+{
+	a := createTest();
+	b := createTest();
+	if(a == nil || b == nil)
+		return 0;
+	if(a.run.seed == b.run.seed)
 		return 0;
 	return 1;
 }

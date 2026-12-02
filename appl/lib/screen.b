@@ -383,6 +383,10 @@ drawCreate(b: ref d9->Batch, l: ref CreateLayout, cat: ref Data->Catalog,
 				"CHA "+string c.stats.charisma+
 				" INT "+string c.stats.intelligence+
 				"  "+c.ability);
+			if(l.callrect[i].h >= 67)
+				d9->text(b, l.callrect[i].x+6,
+					l.callrect[i].y+60, 1, DIM,
+					"kit "+callingkit(c));
 		}
 		d9->rect(b, l.namerect[i].x, l.namerect[i].y,
 			l.namerect[i].w, l.namerect[i].h, DIM);
@@ -458,6 +462,19 @@ tapConfirm(l: ref ConfirmLayout, x, y: int): int
 	if(inrect(l.no, x, y))
 		return 0;
 	return -1;
+}
+
+callingkit(c: ref Data->Calling): string
+{
+	if(c == nil)
+		return "";
+	out := "";
+	for(kl := c.kit; kl != nil; kl = tl kl){
+		if(out != "")
+			out += " ";
+		out += hd kl;
+	}
+	return out;
 }
 
 battleLayout(w, h: int): ref BattleLayout
