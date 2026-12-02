@@ -102,6 +102,8 @@ init(nil: ref Draw->Context, nil: list of string)
 	t.assert(data->callingat(cat, 0) != nil, "calling at zero");
 	t.assertseq(data->callingat(cat, 0).id, "warden", "calling order");
 	t.assert(data->nameat(cat, 0) != "", "first name");
+	t.assertseq(data->nameidat(cat, 0), "bram", "first name id");
+	t.assertseq(data->nameidat(cat, 999), "", "name id out of range");
 	bram := data->findname(cat, "bram");
 	t.assert(bram != nil, "find name id");
 	if(bram != nil)

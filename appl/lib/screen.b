@@ -365,8 +365,11 @@ drawCreate(b: ref d9->Batch, l: ref CreateLayout, cat: ref Data->Catalog,
 		if(picks != nil && i < len picks)
 			c = datamod->callingat(cat, picks[i]);
 		nm := "";
-		if(pnames != nil && i < len pnames)
+		nid := "";
+		if(pnames != nil && i < len pnames){
 			nm = datamod->nameat(cat, pnames[i]);
+			nid = datamod->nameidat(cat, pnames[i]);
+		}
 		if(c != nil){
 			d9->rect(b, l.callrect[i].x, l.callrect[i].y,
 				l.callrect[i].w, l.callrect[i].h, DIM);
@@ -385,7 +388,7 @@ drawCreate(b: ref d9->Batch, l: ref CreateLayout, cat: ref Data->Catalog,
 			l.namerect[i].w, l.namerect[i].h, DIM);
 		d9->text(b, l.namerect[i].x+6, l.namerect[i].y+6, 2, FG, nm);
 		d9->text(b, l.namerect[i].x+6, l.namerect[i].y+28, 1, DIM,
-			"tap to cycle");
+			"id "+nid+"  tap to cycle");
 	}
 	drawButton(b, l.size, "PARTY "+string rows);
 	drawButton(b, l.start, "BEGIN");

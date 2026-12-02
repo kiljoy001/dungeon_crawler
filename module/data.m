@@ -80,6 +80,7 @@ Data: module
 	callingat:	fn(cat: ref Catalog, i: int): ref Calling;
 	namecount:	fn(cat: ref Catalog): int;
 	nameat:	fn(cat: ref Catalog, i: int): string;
+	nameidat:	fn(cat: ref Catalog, i: int): string;
 
 	parseint:	fn(s: string, def: int): int;
 	parserange:	fn(s: string): (int, int, int);	# min, max, fixed

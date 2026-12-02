@@ -841,3 +841,15 @@ nameat(cat: ref Catalog, i: int): string
 		return "";
 	return (hd l).name;
 }
+
+nameidat(cat: ref Catalog, i: int): string
+{
+	if(cat == nil || i < 0)
+		return "";
+	l := cat.names;
+	for(; l != nil && i > 0; l = tl l)
+		i--;
+	if(l == nil)
+		return "";
+	return (hd l).id;
+}

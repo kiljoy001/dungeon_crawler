@@ -1521,7 +1521,9 @@ deviations from the sections above, for review:
   `Screen.createLayout`/`drawCreate`/`tapCreate` cycle a slot's calling
   or name, toggle the party size, and Begin starts the run.  Callings
   are distinct: the cycler skips a calling another slot holds, and
-  `Game.newrunwith` rejects duplicates.
+  `Game.newrunwith` rejects duplicates.  Name ids are unique and shown
+  on the creation card via `Data.nameidat`; name selection still cycles
+  by list position, since the app has no text entry.
 - **Title and menu are live.**  The app starts on `Ui.titleLayout`:
   New run opens `CREATE`, Continue enters the loaded run, and About
   opens a dialog.  In play, the MENU button and the `menu` key open
@@ -1539,9 +1541,6 @@ deviations from the sections above, for review:
 - **Kits are bag-only.**  `Game.newrunwith` merges each calling's kit
   into the shared bag; nothing is auto-equipped, so the starting
   weapon/armour/charm slots remain empty until the player equips.
-- **Name ids are not exposed.**  `names.tab` carries ids, but the app
-  cycles by list position; there is no way to pick a specific name id,
-  and duplicate ids are not rejected yet.
 - **Validation depth.**  Required columns (ids/names, and the full
   calling schema) and duplicate ids are checked for every table, but
   §4.10's numeric and range checks for every field are not all
