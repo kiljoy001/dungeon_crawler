@@ -330,6 +330,25 @@ parseencounter(e: ref Vtab->Entry): ref Encounter
 		vtab->get(e, "text"));
 }
 
+requirecols(t: ref Vtab->Tab, label, cols: string): string
+{
+	(n, toks) := sys->tokenize(cols, " ");
+	if(n == 0)
+		return nil;
+	for(; toks != nil; toks = tl toks){
+		col := hd toks;
+		found := 0;
+		for(cl := t.cols; cl != nil; cl = tl cl)
+			if(hd cl == col){
+				found = 1;
+				break;
+			}
+		if(!found)
+			return label+": missing column "+col;
+	}
+	return nil;
+}
+
 parsecalling(e: ref Vtab->Entry): ref Calling
 {
 	return ref Calling(vtab->get(e, "id"), vtab->get(e, "name"),
@@ -373,6 +392,18 @@ loadtextfull(abilitytext, effecttext, itemtext, enemytext, floortext,
 		return (nil, "items: no schema");
 	if(nt == nil)
 		return (nil, "enemies: no schema");
+	cerr := requirecols(at, "abilities", "id name");
+	if(cerr != nil)
+		return (nil, cerr);
+	cerr = requirecols(et, "effects", "id name");
+	if(cerr != nil)
+		return (nil, cerr);
+	cerr = requirecols(it, "items", "id name");
+	if(cerr != nil)
+		return (nil, cerr);
+	cerr = requirecols(nt, "enemies", "id name");
+	if(cerr != nil)
+		return (nil, cerr);
 
 	for(el := at.entries; el != nil; el = tl el)
 		cat.abilities = appendability(cat.abilities, parseability(hd el));
@@ -387,6 +418,9 @@ loadtextfull(abilitytext, effecttext, itemtext, enemytext, floortext,
 		ft := vtab->parse(floortext);
 		if(ft == nil)
 			return (nil, "floors: no schema");
+		cerr = requirecols(ft, "floors", "id name");
+		if(cerr != nil)
+			return (nil, cerr);
 		for(el = ft.entries; el != nil; el = tl el)
 			cat.floors = appendfloor(cat.floors, parsefloor(hd el));
 	}
@@ -394,6 +428,9 @@ loadtextfull(abilitytext, effecttext, itemtext, enemytext, floortext,
 		xt := vtab->parse(encountertext);
 		if(xt == nil)
 			return (nil, "encounters: no schema");
+		cerr = requirecols(xt, "encounters", "id name");
+		if(cerr != nil)
+			return (nil, cerr);
 		for(el = xt.entries; el != nil; el = tl el)
 			cat.encounters = appendencounter(cat.encounters, parseencounter(hd el));
 	}
@@ -401,6 +438,10 @@ loadtextfull(abilitytext, effecttext, itemtext, enemytext, floortext,
 		ct := vtab->parse(callingtext);
 		if(ct == nil)
 			return (nil, "callings: no schema");
+		cerr = requirecols(ct, "callings",
+			"id name physical agility willpower charisma intelligence ability kit text");
+		if(cerr != nil)
+			return (nil, cerr);
 		for(el = ct.entries; el != nil; el = tl el)
 			cat.callings = appendcalling(cat.callings, parsecalling(hd el));
 	}
@@ -408,6 +449,9 @@ loadtextfull(abilitytext, effecttext, itemtext, enemytext, floortext,
 		nt2 := vtab->parse(nametext);
 		if(nt2 == nil)
 			return (nil, "names: no schema");
+		cerr = requirecols(nt2, "names", "id name");
+		if(cerr != nil)
+			return (nil, cerr);
 		for(el = nt2.entries; el != nil; el = tl el)
 			cat.names = ref Name(vtab->get(hd el, "id"),
 				vtab->get(hd el, "name")) :: cat.names;
@@ -463,15 +507,29 @@ loaddir(dir: string): (ref Catalog, string)
 	return loadtextfull(ab, ef, it, en, fl, xc, cl, nm);
 }
 
+dupcheck(seen: list of string, id, kind: string): string
+{
+	for(; seen != nil; seen = tl seen)
+		if(hd seen == id)
+			return "duplicate "+kind+" id "+id;
+	return nil;
+}
+
 check(cat: ref Catalog): string
 {
 	inits();
 	if(cat == nil)
 		return "nil catalog";
+	seenids: list of string;
+	duperr: string;
 	for(al := cat.abilities; al != nil; al = tl al){
 		a := hd al;
 		if(a.id == "")
 			return "ability with empty id";
+		duperr = dupcheck(seenids, a.id, "ability");
+		if(duperr != nil)
+			return duperr;
+		seenids = a.id :: seenids;
 		if(a.effect != "" && findeffect(cat, a.effect) == nil)
 			return "ability "+a.id+": unknown effect "+a.effect;
 		for(rl := a.requires; rl != nil; rl = tl rl){
@@ -480,13 +538,35 @@ check(cat: ref Catalog): string
 				return "ability "+a.id+": unknown stat "+s;
 		}
 	}
-	for(ml := cat.items; ml != nil; ml = tl ml)
-		if((hd ml).id == "")
+	seenids = nil;
+	for(ml := cat.items; ml != nil; ml = tl ml){
+		id := (hd ml).id;
+		if(id == "")
 			return "item with empty id";
+		duperr = dupcheck(seenids, id, "item");
+		if(duperr != nil)
+			return duperr;
+		seenids = id :: seenids;
+	}
+	seenids = nil;
+	for(efl := cat.effects; efl != nil; efl = tl efl){
+		id := (hd efl).id;
+		if(id == "")
+			return "effect with empty id";
+		duperr = dupcheck(seenids, id, "effect");
+		if(duperr != nil)
+			return duperr;
+		seenids = id :: seenids;
+	}
+	seenids = nil;
 	for(el := cat.enemies; el != nil; el = tl el){
 		e := hd el;
 		if(e.id == "")
 			return "enemy with empty id";
+		duperr = dupcheck(seenids, e.id, "enemy");
+		if(duperr != nil)
+			return duperr;
+		seenids = e.id :: seenids;
 		for(bl := e.abilities; bl != nil; bl = tl bl)
 			if(findability(cat, hd bl) == nil)
 				return "enemy "+e.id+": unknown ability "+hd bl;
@@ -497,38 +577,58 @@ check(cat: ref Catalog): string
 		}
 	}
 
+	seenids = nil;
 	for(cl := cat.callings; cl != nil; cl = tl cl){
 		c := hd cl;
 		if(c.id == "")
 			return "calling with empty id";
 		if(c.name == "")
 			return "calling "+c.id+": empty name";
+		duperr = dupcheck(seenids, c.id, "calling");
+		if(duperr != nil)
+			return duperr;
+		seenids = c.id :: seenids;
 		if(c.ability != "" && findability(cat, c.ability) == nil)
 			return "calling "+c.id+": unknown ability "+c.ability;
 		for(kl := c.kit; kl != nil; kl = tl kl)
 			if(finditem(cat, hd kl) == nil)
 				return "calling "+c.id+": unknown kit item "+hd kl;
 	}
+	seenids = nil;
 	for(nl := cat.names; nl != nil; nl = tl nl){
 		n := hd nl;
 		if(n.id == "" || n.name == "")
 			return "name with empty id or text";
+		duperr = dupcheck(seenids, n.id, "name");
+		if(duperr != nil)
+			return duperr;
+		seenids = n.id :: seenids;
 	}
 
+	seenids = nil;
 	for(xl := cat.encounters; xl != nil; xl = tl xl){
 		x := hd xl;
 		if(x.id == "")
 			return "encounter with empty id";
+		duperr = dupcheck(seenids, x.id, "encounter");
+		if(duperr != nil)
+			return duperr;
+		seenids = x.id :: seenids;
 		if(x.enemies == nil)
 			return "encounter "+x.id+": no enemies";
 		for(el := x.enemies; el != nil; el = tl el)
 			if(findenemy(cat, hd el) == nil)
 				return "encounter "+x.id+": unknown enemy "+hd el;
 	}
+	seenids = nil;
 	for(fl := cat.floors; fl != nil; fl = tl fl){
 		f := hd fl;
 		if(f.id == "")
 			return "floor with empty id";
+		duperr = dupcheck(seenids, f.id, "floor");
+		if(duperr != nil)
+			return duperr;
+		seenids = f.id :: seenids;
 		if(f.width <= 0 || f.height <= 0)
 			return "floor "+f.id+": bad size";
 		if(f.rate < 0 || f.rate > 100 || f.calm < 0)

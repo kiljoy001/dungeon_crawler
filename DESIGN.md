@@ -1542,9 +1542,10 @@ deviations from the sections above, for review:
 - **Name ids are not exposed.**  `names.tab` carries ids, but the app
   cycles by list position; there is no way to pick a specific name id,
   and duplicate ids are not rejected yet.
-- **Validation depth.**  Callings and names require non-empty ids and
-  text, and kits must resolve, but §4.10's full required-column and
-  duplicate-id checks are not all implemented.
+- **Validation depth.**  Required columns (ids/names, and the full
+  calling schema) and duplicate ids are checked for every table, but
+  §4.10's numeric and range checks for every field are not all
+  implemented.
 - **Drawrec stills and live wm9.**  Atlas cell pixels are now checked by
   `draw9_test`, but the title, create, explore, battle
   command/resolve, party, bag and victory screens still have no drawrec

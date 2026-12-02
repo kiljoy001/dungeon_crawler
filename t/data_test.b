@@ -20,6 +20,20 @@ DataTest: module {
 
 stderr: ref Sys->FD;
 
+callcols: con "schema=calling\n"+
+	"\tcol=id\n\tcol=name\n\tcol=physical\n\tcol=agility\n"+
+	"\tcol=willpower\n\tcol=charisma\n\tcol=intelligence\n"+
+	"\tcol=ability\n\tcol=kit\n\tcol=text\n\n";
+namecols: con "schema=name\n\tcol=id\n\tcol=name\n\n";
+
+callrow(id, name, ability, kit: string): string
+{
+	return "id="+id+"\n\tname="+name+
+		"\n\tphysical=1\n\tagility=1\n\twillpower=1\n"+
+		"\tcharisma=1\n\tintelligence=1\n"+
+		"\tability="+ability+"\n\tkit="+kit+"\n\ttext=\"\"\n";
+}
+
 init(nil: ref Draw->Context, nil: list of string)
 {
 	sys = load Sys Sys->PATH;
@@ -170,18 +184,49 @@ init(nil: ref Draw->Context, nil: list of string)
 	goodenemies := "schema=enemy\n\tcol=id\n\tcol=name\n\n# end\n";
 	goodabilities := "schema=ability\n\tcol=id\n\tcol=name\n\n"+
 		"id=cleave\n\tname=Cleave\n# end\n";
-	badcallings := "schema=calling\n\tcol=id\n\tcol=name\n\tcol=ability\n\n"+
-		"id=x\n\tname=X\n\tability=missing\n# end\n";
+	badcallings := callcols + callrow("x", "X", "missing", "") + "# end\n";
 	badcat2: ref Catalog;
 	(badcat2, err) = data->loadtextfull(goodabilities, badeffects, baditems,
 		goodenemies, "", "", badcallings, "");
 	t.assert(badcat2 == nil && err != nil, "unknown calling ability refused");
-	badkit := "schema=calling\n\tcol=id\n\tcol=name\n\tcol=ability\n"+
-		"\tcol=kit\n\nid=x\n\tname=X\n\tability=cleave\n"+
-		"\tkit=missing\n# end\n";
+	badkit := callcols + callrow("x", "X", "cleave", "missing") + "# end\n";
 	(badcat2, err) = data->loadtextfull(goodabilities, badeffects, baditems,
 		goodenemies, "", "", badkit, "");
 	t.assert(badcat2 == nil && err != nil, "unknown kit item refused");
+
+	# Required columns and unique ids.
+	goodcallings := callcols + callrow("a", "A", "cleave", "") + "\n" +
+		callrow("b", "B", "cleave", "") + "# end\n";
+	goodnames := namecols + "id=a\n\tname=A\n\nid=b\n\tname=B\n# end\n";
+	(vc, ve) := data->loadtextfull(goodabilities, badeffects, baditems,
+		goodenemies, "", "", goodcallings, goodnames);
+	t.assert(vc != nil && ve == nil, "valid callings and names load");
+
+	shortcall := "schema=calling\n\tcol=id\n\tcol=name\n\n"+
+		"id=a\n\tname=A\n# end\n";
+	(badcat2, err) = data->loadtextfull(goodabilities, badeffects, baditems,
+		goodenemies, "", "", shortcall, "");
+	t.assert(badcat2 == nil && err != nil, "missing calling column refused");
+	if(err != nil)
+		t.assertseq(err, "callings: missing column physical",
+			"missing column error");
+
+	dupccall := callcols + callrow("a", "A", "cleave", "") + "\n" +
+		callrow("a", "B", "cleave", "") + "# end\n";
+	(badcat2, err) = data->loadtextfull(goodabilities, badeffects, baditems,
+		goodenemies, "", "", dupccall, goodnames);
+	t.assert(badcat2 == nil && err != nil, "duplicate calling id refused");
+
+	dupnames := namecols + "id=a\n\tname=A\n\nid=a\n\tname=B\n# end\n";
+	(badcat2, err) = data->loadtextfull(goodabilities, badeffects, baditems,
+		goodenemies, "", "", goodcallings, dupnames);
+	t.assert(badcat2 == nil && err != nil, "duplicate name id refused");
+
+	dupabils := "schema=ability\n\tcol=id\n\tcol=name\n\n"+
+		"id=cleave\n\tname=A\n\nid=cleave\n\tname=B\n# end\n";
+	(badcat2, err) = data->loadtextfull(dupabils, badeffects, baditems,
+		goodenemies, "", "", goodcallings, goodnames);
+	t.assert(badcat2 == nil && err != nil, "duplicate ability id refused");
 
 	finish(t);
 }
