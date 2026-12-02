@@ -230,6 +230,52 @@ init(nil: ref Draw->Context, nil: list of string)
 		goodenemies, "", "", goodcallings, goodnames);
 	t.assert(badcat2 == nil && err != nil, "duplicate ability id refused");
 
+	# Numeric and range checks.
+	rangcall := callcols + "id=a\n\tname=A\n\tphysical=41\n"+
+		"\tagility=1\n\twillpower=1\n\tcharisma=1\n"+
+		"\tintelligence=1\n\tability=cleave\n\tkit=\n\ttext=\"\"\n# end\n";
+	(badcat2, err) = data->loadtextfull(goodabilities, badeffects, baditems,
+		goodenemies, "", "", rangcall, "");
+	t.assert(badcat2 == nil && err != nil, "calling stat out of range refused");
+
+	nonnumcall := callcols + "id=a\n\tname=A\n\tphysical=x\n"+
+		"\tagility=1\n\twillpower=1\n\tcharisma=1\n"+
+		"\tintelligence=1\n\tability=cleave\n\tkit=\n\ttext=\"\"\n# end\n";
+	(badcat2, err) = data->loadtextfull(goodabilities, badeffects, baditems,
+		goodenemies, "", "", nonnumcall, "");
+	t.assert(badcat2 == nil && err != nil, "calling stat not numeric refused");
+
+	badacc := "schema=ability\n\tcol=id\n\tcol=name\n\tcol=accuracy\n"+
+		"\tcol=cost\n\nid=a\n\tname=A\n\taccuracy=101\n\tcost=0\n# end\n";
+	(badcat2, err) = data->loadtextfull(badacc, badeffects, baditems,
+		goodenemies, "", "", "", "");
+	t.assert(badcat2 == nil && err != nil, "ability accuracy out of range refused");
+
+	badcost := "schema=ability\n\tcol=id\n\tcol=name\n\tcol=accuracy\n"+
+		"\tcol=cost\n\nid=a\n\tname=A\n\taccuracy=90\n\tcost=-1\n# end\n";
+	(badcat2, err) = data->loadtextfull(badcost, badeffects, baditems,
+		goodenemies, "", "", "", "");
+	t.assert(badcat2 == nil && err != nil, "ability cost out of range refused");
+
+	badstack := "schema=item\n\tcol=id\n\tcol=name\n\tcol=stackable\n\n"+
+		"id=x\n\tname=X\n\tstackable=2\n# end\n";
+	(badcat2, err) = data->loadtextfull(goodabilities, badeffects, badstack,
+		goodenemies, "", "", "", "");
+	t.assert(badcat2 == nil && err != nil, "item stackable out of range refused");
+
+	badrand := "schema=item\n\tcol=id\n\tcol=name\n\tcol=stackable\n"+
+		"\tcol=power\n\nid=x\n\tname=X\n\tstackable=1\n"+
+		"\tpower=random:[1,3]\n# end\n";
+	(badcat2, err) = data->loadtextfull(goodabilities, badeffects, badrand,
+		goodenemies, "", "", "", "");
+	t.assert(badcat2 == nil && err != nil, "stackable random field refused");
+
+	badenemy := "schema=enemy\n\tcol=id\n\tcol=name\n\tcol=health\n\n"+
+		"id=x\n\tname=X\n\thealth=random:[9,2]\n# end\n";
+	(badcat2, err) = data->loadtextfull(goodabilities, badeffects, baditems,
+		badenemy, "", "", "", "");
+	t.assert(badcat2 == nil && err != nil, "enemy health range refused");
+
 	finish(t);
 }
 

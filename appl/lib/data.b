@@ -349,6 +349,172 @@ requirecols(t: ref Vtab->Tab, label, cols: string): string
 	return nil;
 }
 
+parsestrict(s: string): (int, int)
+{
+	if(len s == 0)
+		return (0, 0);
+	i := 0;
+	neg := 0;
+	if(s[0] == '-'){
+		neg = 1;
+		i = 1;
+	}
+	if(i >= len s)
+		return (0, 0);
+	v := 0;
+	for(; i < len s; i++){
+		c := int s[i];
+		if(c < '0' || c > '9')
+			return (0, 0);
+		v = v*10 + (c - '0');
+	}
+	if(neg)
+		v = -v;
+	return (v, 1);
+}
+
+validrandom(s: string): int
+{
+	if(len s < 10 || s[0:8] != "random:[" || s[len s-1] != ']')
+		return 0;
+	(n, toks) := sys->tokenize(s[8:len s-1], ",");
+	if(n != 2)
+		return 0;
+	(a, aok) := parsestrict(hd toks);
+	(b, bok) := parsestrict(hd tl toks);
+	if(!aok || !bok)
+		return 0;
+	return a >= 0 && b >= a;
+}
+
+validatecallings(t: ref Vtab->Tab): string
+{
+	fields := "physical agility willpower charisma intelligence";
+	for(el := t.entries; el != nil; el = tl el){
+		e := hd el;
+		id := vtab->get(e, "id");
+		(n, toks) := sys->tokenize(fields, " ");
+		if(n == 0)
+			return nil;
+		for(; toks != nil; toks = tl toks){
+			f := hd toks;
+			(v, ok) := parsestrict(vtab->get(e, f));
+			if(!ok)
+				return "calling "+id+": "+f+" is not a number";
+			if(v < 1 || v > 40)
+				return "calling "+id+": "+f+" out of range";
+		}
+	}
+	return nil;
+}
+
+validateabilities(t: ref Vtab->Tab): string
+{
+	fields := "power scale cost accuracy";
+	for(el := t.entries; el != nil; el = tl el){
+		e := hd el;
+		id := vtab->get(e, "id");
+		(n, toks) := sys->tokenize(fields, " ");
+		if(n == 0)
+			return nil;
+		for(; toks != nil; toks = tl toks){
+			f := hd toks;
+			raw := vtab->get(e, f);
+			if(raw == "")
+				continue;
+			(v, ok) := parsestrict(raw);
+			if(!ok)
+				return "ability "+id+": "+f+" is not a number";
+			if(f == "cost" && (v < 0 || v > 99))
+				return "ability "+id+": cost out of range";
+			if(f == "accuracy" && (v < 0 || v > 100))
+				return "ability "+id+": accuracy out of range";
+			if((f == "power" || f == "scale") &&
+				(v < 0 || v > 999))
+				return "ability "+id+": "+f+" out of range";
+		}
+	}
+	return nil;
+}
+
+validateitems(t: ref Vtab->Tab): string
+{
+	fields := "power scale defense price physical agility willpower "+
+		"charisma intelligence";
+	for(el := t.entries; el != nil; el = tl el){
+		e := hd el;
+		id := vtab->get(e, "id");
+		sv := 0;
+		sraw := vtab->get(e, "stackable");
+		if(sraw != ""){
+			(sv0, sok) := parsestrict(sraw);
+			if(!sok)
+				return "item "+id+": stackable is not a number";
+			sv = sv0;
+		}
+		if(sv != 0 && sv != 1)
+			return "item "+id+": stackable out of range";
+		(n, toks) := sys->tokenize(fields, " ");
+		if(n == 0)
+			return nil;
+		for(; toks != nil; toks = tl toks){
+			f := hd toks;
+			raw := vtab->get(e, f);
+			if(raw == "")
+				continue;
+			if(hasprefix(raw, "random:[")){
+				if(sv == 1)
+					return "item "+id+": stackable "+f+
+						" is random";
+				if(!validrandom(raw))
+					return "item "+id+": bad random "+f;
+			}else{
+				(v, ok) := parsestrict(raw);
+				if(!ok)
+					return "item "+id+": "+f+
+						" is not a number";
+				if(v < 0)
+					return "item "+id+": "+f+" out of range";
+			}
+		}
+	}
+	return nil;
+}
+
+validateenemies(t: ref Vtab->Tab): string
+{
+	for(el := t.entries; el != nil; el = tl el){
+		e := hd el;
+		id := vtab->get(e, "id");
+		fields := "health gold";
+		(n, toks) := sys->tokenize(fields, " ");
+		if(n == 0)
+			return nil;
+		for(; toks != nil; toks = tl toks){
+			f := hd toks;
+			raw := vtab->get(e, f);
+			if(raw == "")
+				continue;
+			if(hasprefix(raw, "random:[")){
+				if(!validrandom(raw))
+					return "enemy "+id+": bad random "+f;
+			}else{
+				(v, ok) := parsestrict(raw);
+				if(!ok || v < 0)
+					return "enemy "+id+": "+f+
+						" out of range";
+			}
+		}
+		xraw := vtab->get(e, "xp");
+		if(xraw != ""){
+			(xv, xok) := parsestrict(xraw);
+			if(!xok || xv < 0)
+				return "enemy "+id+": xp out of range";
+		}
+	}
+	return nil;
+}
+
 parsecalling(e: ref Vtab->Entry): ref Calling
 {
 	return ref Calling(vtab->get(e, "id"), vtab->get(e, "name"),
@@ -404,6 +570,15 @@ loadtextfull(abilitytext, effecttext, itemtext, enemytext, floortext,
 	cerr = requirecols(nt, "enemies", "id name");
 	if(cerr != nil)
 		return (nil, cerr);
+	cerr = validateabilities(at);
+	if(cerr != nil)
+		return (nil, cerr);
+	cerr = validateitems(it);
+	if(cerr != nil)
+		return (nil, cerr);
+	cerr = validateenemies(nt);
+	if(cerr != nil)
+		return (nil, cerr);
 
 	for(el := at.entries; el != nil; el = tl el)
 		cat.abilities = appendability(cat.abilities, parseability(hd el));
@@ -440,6 +615,9 @@ loadtextfull(abilitytext, effecttext, itemtext, enemytext, floortext,
 			return (nil, "callings: no schema");
 		cerr = requirecols(ct, "callings",
 			"id name physical agility willpower charisma intelligence ability kit text");
+		if(cerr != nil)
+			return (nil, cerr);
+		cerr = validatecallings(ct);
 		if(cerr != nil)
 			return (nil, cerr);
 		for(el = ct.entries; el != nil; el = tl el)

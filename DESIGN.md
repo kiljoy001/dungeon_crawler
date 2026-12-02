@@ -1542,10 +1542,10 @@ deviations from the sections above, for review:
 
 - **Creation confirmation.**  Begin starts the run immediately; there
   is no final review/confirm step.
-- **Validation depth.**  Required columns (ids/names, and the full
-  calling schema) and duplicate ids are checked for every table, but
-  §4.10's numeric and range checks for every field are not all
-  implemented.
+- **Validation depth.**  Required columns, duplicate ids, calling stat
+  ranges, ability cost/accuracy, item stackable/random and enemy
+  health/gold ranges are checked.  Floor numeric fields and full
+  required-field presence are the remaining gaps.
 - **Drawrec stills and live wm9.**  Atlas cell pixels are now checked by
   `draw9_test`, but the title, create, explore, battle
   command/resolve, party, bag and victory screens still have no drawrec
