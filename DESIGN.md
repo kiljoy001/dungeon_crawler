@@ -1516,8 +1516,10 @@ deviations from the sections above, for review:
   calling's starting spread, `ability` and `kit`; `data/names.tab` holds
   an id and a display name per row.  `Game.newrunwith` builds the party
   from calling and name lists (three or four members) and merges the
-  calling kits into the shared bag; `Game.newrun` defaults to the first
-  three.  The title screen's New run action opens `CREATE`:
+  calling kits into the shared bag; `Game.newrunwith` also auto-equips
+  the first kit item for each empty weapon/armour/charm slot, leaving
+  duplicates and non-equipment in the bag.  `Game.newrun` defaults to
+  the first three.  The title screen's New run action opens `CREATE`:
   `Screen.createLayout`/`drawCreate`/`tapCreate` cycle a slot's calling
   or name, toggle the party size, and Begin starts the run.  Callings
   are distinct: the cycler skips a calling another slot holds, and
@@ -1538,9 +1540,6 @@ deviations from the sections above, for review:
 
 - **Creation polish.**  The screen uses a fixed seed, has no
   confirmation step, and does not show the calling kit.
-- **Kits are bag-only.**  `Game.newrunwith` merges each calling's kit
-  into the shared bag; nothing is auto-equipped, so the starting
-  weapon/armour/charm slots remain empty until the player equips.
 - **Validation depth.**  Required columns (ids/names, and the full
   calling schema) and duplicate ids are checked for every table, but
   §4.10's numeric and range checks for every field are not all

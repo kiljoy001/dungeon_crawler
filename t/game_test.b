@@ -137,7 +137,10 @@ init(nil: ref Draw->Context, nil: list of string)
 			"default first name");
 		t.assertseq(cg.run.party[0].c.innate, "cleave", "default first innate");
 		t.asserteq(cg.run.party[0].c.stats.physical, 26, "default first stats");
-		t.asserteq(bagcount(cg.run.bag, "iron-shard"), 1, "warden kit");
+		t.assertseq(cg.run.party[0].c.weapon, "iron-shard",
+			"default weapon auto-equipped");
+		t.asserteq(bagcount(cg.run.bag, "iron-shard"), 0,
+			"equipped weapon leaves bag");
 		t.asserteq(bagcount(cg.run.bag, "salve"), 3, "kits stack salves");
 		t.asserteq(bagcount(cg.run.bag, "ash-tonic"), 2, "kits stack tonics");
 	}
@@ -159,8 +162,15 @@ init(nil: ref Draw->Context, nil: list of string)
 		"warden" :: "wayfarer" :: "emberwright" :: "bellringer" :: nil,
 		"Bram" :: "Ily" :: "Maud" :: "Sable" :: nil);
 	t.assert(fg != nil && fe == nil, "four-member party");
-	if(fg != nil)
+	if(fg != nil){
 		t.asserteq(len fg.run.party, 4, "four members");
+		t.assertseq(fg.run.party[3].c.charm, "cracked-bell",
+			"bellringer charm auto-equipped");
+		t.asserteq(bagcount(fg.run.bag, "cracked-bell"), 0,
+			"equipped charm leaves bag");
+		t.asserteq(bagcount(fg.run.bag, "salve"), 4,
+			"four kits stack salves");
+	}
 	(cg, we) = game->newrunwith(cat, big 24,
 		"warden" :: "wayfarer" :: nil, "Bram" :: "Ily" :: nil);
 	t.assert(cg == nil && we != nil, "two-member party refused");

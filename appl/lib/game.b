@@ -126,6 +126,28 @@ newrun(cat: ref Data->Catalog, seed: big): (ref State, string)
 	return newrunwith(cat, seed, callings, names);
 }
 
+equipkit(c: ref Rules->Character, it: ref Rules->Item): int
+{
+	case it.slot {
+	"weapon" =>
+		if(c.weapon == ""){
+			c.weapon = it.id;
+			return 1;
+		}
+	"armor" =>
+		if(c.armor == ""){
+			c.armor = it.id;
+			return 1;
+		}
+	"charm" =>
+		if(c.charm == ""){
+			c.charm = it.id;
+			return 1;
+		}
+	}
+	return 0;
+}
+
 newrunwith(cat: ref Data->Catalog, seed: big,
 	callings, names: list of string): (ref State, string)
 {
@@ -167,8 +189,15 @@ newrunwith(cat: ref Data->Catalog, seed: big,
 		party[i] = ref Save->Member(
 			rulesmod->newcharacter(nm, c.name, c.stats, c.ability),
 			abils);
-		for(kl := c.kit; kl != nil; kl = tl kl)
-			bag = bagadd(bag, hd kl, 1);
+		for(kl := c.kit; kl != nil; kl = tl kl){
+			id := hd kl;
+			it := datamod->finditem(cat, id);
+			if(it == nil)
+				return (nil, "game: unknown kit item "+id);
+			if(!equipkit(party[i].c, it))
+				bag = bagadd(bag, id, 1);
+		}
+		recomputebonus(party[i].c, cat);
 		cl = tl cl;
 		nl = tl nl;
 	}

@@ -90,19 +90,23 @@ init(nil: ref Draw->Context, nil: list of string)
 			(g, e2) := game->newrun(cat, big 5);
 			t.assert(g != nil && e2 == nil, "new run");
 			if(g != nil && cmd != nil){
-				wi := findbag(g.run.bag, "iron-shard");
+				t.assertseq(g.run.party[0].c.weapon, "iron-shard",
+					"kit auto-equipped");
 				si := findbag(g.run.bag, "salve");
-				t.assert(wi >= 0 && si >= 0, "starter kit items");
+				t.assert(si >= 0, "salve in bag");
+				g.run.party[0].c.hp = 10;
+				t.assert(cmd->bagTap(g, Game->BAG_USE, si, 0) == nil,
+					"app use dispatch");
+				t.assert(g.run.party[0].c.hp > 10, "salve healed");
+				# Equip dispatch with a spare weapon.
+				g.run.party[0].c.weapon = "";
+				g.run.bag = ("iron-shard", 1) :: g.run.bag;
+				wi := findbag(g.run.bag, "iron-shard");
+				t.assert(wi >= 0, "spare weapon in bag");
 				t.assert(cmd->bagTap(g, Game->BAG_EQUIP, wi, 0) == nil,
 					"app equip dispatch");
 				t.assertseq(g.run.party[0].c.weapon, "iron-shard",
 					"equipped weapon");
-				g.run.party[0].c.hp = 10;
-				si = findbag(g.run.bag, "salve");
-				t.assert(si >= 0, "salve still in bag");
-				t.assert(cmd->bagTap(g, Game->BAG_USE, si, 0) == nil,
-					"app use dispatch");
-				t.assert(g.run.party[0].c.hp > 10, "salve healed");
 				st := ref Explore->Step(Explore->ENCOUNTER, 0, 1,
 					"", "grout-rat");
 				t.assert(game->startbattle(g, st) == nil,
