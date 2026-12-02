@@ -213,6 +213,25 @@ init(nil: ref Draw->Context, nil: list of string)
 	t.assert(ca != nil && ca.kind == C_START, "start tap");
 	t.assert(screen->tapCreate(cl, 0, 0) == nil, "create miss");
 
+	# Confirmation overlay.
+	cf := screen->confirmLayout(1024, 600);
+	t.assert(cf != nil, "confirm layout");
+	if(cf != nil){
+		t.asserteq(inrect(cf.header, 1024, 600), 1, "confirm header");
+		t.asserteq(inrect(cf.body, 1024, 600), 1, "confirm body");
+		t.asserteq(inrect(cf.yes, 1024, 600), 1, "confirm yes");
+		t.asserteq(inrect(cf.no, 1024, 600), 1, "confirm no");
+		t.asserteq(overlap(cf.yes, cf.no), 0, "confirm buttons separate");
+		b = draw9->new(1024, 600);
+		screen->drawConfirm(b, cf, "Save the current run?");
+		t.assert(len draw9->bytes(b) > 0, "confirm draws");
+		t.asserteq(screen->tapConfirm(cf, cf.yes.x+2, cf.yes.y+2), 1,
+			"confirm yes tap");
+		t.asserteq(screen->tapConfirm(cf, cf.no.x+2, cf.no.y+2), 0,
+			"confirm no tap");
+		t.asserteq(screen->tapConfirm(cf, 0, 0), -1, "confirm miss");
+	}
+
 	finish(t);
 }
 

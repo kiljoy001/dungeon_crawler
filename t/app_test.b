@@ -32,6 +32,7 @@ Cmd: module {
 	titleTapTest: fn(g: ref Game->State, w, h, row: int): int;
 	menuTapTest: fn(g: ref Game->State, dir: string, w, h, row: int): int;
 	pendingTest: fn(): ref Game->State;
+	confirmTapTest: fn(g: ref Game->State, w, h, choice: int): int;
 };
 
 ntext: con "schema=dialog\n"+
@@ -137,17 +138,25 @@ init(nil: ref Draw->Context, nil: list of string)
 				t.asserteq(cmd->titleTapTest(mg, 1024, 600, 1), 1,
 					"title continue enters explore");
 				t.asserteq(cmd->menuTapTest(mg, menuDir, 1024, 600, 0),
-					1, "menu save");
+					6, "menu save asks");
+				t.asserteq(cmd->confirmTapTest(mg, 1024, 600, 1), 1,
+					"confirm save");
 				t.assert(fileexists(menuDir+"/save.cur"),
 					"save file written");
 				mg.run.gold = 77;
 				t.asserteq(cmd->menuTapTest(mg, menuDir, 1024, 600, 1),
-					6, "menu load pending");
+					6, "menu load asks");
+				t.asserteq(cmd->confirmTapTest(mg, 1024, 600, 1), 8,
+					"confirm load pending");
 				lg := cmd->pendingTest();
 				t.assert(lg != nil, "loaded state");
 				if(lg != nil)
 					t.assert(lg.run.gold != 77,
 						"load restores saved gold");
+				t.asserteq(cmd->menuTapTest(mg, menuDir, 1024, 600, 0),
+					6, "menu save asks again");
+				t.asserteq(cmd->confirmTapTest(mg, 1024, 600, 0), 5,
+					"confirm no returns to menu");
 				mg.run.gold = 55;
 				t.asserteq(cmd->menuTapTest(mg, menuDir, 1024, 600, 2),
 					3, "menu new run opens create");

@@ -31,6 +31,7 @@ Vaultfall: module {
 	titleTapTest: fn(g: ref Game->State, w, h, row: int): int;
 	menuTapTest: fn(g: ref Game->State, dir: string, w, h, row: int): int;
 	pendingTest: fn(): ref Game->State;
+	confirmTapTest: fn(g: ref Game->State, w, h, choice: int): int;
 };
 
 stderr: ref Sys->FD;
@@ -47,6 +48,8 @@ dlg: ref Dialog->Runner;
 cat: ref Data->Catalog;
 nextgame: ref Game->State;
 quitting: int;
+confirmPrompt: string;
+confirmAction: int;
 picks: array of int;
 pnames: array of int;
 partysz: int;
@@ -61,7 +64,8 @@ dialogmod: Dialog;
 flowmod: Flow;
 battlemod: Battle;
 
-EXPLORE, BAG, LOG, BATTLE, DIALOG, PARTY, CREATE, TITLE, MENU: con iota;
+EXPLORE, BAG, LOG, BATTLE, DIALOG, PARTY, CREATE, TITLE, MENU, CONFIRM: con iota;
+CA_SAVE, CA_LOAD: con iota;
 
 BG:	con int 16r101018FF;
 CARD:	con int 16r202030FF;
@@ -278,6 +282,7 @@ modecode(): int
 	CREATE =>	return 3;
 	DIALOG =>	return 4;
 	MENU =>	return 5;
+	CONFIRM =>	return 6;
 	}
 	return 0;
 }
@@ -330,22 +335,10 @@ menuTap(g: ref Game->State, x, y, w, h: int)
 	row := uimod->menuAction(l, x, y);
 	case row {
 	Ui->M_SAVE =>
-		(sg, e) := game->menu(g, "save", savepath);
-		if(e != nil)
-			logmsg(e);
-		else{
-			mode = EXPLORE;
-			screens = nil;
-		}
+		askconfirm("Save the current run?", CA_SAVE);
 	Ui->M_LOAD =>
-		(ng, e) := game->menu(g, "load", savepath);
-		if(e != nil)
-			logmsg(e);
-		else{
-			nextgame = ng;
-			mode = EXPLORE;
-			screens = nil;
-		}
+		askconfirm("Load the last save?  Unsaved progress will be lost.",
+			CA_LOAD);
 	Ui->M_NEW =>
 		if(g != nil){
 			(sg, e) := game->menu(g, "save", savepath);
@@ -367,6 +360,58 @@ menuTap(g: ref Game->State, x, y, w, h: int)
 		}
 		quitting = 1;
 	}
+}
+
+askconfirm(prompt: string, action: int)
+{
+	confirmPrompt = prompt;
+	confirmAction = action;
+	pushscreen(CONFIRM);
+}
+
+confirmTap(g: ref Game->State, x, y, w, h: int)
+{
+	l := screenmod->confirmLayout(w, h);
+	r := screenmod->tapConfirm(l, x, y);
+	if(r < 0)
+		return;
+	if(r == 0){
+		popscreen();
+		return;
+	}
+	case confirmAction {
+	CA_SAVE =>
+		(sg, e) := game->menu(g, "save", savepath);
+		if(e != nil){
+			logmsg(e);
+			return;
+		}
+		mode = EXPLORE;
+		screens = nil;
+	CA_LOAD =>
+		(ng, e) := game->menu(g, "load", savepath);
+		if(e != nil){
+			logmsg(e);
+			return;
+		}
+		nextgame = ng;
+		mode = EXPLORE;
+		screens = nil;
+	}
+}
+
+confirmTapTest(g: ref Game->State, w, h, choice: int): int
+{
+	mode = CONFIRM;
+	l := screenmod->confirmLayout(w, h);
+	r := l.no;
+	if(choice == 1)
+		r = l.yes;
+	tap(g, ref Input->Event(Input->TAP, r.x+2, r.y+2, 0, 0, 0, 0, ""),
+		w, h);
+	if(nextgame != nil)
+		return 8;
+	return modecode();
 }
 
 titleTapTest(g: ref Game->State, w, h, row: int): int
@@ -401,7 +446,7 @@ menuTapTest(g: ref Game->State, dir: string, w, h, row: int): int
 	if(quitting)
 		return 7;
 	if(nextgame != nil)
-		return 6;
+		return 8;
 	return modecode();
 }
 
@@ -596,6 +641,10 @@ tap(g: ref Game->State, ev: ref Input->Event, w, h: int)
 		menuTap(g, ev.x, ev.y, w, h);
 		return;
 	}
+	if(mode == CONFIRM){
+		confirmTap(g, ev.x, ev.y, w, h);
+		return;
+	}
 	if(mode == CREATE){
 		createTap(ev.x, ev.y, w, h);
 		return;
@@ -726,6 +775,9 @@ redraw(fd: ref Sys->FD, b: ref Draw9->Batch, g: ref Game->State, w, h: int)
 		uimod->drawTitle(b, uimod->titleLayout(w, h));
 	else if(mode == MENU)
 		uimod->drawMenu(b, uimod->menuLayout(w, h), -1);
+	else if(mode == CONFIRM)
+		screenmod->drawConfirm(b, screenmod->confirmLayout(w, h),
+			confirmPrompt);
 	else if(mode == CREATE)
 		screenmod->drawCreate(b,
 			screenmod->createLayout(w, h, partysz),

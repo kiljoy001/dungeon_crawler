@@ -1529,13 +1529,13 @@ deviations from the sections above, for review:
   opens a dialog.  In play, the MENU button and the `menu` key open
   `Ui.menuLayout`; Save writes the run, Load replaces the state, New
   run reopens `CREATE`, and Quit leaves the input loop.  `menu` no
-  longer saves directly, and Back closes the menu.  Quit and New run
-  autosave the current run first; a failed save leaves the menu open.
+  longer saves directly, and Back closes the menu.  Save and Load first
+  show a Yes/No confirmation (`Screen.confirmLayout`); No returns to the
+  menu.  Quit and New run autosave the current run first; a failed save
+  leaves the menu open.
 
 ### 12.1 Still open
 
-- **Menu confirmations.**  Save and Load still act immediately with no
-  overwrite or confirmation prompt; Quit and New run autosave first.
 - **Creation polish.**  The screen uses a fixed seed, has no
   confirmation step, and does not show the calling kit.
 - **Kits are bag-only.**  `Game.newrunwith` merges each calling's kit

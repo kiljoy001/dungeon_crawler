@@ -411,6 +411,55 @@ tapCreate(l: ref CreateLayout, x, y: int): ref CreateAction
 	return nil;
 }
 
+confirmLayout(w, h: int): ref ConfirmLayout
+{
+	if(w < 1) w = 1;
+	if(h < 1) h = 1;
+	hh := clamp(h/14, 28, 44);
+	header := rect(0, 0, w, hh);
+	bw := w*2/3;
+	if(bw < 220)
+		bw = w-20;
+	if(bw < 1)
+		bw = 1;
+	bh := clamp(h/3, 120, 220);
+	bx := (w-bw)/2;
+	by := (h-bh)/2;
+	body := rect(bx, by, bw, bh);
+	g := 10;
+	bwid := (bw - 3*g)/2;
+	if(bwid < 1)
+		bwid = 1;
+	yes := rect(bx+g, by+bh-54, bwid, 40);
+	no := rect(yes.x+bwid+g, yes.y, bwid, 40);
+	return ref ConfirmLayout(w, h, header, body, yes, no);
+}
+
+drawConfirm(b: ref d9->Batch, l: ref ConfirmLayout, prompt: string)
+{
+	inits();
+	if(b == nil || l == nil)
+		return;
+	d9->rect(b, 0, 0, l.w, l.h, BG);
+	d9->rect(b, 0, 0, l.w, l.header.h, ACCENT);
+	d9->text(b, 10, 8, 2, FG, "CONFIRM");
+	d9->rect(b, l.body.x, l.body.y, l.body.w, l.body.h, CARD);
+	d9->text(b, l.body.x+12, l.body.y+16, 1, FG, prompt);
+	drawButton(b, l.yes, "YES");
+	drawButton(b, l.no, "NO");
+}
+
+tapConfirm(l: ref ConfirmLayout, x, y: int): int
+{
+	if(l == nil)
+		return -1;
+	if(inrect(l.yes, x, y))
+		return 1;
+	if(inrect(l.no, x, y))
+		return 0;
+	return -1;
+}
+
 battleLayout(w, h: int): ref BattleLayout
 {
 	if(w < 1) w = 1;

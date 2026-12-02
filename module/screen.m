@@ -61,6 +61,12 @@ Screen: module
 		kind, index: int;
 	};
 
+	ConfirmLayout: adt
+	{
+		w, h: int;
+		header, body, yes, no: Rect;
+	};
+
 	BattleLayout: adt
 	{
 		w, h: int;
@@ -93,6 +99,11 @@ Screen: module
 			cat: ref Data->Catalog, picks, pnames: array of int,
 			rows: int);
 	tapCreate:	fn(l: ref CreateLayout, x, y: int): ref CreateAction;
+
+	confirmLayout:	fn(w, h: int): ref ConfirmLayout;
+	drawConfirm:	fn(b: ref Draw9->Batch, l: ref ConfirmLayout,
+			prompt: string);
+	tapConfirm:	fn(l: ref ConfirmLayout, x, y: int): int;
 
 	battleLayout:	fn(w, h: int): ref BattleLayout;
 	drawBattle:	fn(b: ref Draw9->Batch, l: ref BattleLayout,
