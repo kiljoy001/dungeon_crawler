@@ -105,6 +105,17 @@ init(nil: ref Draw->Context, nil: list of string)
 		}
 	}
 
+	# A one-node runner for generated text.
+	r = dialog->single("A rumor from the stair.");
+	t.assert(r != nil, "single runner");
+	if(r != nil){
+		t.assertseq(dialog->text(r), "A rumor from the stair.",
+			"single text");
+		t.assert(dialog->choices(r) == nil, "single choices");
+		t.assert(dialog->advance(r) == nil, "single advance");
+		t.asserteq(dialog->done(r), 1, "single done");
+	}
+
 	finish(t);
 }
 

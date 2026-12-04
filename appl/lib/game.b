@@ -203,7 +203,7 @@ newrunwith(cat: ref Data->Catalog, seed: big,
 	}
 	run := ref Save->Run(seed, rngmod->save(rng), 0, fl.id,
 		walk.x, walk.y, walk.steps, walk.calm, 0, big 0,
-		party, bag, walk.state :: nil);
+		party, bag, walk.state :: nil, nil);
 	return (ref State(cat, run, walk, rng, nil, nil, nil), nil);
 }
 

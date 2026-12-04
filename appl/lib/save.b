@@ -139,6 +139,13 @@ appendmember(a: array of ref Member, m: ref Member): array of ref Member
 	return n;
 }
 
+appendrumor(l: list of ref Rumor, r: ref Rumor): list of ref Rumor
+{
+	if(l == nil)
+		return r :: nil;
+	return hd l :: appendrumor(tl l, r);
+}
+
 appendstack(l: list of (string, int), x: (string, int)): list of (string, int)
 {
 	if(l == nil)
@@ -248,6 +255,17 @@ encode(r: ref Run): string
 		put(e, "bossdone", string f.bossdone);
 		tab.entries = appendentry(tab.entries, e);
 	}
+	for(rl := r.rumors; rl != nil; rl = tl rl){
+		rr := hd rl;
+		e := newentry();
+		put(e, "kind", "rumor");
+		put(e, "npcid", rr.npcid);
+		put(e, "topic", rr.topic);
+		put(e, "text", rr.text);
+		put(e, "rkind", string rr.kind);
+		put(e, "truth", string rr.truth);
+		tab.entries = appendentry(tab.entries, e);
+	}
 	return vtab->serialise(tab);
 }
 
@@ -354,6 +372,20 @@ decode(text: string): (ref Run, string)
 				splitints(vtab->get(e, "cleared")),
 				atoi(vtab->get(e, "bossdone"))));
 	}
+	rumors: list of ref Rumor;
+	for(l = tab.entries; l != nil; l = tl l){
+		e := hd l;
+		if(vtab->get(e, "kind") != "rumor")
+			continue;
+		npcid := vtab->get(e, "npcid");
+		text := vtab->get(e, "text");
+		if(npcid == "" || text == "")
+			return (nil, "save: bad rumor");
+		rumors = appendrumor(rumors,
+			ref Rumor(npcid, vtab->get(e, "topic"), text,
+				atoi(vtab->get(e, "rkind")),
+				atoi(vtab->get(e, "truth"))));
+	}
 	floor := vtab->get(meta, "floor");
 	if(floor == "")
 		return (nil, "save: no current floor");
@@ -364,7 +396,7 @@ decode(text: string): (ref Run, string)
 		atoi(vtab->get(meta, "steps")), atoi(vtab->get(meta, "calmsteps")),
 		atoi(vtab->get(meta, "complete")),
 		big vtab->get(meta, "playtime"),
-		party, bag, floors), nil);
+		party, bag, floors, rumors), nil);
 }
 
 # ---- files --------------------------------------------------------

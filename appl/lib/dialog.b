@@ -103,6 +103,12 @@ loadtext(text, start: string): (ref Runner, string)
 	return (ref Runner(nodes, cur, cur.id :: nil, 0), nil);
 }
 
+single(text: string): ref Runner
+{
+	n := ref Node("single", text, "", nil);
+	return ref Runner(n :: nil, n, "single" :: nil, 0);
+}
+
 text(r: ref Runner): string
 {
 	if(r == nil || r.cur == nil)

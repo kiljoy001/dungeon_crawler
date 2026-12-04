@@ -13,6 +13,12 @@ Save: module
 		abilities: list of string;
 	};
 
+	Rumor: adt
+	{
+		npcid, topic, text: string;
+		kind, truth: int;
+	};
+
 	Run: adt
 	{
 		seed: big;
@@ -24,6 +30,7 @@ Save: module
 		party: array of ref Member;
 		bag: list of (string, int);
 		floors: list of ref Explore->FloorState;
+		rumors: list of ref Rumor;
 	};
 
 	encode:	fn(r: ref Run): string;

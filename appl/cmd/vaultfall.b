@@ -7,6 +7,10 @@ include "draw.m";
 
 include "game.m";
 
+include "rumor.m";
+
+include "rumor9p.m";
+
 include "draw9.m";
 
 include "input.m";
@@ -29,6 +33,7 @@ Vaultfall: module {
 	createTest: fn(): ref Game->State;
 	createCycleTest: fn(): int;
 	createSeedTest: fn(): int;
+	rumorTest: fn(g: ref Game->State): int;
 	titleTapTest: fn(g: ref Game->State, w, h, row: int): int;
 	menuTapTest: fn(g: ref Game->State, dir: string, w, h, row: int): int;
 	pendingTest: fn(): ref Game->State;
@@ -65,6 +70,9 @@ bui: BattleUI;
 dialogmod: Dialog;
 flowmod: Flow;
 battlemod: Battle;
+rumor: Rumor;
+rumor9p: Rumor9P;
+rumoraddr: string;
 
 EXPLORE, BAG, LOG, BATTLE, DIALOG, PARTY, CREATE, TITLE, MENU, CONFIRM: con iota;
 CA_SAVE, CA_LOAD: con iota;
@@ -110,6 +118,8 @@ init(nil: ref Draw->Context, args: list of string)
 			datadir = a[6:];
 		else if(len a > 6 && a[0:6] == "-save=")
 			savepath = a[6:];
+		else if(len a > 7 && a[0:7] == "-rumor=")
+			rumoraddr = a[7:];
 	}
 	data = load Data Data->PATH;
 	game = load Game Game->PATH;
@@ -120,6 +130,10 @@ init(nil: ref Draw->Context, args: list of string)
 	bui = load BattleUI BattleUI->PATH;
 	uimod = load Ui Ui->PATH;
 	screenmod = load Screen Screen->PATH;
+	rumor = load Rumor Rumor->PATH;
+	rumor9p = load Rumor9P Rumor9P->PATH;
+	if(rumoraddr == "")
+		rumoraddr = getenv("VAULT_RUMOR9P");
 	if(data == nil || game == nil || draw9 == nil || input == nil ||
 		flowmod == nil || battlemod == nil || bui == nil ||
 		uimod == nil || screenmod == nil){
@@ -285,6 +299,139 @@ createSeedTest(): int
 	if(a == nil || b == nil)
 		return 0;
 	if(a.run.seed == b.run.seed)
+		return 0;
+	return 1;
+}
+
+getenv(name: string): string
+{
+	fd := sys->open("/env/"+name, Sys->OREAD);
+	if(fd == nil)
+		return "";
+	buf := array[512] of byte;
+	n := sys->read(fd, buf, len buf);
+	if(n <= 0)
+		return "";
+	s := string buf[0:n];
+	while(len s > 0 && (s[len s-1] == '\n' || s[len s-1] == ' ' ||
+		s[len s-1] == '\t'))
+		s = s[0:len s-1];
+	return s;
+}
+
+partysummary(g: ref Game->State): string
+{
+	if(g == nil || g.run == nil)
+		return "";
+	out := "";
+	for(i := 0; i < len g.run.party; i++){
+		m := g.run.party[i];
+		if(m == nil || m.c == nil)
+			continue;
+		if(out != "")
+			out += ", ";
+		out += m.c.name+" "+string m.c.level;
+	}
+	return out;
+}
+
+findrumor(g: ref Game->State, npcid: string): ref Save->Rumor
+{
+	if(g == nil || g.run == nil)
+		return nil;
+	for(l := g.run.rumors; l != nil; l = tl l)
+		if((hd l).npcid == npcid)
+			return hd l;
+	return nil;
+}
+
+makerumor(g: ref Game->State): ref Rumor->Record
+{
+	if(g == nil || g.run == nil || g.walk == nil || cat == nil ||
+		rumor == nil)
+		return nil;
+	npc := data->npcfor(cat, g.walk.f.id);
+	if(npc == nil)
+		return nil;
+	old := findrumor(g, npc.id);
+	if(old != nil)
+		return ref Rumor->Record(old.npcid, old.topic, old.text,
+			old.kind, old.truth);
+	(t, truth) := rumor->choose(cat, g.walk, g.rng);
+	if(t == nil)
+		return nil;
+	text := "";
+	if(rumoraddr != "" && rumor9p != nil){
+		(tx, err) := rumor9p->ask(rumoraddr,
+			rumor->world(cat, g.walk, t, truth, npc,
+				partysummary(g)),
+			npc.voice, rumor->request(t, npc));
+		if(err == nil && len tx > 0)
+			text = tx;
+	}
+	if(text == "")
+		text = rumor->fallback(cat, t, truth);
+	rec := rumor->record(npc.id, t, truth, text);
+	g.run.rumors = (ref Save->Rumor(rec.npcid, rec.topic, rec.text,
+		rec.kind, rec.truth)) :: g.run.rumors;
+	return rec;
+}
+
+startrumor(g: ref Game->State)
+{
+	rec := makerumor(g);
+	if(rec == nil){
+		logmsg("no one here");
+		return;
+	}
+	npc := data->npcfor(cat, g.walk.f.id);
+	name := "stranger";
+	if(npc != nil)
+		name = npc.name;
+	if(dialogmod == nil)
+		dialogmod = load Dialog Dialog->PATH;
+	if(dialogmod == nil){
+		logmsg("dialog module missing");
+		return;
+	}
+	dlg = dialogmod->single(name+": "+rec.text);
+	pushscreen(DIALOG);
+}
+
+inspectat(g: ref Game->State)
+{
+	if(g == nil || g.walk == nil)
+		return;
+	y := g.walk.y;
+	x := g.walk.x;
+	if(y >= 0 && y < len g.walk.rows && x >= 0 &&
+		x < len g.walk.rows[y] && g.walk.rows[y][x] == 'E')
+		startrumor(g);
+	else
+		logmsg("inspect");
+}
+
+rumorTest(g: ref Game->State): int
+{
+	if(g == nil || cat == nil || rumor == nil)
+		return 0;
+	savedaddr := rumoraddr;
+	rumoraddr = "";
+	g.run.rumors = nil;
+	rec := makerumor(g);
+	if(rec == nil || len rec.text == 0){
+		rumoraddr = savedaddr;
+		return 0;
+	}
+	if(g.run.rumors == nil){
+		rumoraddr = savedaddr;
+		return 0;
+	}
+	rec2 := makerumor(g);
+	rumoraddr = savedaddr;
+	if(rec2 == nil || len g.run.rumors != 1)
+		return 0;
+	if(rec2.text != rec.text)
 		return 0;
 	return 1;
 }
@@ -694,7 +841,7 @@ tap(g: ref Game->State, ev: ref Input->Event, w, h: int)
 		Ui->A_MENU =>
 			pushscreen(MENU);
 		Ui->A_INSPECT =>
-			logmsg("inspect");
+			inspectat(g);
 		}
 		return;
 	}

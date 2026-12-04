@@ -1,0 +1,143 @@
+implement RumorTest;
+
+include "sys.m";
+	sys: Sys;
+
+include "draw.m";
+
+include "testing.m";
+	testing: Testing;
+	T: import testing;
+
+include "data.m";
+	data: Data;
+
+include "explore.m";
+	explore: Explore;
+
+	rngmod: Rng;
+
+include "rumor.m";
+	ru: Rumor;
+	Topic: import ru;
+	Record: import ru;
+	FLOOR, FEATURE, ITEM, ENEMY, STAIR, GOLD: import ru;
+
+RumorTest: module {
+	init: fn(ctxt: ref Draw->Context, args: list of string);
+};
+
+stderr: ref Sys->FD;
+cat: ref Data->Catalog;
+
+init(nil: ref Draw->Context, nil: list of string)
+{
+	sys = load Sys Sys->PATH;
+	stderr = sys->fildes(2);
+	testing = load Testing Testing->PATH;
+	data = load Data Data->PATH;
+	explore = load Explore Explore->PATH;
+	rngmod = load Rng Rng->PATH;
+	ru = load Rumor Rumor->PATH;
+	if(testing == nil || data == nil || explore == nil ||
+		rngmod == nil || ru == nil){
+		sys->fprint(stderr, "rumor_test: cannot load a module: %r\n");
+		raise "fail:load";
+	}
+	testing->init();
+	t := testing->newT("rumor");
+	(cat, err) := data->loaddir("/data");
+	if(err != nil){
+		t.assert(0, "load /data: "+err);
+		finish(t);
+		return;
+	}
+	fl := tofloor(data->findfloor(cat, "upper-stair"));
+	t.assert(fl != nil, "floor");
+	if(fl == nil){
+		finish(t);
+		return;
+	}
+	walk := explore->new(fl);
+	npc := data->npcfor(cat, fl.id);
+	t.assert(npc != nil, "floor npc");
+
+	# Same seed gives the same topic and truth.
+	(t1, q1) := ru->choose(cat, walk, rngmod->new(big 7));
+	(t2, q2) := ru->choose(cat, walk, rngmod->new(big 7));
+	t.assert(t1 != nil && t2 != nil, "topics chosen");
+	if(t1 != nil && t2 != nil){
+		t.asserteq(t1.kind, t2.kind, "topic kind deterministic");
+		t.assertseq(t1.id, t2.id, "topic id deterministic");
+		t.asserteq(q1, q2, "truth deterministic");
+	}
+	if(t1 != nil){
+		t.assert(t1.kind >= FLOOR && t1.kind <= GOLD, "topic kind range");
+		t.assert(q1 == 0 || q1 == 1, "truth is boolean");
+		t.assert(len ru->kindname(t1.kind) > 0, "kind has a name");
+		w := ru->world(cat, walk, t1, q1, npc, "Warden 1");
+		t.assert(len w > 0, "world text");
+		t.assert(findsub(w, "Topic:") >= 0, "world names topic");
+		t.assert(findsub(w, "Directive:") >= 0, "world has directive");
+		if(npc != nil){
+			req := ru->request(t1, npc);
+			t.assert(findsub(req, npc.name) >= 0, "request names npc");
+		}
+		fb := ru->fallback(cat, t1, q1);
+		t.assert(len fb > 0, "fallback text");
+		t.assert(findsub(fb, t1.name) >= 0, "fallback names topic");
+		rec := ru->record("npc", t1, q1, fb);
+		t.assert(rec != nil, "record");
+		if(rec != nil){
+			t.assertseq(rec.text, fb, "record keeps text");
+			t.assertseq(rec.topic, t1.name, "record topic");
+			t.asserteq(rec.truth, q1, "record truth");
+		}
+	}
+
+	# Every kind has a true and a false template that substitutes the name.
+	kinds := array[] of {FLOOR, FEATURE, ITEM, ENEMY, STAIR, GOLD};
+	for(i := 0; i < len kinds; i++)
+		for(tr := 0; tr <= 1; tr++){
+			tp := ref Topic(kinds[i], "test-id", "the test thing");
+			fb := ru->fallback(cat, tp, tr);
+			t.assert(len fb > 0, "fallback kind "+string kinds[i]);
+			t.assert(findsub(fb, "the test thing") >= 0,
+				"fallback substitutes name");
+		}
+
+	# Different seed still yields a valid choice.
+	(t3, q3) := ru->choose(cat, walk, rngmod->new(big 8));
+	t.assert(t3 != nil, "second seed topic");
+	t.assert(q3 == 0 || q3 == 1, "second seed truth");
+
+	finish(t);
+}
+
+tofloor(f: ref Data->Floor): ref Explore->Floor
+{
+	if(f == nil)
+		return nil;
+	return ref Explore->Floor(f.id, f.name, f.depth, f.width, f.height,
+		f.rate, f.calm, f.encounters, f.fixedgroup, f.chests, f.boss, f.map);
+}
+
+findsub(s, p: string): int
+{
+	if(len p == 0)
+		return 0;
+	for(i := 0; i + len p <= len s; i++)
+		if(s[i:i+len p] == p)
+			return i;
+	return -1;
+}
+
+finish(t: ref T)
+{
+	if(testing->done(t)){
+		testing->summary(1, 0, 0);
+		return;
+	}
+	testing->summary(1, 1, 0);
+	raise "fail:rumor tests failed";
+}

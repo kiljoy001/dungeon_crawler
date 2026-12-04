@@ -53,7 +53,9 @@ stats and the magic/psycho pools, and saves between floors.**
 
 ### Non-goals for v1
 
-- No NPC dialogue, shops, quests, crafting, stealth or overworld.
+- No scripted NPC dialogue, shops, quests, crafting, stealth or
+  overworld.  The only NPC speech is the engine-backed rumor system in
+  §13.
 - No audio.
 - No sprite or image assets.
 - No mid-battle save.
@@ -1537,9 +1539,22 @@ deviations from the sections above, for review:
   show a Yes/No confirmation (`Screen.confirmLayout`); No returns to the
   menu.  Quit and New run autosave the current run first; a failed save
   leaves the menu open.
+- **Rumor NPCs are engine-first.**  `Rumor.choose` consumes the run RNG
+  in a fixed order (kind, selection, truth), and `Rumor.world` /
+  `Rumor.request` are pure text.  `data/rumors.tab` phrases the same
+  topic/truth offline.  The app talks to `bitnet9p` over one per-session
+  9P mount (`Rumor9P`), and `Save.Run` carries the verbatim words.  The
+  NPC waits at the floor entrance; tapping the player's own cell talks.
 
 ### 12.1 Still open
 
+- **Live 9P verification.**  No reachable `bitnet9p` was configured, so
+  the fallback path is verified headlessly.  A live narrator check and
+  a server-side transcript remain.
+- **Rumor surface.**  One entrance NPC per floor, one reused rumor per
+  NPC, and no rumor log/history screen.
+- **9P timeout.**  `Rumor9P` has no explicit connect/read timeout beyond
+  the dial/transport; a black-holed address can stall the app.
 - **Creation confirmation.**  Begin starts the run immediately; there
   is no final review/confirm step.
 - **Validation depth.**  Required columns, duplicate ids, calling stat
@@ -1553,4 +1568,72 @@ deviations from the sections above, for review:
 - **Balance.**  Encounter rate/calm, calling spreads and kit contents
   remain starting guesses pending playtesting.
 - **Old saves.**  Existing saves keep their stored party and bag; there
-  is no re-kit or migration path to the new calling kits.
+  is no re-kit or migration path to the new calling kits.  Rumor
+  entries are optional and old saves decode with an empty rumor list.
+
+## 13. Rumor NPCs over 9P
+
+The v1 non-goal "no NPC dialogue" is lifted for one case only: a rumor
+NPC whose words are phrased by a small LLM.  The engine remains the sole
+authority on what is true.  The model describes; it never decides.
+
+### 13.1 Truth first
+
+When the player talks to an NPC, the engine draws two values from the
+run RNG in a fixed order, before any network work:
+
+1. a topic from real run state -- the current floor, a visible floor
+   feature (chest, fixed encounter, stairs, boss), an item from the
+   catalog, an enemy from the catalog, or the vault's gold;
+2. whether the rumor is true (60%).
+
+For a true rumor the topic is a real object and the wording points at
+it; nothing is planted later.  For a false rumor nothing is planted, and
+nothing may later be changed to make the lie true.  Truth is stored as
+engine state, never parsed from generated text.
+
+The RNG order is fixed: kind roll, selection roll when the topic kind
+has a list, truth roll.  The same seed and action script therefore pick
+the same topic and truth.  The generated wording is the one explicitly
+non-deterministic input; it is saved verbatim.
+
+### 13.2 Model boundary
+
+The client pins a compact world snapshot (floor, position, party, topic,
+truth directive) and a persona chosen from `data/npcs.tab` into
+`/world`, sets `/ctl sys` to the persona, writes the talk request to
+`/prompt`, and reads `/stream`.  The prompt and world text are pure
+headless functions in `Rumor`; only the app layer opens the 9P
+connection.
+
+Generated text is display text only.  It is never parsed, classified or
+used to mutate state.  The rumor record stores the exact words, so a
+reload shows the same line and does not call the model again for that
+NPC.
+
+### 13.3 Placement
+
+The smallest option that fits the current explore model is a stranger at
+the floor entrance.  The entrance is the one guaranteed safe cell; the
+player starts there, and tapping their own cell (the existing inspect
+gesture) talks to the NPC instead of inspecting.  No new map tile, no
+new panel button and no new movement rule are needed.  `data/npcs.tab`
+maps an NPC to a floor id or `any`.
+
+### 13.4 Offline fallback
+
+The server address comes from the app's environment
+(`/env/VAULT_RUMOR9P`) or a `-rumor=` app argument.  If it is empty or
+the connection/mount/prompt fails, the same topic and truth are phrased
+from `data/rumors.tab`, a libtab table of templates keyed by topic kind
+and truth.  The fallback uses the same engine roll, so the game is fully
+playable with the server down.  The fallback never changes truth.
+
+### 13.5 Saves
+
+`Save.Run` gains an optional `rumors` list of records
+(`npcid`, `topic`, `text`, `truth`, `kind`).  Each record is encoded as
+an additional `kind=rumor` entry.  Old saves have no such entries and
+decode with an empty list, so the existing party/bag/floors contract is
+unchanged.  A rumor for an NPC is reused from the save; it is not
+regenerated on load.

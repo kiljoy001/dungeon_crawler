@@ -30,6 +30,7 @@ Cmd: module {
 	createTest: fn(): ref Game->State;
 	createCycleTest: fn(): int;
 	createSeedTest: fn(): int;
+	rumorTest: fn(g: ref Game->State): int;
 	titleTapTest: fn(g: ref Game->State, w, h, row: int): int;
 	menuTapTest: fn(g: ref Game->State, dir: string, w, h, row: int): int;
 	pendingTest: fn(): ref Game->State;
@@ -133,6 +134,8 @@ init(nil: ref Draw->Context, nil: list of string)
 				"creation cycle skips used callings");
 			t.asserteq(cmd->createSeedTest(), 1,
 				"creation seeds differ");
+			t.asserteq(cmd->rumorTest(ng), 1,
+				"app rumor fallback");
 			(mg, me) := game->newrun(cat, big 31);
 			t.assert(mg != nil && me == nil, "menu run");
 			if(mg != nil){

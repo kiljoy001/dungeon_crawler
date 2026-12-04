@@ -38,6 +38,17 @@ Data: module
 		id, name: string;
 	};
 
+	NPC: adt
+	{
+		id, name, voice, where, text: string;
+	};
+
+	RumorTemplate: adt
+	{
+		id, kind, text: string;
+		truth: int;
+	};
+
 	Floor: adt
 	{
 		id, name: string;
@@ -59,11 +70,15 @@ Data: module
 		encounters: list of ref Encounter;
 		callings: list of ref Calling;
 		names: list of ref Name;
+		npcs: list of ref NPC;
+		rumors: list of ref RumorTemplate;
 	};
 
 	loadtext:	fn(abilities, effects, items, enemies: string): (ref Catalog, string);
 	loadtextfull:	fn(abilities, effects, items, enemies, floors, encounters,
 			callings, names: string): (ref Catalog, string);
+	loadnpctext:	fn(cat: ref Catalog, npctext, rumorText: string):
+			(ref Catalog, string);
 	loaddir:	fn(dir: string): (ref Catalog, string);
 	check:	fn(cat: ref Catalog): string;
 
@@ -75,6 +90,8 @@ Data: module
 	findencounter:	fn(cat: ref Catalog, id: string): ref Encounter;
 	findcalling:	fn(cat: ref Catalog, id: string): ref Calling;
 	findname:	fn(cat: ref Catalog, id: string): ref Name;
+	findnpc:	fn(cat: ref Catalog, id: string): ref NPC;
+	npcfor:	fn(cat: ref Catalog, floor: string): ref NPC;
 
 	callingcount:	fn(cat: ref Catalog): int;
 	callingat:	fn(cat: ref Catalog, i: int): ref Calling;

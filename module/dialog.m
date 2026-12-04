@@ -19,6 +19,7 @@ Dialog: module
 	# Text is a libtab document with schema=dialog and columns id,
 	# text, next, choices.  choices is space-separated label:node.
 	loadtext:	fn(text, start: string): (ref Runner, string);
+	single:	fn(text: string): ref Runner;
 	text:	fn(r: ref Runner): string;
 	choices:	fn(r: ref Runner): list of string;
 	choose:	fn(r: ref Runner, index: int): string;

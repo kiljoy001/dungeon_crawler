@@ -43,6 +43,20 @@ appendcalling(l: list of ref Calling, c: ref Calling): list of ref Calling
 	return hd l :: appendcalling(tl l, c);
 }
 
+appendnpc(l: list of ref NPC, n: ref NPC): list of ref NPC
+{
+	if(l == nil)
+		return n :: nil;
+	return hd l :: appendnpc(tl l, n);
+}
+
+appendrumor(l: list of ref RumorTemplate, r: ref RumorTemplate): list of ref RumorTemplate
+{
+	if(l == nil)
+		return r :: nil;
+	return hd l :: appendrumor(tl l, r);
+}
+
 reverse(l: list of string): list of string
 {
 	out: list of string;
@@ -528,6 +542,59 @@ parsecalling(e: ref Vtab->Entry): ref Calling
 		vtab->get(e, "text"));
 }
 
+parsenpc(e: ref Vtab->Entry): ref NPC
+{
+	return ref NPC(vtab->get(e, "id"), vtab->get(e, "name"),
+		vtab->get(e, "voice"), vtab->get(e, "where"),
+		vtab->get(e, "text"));
+}
+
+parserumor(e: ref Vtab->Entry): ref RumorTemplate
+{
+	return ref RumorTemplate(vtab->get(e, "id"), vtab->get(e, "kind"),
+		vtab->get(e, "text"), parseint(vtab->get(e, "truth"), 0));
+}
+
+rumorkind(s: string): int
+{
+	case s {
+	"floor" or "feature" or "item" or "enemy" or "stair" or "gold" =>
+		return 1;
+	}
+	return 0;
+}
+
+loadnpctext(cat: ref Catalog, npctext, rumorText: string): (ref Catalog, string)
+{
+	inits();
+	if(cat == nil)
+		return (nil, "nil catalog");
+	if(len npctext > 0){
+		nt := vtab->parse(npctext);
+		if(nt == nil)
+			return (nil, "npcs: no schema");
+		cerr := requirecols(nt, "npcs", "id name voice where text");
+		if(cerr != nil)
+			return (nil, cerr);
+		for(el := nt.entries; el != nil; el = tl el)
+			cat.npcs = appendnpc(cat.npcs, parsenpc(hd el));
+	}
+	if(len rumorText > 0){
+		rt := vtab->parse(rumorText);
+		if(rt == nil)
+			return (nil, "rumors: no schema");
+		cerr := requirecols(rt, "rumors", "id kind truth text");
+		if(cerr != nil)
+			return (nil, cerr);
+		for(el := rt.entries; el != nil; el = tl el)
+			cat.rumors = appendrumor(cat.rumors, parserumor(hd el));
+	}
+	err := check(cat);
+	if(err != nil)
+		return (nil, err);
+	return (cat, nil);
+}
+
 loadtext(abilitytext, effecttext, itemtext, enemytext: string): (ref Catalog, string)
 {
 	inits();
@@ -545,7 +612,7 @@ loadtextfull(abilitytext, effecttext, itemtext, enemytext, floortext,
 	if(sys == nil || vtab == nil)
 		return (nil, "cannot load Sys or Vtab");
 
-	cat := ref Catalog(nil, nil, nil, nil, nil, nil, nil, nil);
+	cat := ref Catalog(nil, nil, nil, nil, nil, nil, nil, nil, nil, nil);
 	at := vtab->parse(abilitytext);
 	et := vtab->parse(effecttext);
 	it := vtab->parse(itemtext);
@@ -682,7 +749,14 @@ loaddir(dir: string): (ref Catalog, string)
 	if(ce != nil) return (nil, ce);
 	(nm, nme) := readfile(d+"names.tab");
 	if(nme != nil) return (nil, nme);
-	return loadtextfull(ab, ef, it, en, fl, xc, cl, nm);
+	(npc, npce) := readfile(d+"npcs.tab");
+	if(npce != nil) return (nil, npce);
+	(rum, rume) := readfile(d+"rumors.tab");
+	if(rume != nil) return (nil, rume);
+	(cat, err) := loadtextfull(ab, ef, it, en, fl, xc, cl, nm);
+	if(err != nil)
+		return (nil, err);
+	return loadnpctext(cat, npc, rum);
 }
 
 dupcheck(seen: list of string, id, kind: string): string
@@ -781,6 +855,32 @@ check(cat: ref Catalog): string
 		if(duperr != nil)
 			return duperr;
 		seenids = n.id :: seenids;
+	}
+
+	seenids = nil;
+	for(nl2 := cat.npcs; nl2 != nil; nl2 = tl nl2){
+		n2 := hd nl2;
+		if(n2.id == "" || n2.name == "" || n2.voice == "" ||
+			n2.where == "")
+			return "npc with empty field";
+		duperr = dupcheck(seenids, n2.id, "npc");
+		if(duperr != nil)
+			return duperr;
+		seenids = n2.id :: seenids;
+	}
+	seenids = nil;
+	for(rml := cat.rumors; rml != nil; rml = tl rml){
+		r2 := hd rml;
+		if(r2.id == "" || r2.text == "")
+			return "rumor with empty field";
+		if(!rumorkind(r2.kind))
+			return "rumor "+r2.id+": unknown kind "+r2.kind;
+		if(r2.truth != 0 && r2.truth != 1)
+			return "rumor "+r2.id+": truth must be 0 or 1";
+		duperr = dupcheck(seenids, r2.id, "rumor");
+		if(duperr != nil)
+			return duperr;
+		seenids = r2.id :: seenids;
 	}
 
 	seenids = nil;
@@ -972,6 +1072,29 @@ findname(cat: ref Catalog, id: string): ref Name
 		return nil;
 	for(l := cat.names; l != nil; l = tl l)
 		if((hd l).id == id)
+			return hd l;
+	return nil;
+}
+
+findnpc(cat: ref Catalog, id: string): ref NPC
+{
+	if(cat == nil)
+		return nil;
+	for(l := cat.npcs; l != nil; l = tl l)
+		if((hd l).id == id)
+			return hd l;
+	return nil;
+}
+
+npcfor(cat: ref Catalog, floor: string): ref NPC
+{
+	if(cat == nil)
+		return nil;
+	for(l := cat.npcs; l != nil; l = tl l)
+		if((hd l).where == floor)
+			return hd l;
+	for(l = cat.npcs; l != nil; l = tl l)
+		if((hd l).where == "any")
 			return hd l;
 	return nil;
 }

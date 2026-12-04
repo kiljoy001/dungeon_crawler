@@ -108,6 +108,16 @@ init(nil: ref Draw->Context, nil: list of string)
 	t.assert(bram != nil, "find name id");
 	if(bram != nil)
 		t.assertseq(bram.name, "Bram", "name id maps to text");
+	t.asserteq(len cat.npcs, 4, "four npcs");
+	t.asserteq(len cat.rumors, 12, "twelve rumor templates");
+	wardennpc := data->npcfor(cat, "upper-stair");
+	t.assert(wardennpc != nil, "npc for upper stair");
+	if(wardennpc != nil)
+		t.assertseq(wardennpc.id, "stair-warden", "floor npc id");
+	stranger := data->npcfor(cat, "no-such-floor");
+	t.assert(stranger != nil, "any-floor npc");
+	if(stranger != nil)
+		t.assertseq(stranger.where, "any", "any-floor npc where");
 
 	lance := data->findability(cat, "ember-lance");
 	t.assert(lance != nil, "find ember lance");

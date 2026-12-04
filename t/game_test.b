@@ -69,7 +69,7 @@ init(nil: ref Draw->Context, nil: list of string)
 	rs := rng->new(big 77);
 	st := rng->save(rs);
 	run := ref Save->Run(big 77, st, 0, fl.id, walk.x, walk.y,
-		walk.steps, walk.calm, 0, big 0, party, nil, walk.state :: nil);
+		walk.steps, walk.calm, 0, big 0, party, nil, walk.state :: nil, nil);
 	e := save->store(dir, run);
 	t.assert(e == nil, "store setup");
 

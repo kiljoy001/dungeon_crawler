@@ -13,6 +13,7 @@ include "save.m";
 	save: Save;
 	Member: import save;
 	Run: import save;
+	Rumor: import save;
 
 
 SaveTest: module {
@@ -77,8 +78,10 @@ init(nil: ref Draw->Context, nil: list of string)
 	seen[1] = "..";
 	fstate := ref Explore->FloorState("upper-stair", seen, 50 :: 12 :: nil, 39 :: 3 :: nil, 0);
 	bag := ("salve", 2) :: ("ash-tonic", 1) :: nil;
+	rumors := ref Rumor("stair-warden", "the stair down",
+		"I saw it go down.", 4, 1) :: nil;
 	run := ref Run(big 9, state, 37, "upper-stair", 2, 1, 12, 3, 0,
-		big 1830, party, bag, fstate :: nil);
+		big 1830, party, bag, fstate :: nil, rumors);
 
 	# Encode and decode the whole run.
 	text := save->encode(run);
@@ -103,6 +106,14 @@ init(nil: ref Draw->Context, nil: list of string)
 			t.assertseq(hd tl r2.party[0].abilities, "ember-lance", "ability order second");
 		}
 		t.asserteq(len r2.bag, 2, "bag size");
+		t.asserteq(len r2.rumors, 1, "rumor count");
+		if(r2.rumors != nil){
+			rr := hd r2.rumors;
+			t.assertseq(rr.npcid, "stair-warden", "rumor npc");
+			t.assertseq(rr.text, "I saw it go down.", "rumor text");
+			t.asserteq(rr.truth, 1, "rumor truth");
+			t.asserteq(rr.kind, 4, "rumor kind");
+		}
 		t.asserteq(len r2.floors, 1, "floor count");
 		if(len r2.floors == 1){
 			f2 := hd r2.floors;
