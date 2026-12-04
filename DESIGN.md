@@ -1602,9 +1602,9 @@ non-deterministic input; it is saved verbatim.
 The client pins a compact world snapshot (floor, position, party, topic,
 truth directive) and a persona chosen from `data/npcs.tab` into
 `/world`, sets `/ctl sys` to the persona, writes the talk request to
-`/prompt`, and reads `/stream`.  The prompt and world text are pure
-headless functions in `Rumor`; only the app layer opens the 9P
-connection.
+`/prompt`, polls `/info` until `Status: IDLE`, and then reads
+`/stream`.  The prompt and world text are pure headless functions in
+`Rumor`; only the app layer opens the 9P connection.
 
 Generated text is display text only.  It is never parsed, classified or
 used to mutate state.  The rumor record stores the exact words, so a

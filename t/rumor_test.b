@@ -23,6 +23,9 @@ include "rumor.m";
 	Record: import ru;
 	FLOOR, FEATURE, ITEM, ENEMY, STAIR, GOLD: import ru;
 
+include "rumor9p.m";
+	r9: Rumor9P;
+
 RumorTest: module {
 	init: fn(ctxt: ref Draw->Context, args: list of string);
 };
@@ -39,8 +42,9 @@ init(nil: ref Draw->Context, nil: list of string)
 	explore = load Explore Explore->PATH;
 	rngmod = load Rng Rng->PATH;
 	ru = load Rumor Rumor->PATH;
+	r9 = load Rumor9P Rumor9P->PATH;
 	if(testing == nil || data == nil || explore == nil ||
-		rngmod == nil || ru == nil){
+		rngmod == nil || ru == nil || r9 == nil){
 		sys->fprint(stderr, "rumor_test: cannot load a module: %r\n");
 		raise "fail:load";
 	}
@@ -110,6 +114,11 @@ init(nil: ref Draw->Context, nil: list of string)
 	(t3, q3) := ru->choose(cat, walk, rngmod->new(big 8));
 	t.assert(t3 != nil, "second seed topic");
 	t.assert(q3 == 0 || q3 == 1, "second seed truth");
+
+	# The 9P client's /info predicate.
+	t.asserteq(r9->done("Status: IDLE\n"), 1, "info idle done");
+	t.asserteq(r9->done("Status: GENERATING\n"), 0, "info generating");
+	t.asserteq(r9->done(""), 0, "info empty");
 
 	finish(t);
 }

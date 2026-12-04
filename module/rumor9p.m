@@ -4,6 +4,9 @@ Rumor9P: module
 	PATH: con "/dis/lib/vault/rumor9p.dis";
 
 	# Dial/mount one session, pin world and persona, write the talk
-	# request, read the narration.  Returns (text, err).
+	# request, poll /info, read the narration.  Returns (text, err).
 	ask:	fn(addr, world, persona, prompt: string): (string, string);
+
+	# 1 when /info says generation is finished.
+	done:	fn(info: string): int;
 };

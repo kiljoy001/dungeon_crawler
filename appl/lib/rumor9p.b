@@ -69,12 +69,29 @@ ask(addr, world, persona, prompt: string): (string, string)
 		return (nil, err);
 	}
 	(info, ierr) := readfile(MNT+"/info");
+	for(k := 0; k < 100; k++){
+		if(ierr == nil && done(info))
+			break;
+		sys->sleep(100);
+		(info, ierr) = readfile(MNT+"/info");
+	}
 	(text, terr) := readfile(MNT+"/stream");
 	sys->unmount(MNT, nil);
 	sys->remove(MNT);
-	if(ierr == nil && contains(info, "GENERATING"))
+	if(ierr == nil && !done(info))
 		return (nil, "generation incomplete");
 	if(terr != nil)
 		return (nil, terr);
 	return (text, nil);
+}
+
+done(info: string): int
+{
+	if(info == "")
+		return 0;
+	if(contains(info, "GENERATING"))
+		return 0;
+	if(contains(info, "Status: IDLE"))
+		return 1;
+	return 0;
 }
