@@ -46,6 +46,8 @@ savepath: string;
 checkonly: int;
 bench: int;
 stillpath: string;
+stillfloor: string;
+stillfacing: int;
 mode: int;
 screens: list of int;
 bagsel: int;
@@ -65,6 +67,7 @@ pnames: array of int;
 partysz: int;
 data: Data;
 game: Game;
+exploremod: Explore;
 draw9: Draw9;
 input: Input;
 uimod: Ui;
@@ -113,6 +116,7 @@ init(nil: ref Draw->Context, args: list of string)
 	datadir = "/data";
 	savepath = "/n/private/vaultfall";
 	checkonly = 0;
+	stillfacing = -1;
 	for(l := tl args; l != nil; l = tl l){
 		a := hd l;
 		if(a == "-check")
@@ -121,6 +125,10 @@ init(nil: ref Draw->Context, args: list of string)
 			bench = 1;
 		else if(len a > 7 && a[0:7] == "-still=")
 			stillpath = a[7:];
+		else if(len a > 7 && a[0:7] == "-floor=")
+			stillfloor = a[7:];
+		else if(len a > 8 && a[0:8] == "-facing=")
+			stillfacing = facecode(a[8:]);
 		else if(len a > 6 && a[0:6] == "-data=")
 			datadir = a[6:];
 		else if(len a > 6 && a[0:6] == "-save=")
@@ -130,6 +138,7 @@ init(nil: ref Draw->Context, args: list of string)
 	}
 	data = load Data Data->PATH;
 	game = load Game Game->PATH;
+	exploremod = load Explore Explore->PATH;
 	draw9 = load Draw9 Draw9->PATH;
 	input = load Input Input->PATH;
 	flowmod = load Flow Flow->PATH;
@@ -141,7 +150,8 @@ init(nil: ref Draw->Context, args: list of string)
 	rumor9p = load Rumor9P Rumor9P->PATH;
 	if(rumoraddr == "")
 		rumoraddr = getenv("VAULT_RUMOR9P");
-	if(data == nil || game == nil || draw9 == nil || input == nil ||
+	if(data == nil || game == nil || exploremod == nil ||
+		draw9 == nil || input == nil ||
 		flowmod == nil || battlemod == nil || bui == nil ||
 		uimod == nil || screenmod == nil){
 		sys->fprint(stderr, "vaultfall: cannot load a module: %r\n");
@@ -181,18 +191,55 @@ init(nil: ref Draw->Context, args: list of string)
 	run(g);
 }
 
+facecode(s: string): int
+{
+	case s {
+	"N" or "n" =>	return Explore->NORTH;
+	"E" or "e" =>	return Explore->EAST;
+	"S" or "s" =>	return Explore->SOUTH;
+	"W" or "w" =>	return Explore->WEST;
+	}
+	return -1;
+}
+
+apptofloor(f: ref Data->Floor): ref Explore->Floor
+{
+	if(f == nil)
+		return nil;
+	return ref Explore->Floor(f.id, f.name, f.depth, f.width, f.height,
+		f.rate, f.calm, f.encounters, f.fixedgroup, f.chests,
+		f.boss, f.map, f.material, f.lightcolor, f.lightpower,
+		f.lightrange, f.ambient, f.fog, f.roomseed);
+}
+
 stillmode()
 {
-	(g, err) := game->newrun(cat, big 12345);
-	if(g == nil){
-		sys->fprint(stderr, "still: %s\n", err);
-		return;
+	walk: ref Explore->Walk;
+	if(stillfloor != ""){
+		f := data->findfloor(cat, stillfloor);
+		if(f == nil){
+			sys->fprint(stderr, "still: no floor %s\n", stillfloor);
+			return;
+		}
+		walk = exploremod->new(apptofloor(f));
+		if(walk == nil){
+			sys->fprint(stderr, "still: bad floor %s\n", stillfloor);
+			return;
+		}
+	}else{
+		(g, err) := game->newrun(cat, big 12345);
+		if(g == nil){
+			sys->fprint(stderr, "still: %s\n", err);
+			return;
+		}
+		walk = g.walk;
 	}
-	g.walk.facing = Explore->EAST;
+	if(stillfacing >= 0)
+		walk.facing = stillfacing;
 	b := draw9->new(1024, 600);
-	l := uimod->exploreLayout(1024, 600, g.walk.f.width,
-		g.walk.f.height);
-	uimod->drawExplore(b, l, g.walk, g.cat, 0);
+	l := uimod->exploreLayout(1024, 600, walk.f.width,
+		walk.f.height);
+	uimod->drawExplore(b, l, walk, cat, 0);
 	by := draw9->bytes(b);
 	fd := sys->create(stillpath, Sys->OWRITE, 8r666);
 	if(fd == nil){

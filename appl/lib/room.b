@@ -102,6 +102,36 @@ generate(f: ref Explore->Floor, seed: int): ref Decor
 				}
 			}
 		}
+	# Guarantee a light near the entrance so the first view is lit.
+	if(count < 10){
+		found := 0;
+		for(y := 0; y < len rows && !found; y++)
+			for(x := 0; x < len rows[y] && !found; x++){
+				if(int rows[y][x] != 'E')
+					continue;
+				if(cellat(rows, x, y - 1) == '#'){
+					torches = appendtorch(torches, ref Torch(x,
+						y - 1, 2, hash(x, y, 1, seed)));
+					count++;
+				}
+				if(cellat(rows, x + 1, y) == '#'){
+					torches = appendtorch(torches, ref Torch(x + 1,
+						y, 3, hash(x, y, 2, seed)));
+					count++;
+				}
+				if(cellat(rows, x, y + 1) == '#'){
+					torches = appendtorch(torches, ref Torch(x,
+						y + 1, 0, hash(x, y, 3, seed)));
+					count++;
+				}
+				if(cellat(rows, x - 1, y) == '#'){
+					torches = appendtorch(torches, ref Torch(x - 1,
+						y, 1, hash(x, y, 4, seed)));
+					count++;
+				}
+				found = 1;
+			}
+	}
 	if(count == 0){
 		# A room with no torch by chance still gets one at the
 		# first wall face that opens onto floor.

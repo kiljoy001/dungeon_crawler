@@ -438,7 +438,7 @@ Rules:
 
 First-person view:
 
-- A grid raycaster draws one vertical wall strip per two screen
+- A grid raycaster draws one vertical wall strip per three screen
   columns from the party's eye at cell centre, eye height 0.5, with a
   66-degree horizontal field of view.  Walls and water are flat-shaded;
   distance darkens the colour toward the floor colour (depth fog).
@@ -1216,15 +1216,16 @@ Wada's subfonts are available, a later loader can substitute them
 without changing the screens.
 
 The first-person view is filled by a grid raycaster in `view.b`:
-one vertical strip per two output pixels, a DDA through the map from
+one vertical strip per three output pixels, a DDA through the map from
 the party's cell, wall height from the floor to the ceiling.  For each
 strip the renderer has the wall cell and the hit coordinate `u`; it
-splits the visible wall height into `material.scale` bands, asks
-`material` for a height and a derived normal at each band, and draws
-one shaded rectangle per band.  Mortar, plank seams and rivets are
-darker bands; raised faces catch the light.  Near walls use the full
-band count; walls under a few pixels high collapse to one fill so the
-far distance stays cheap.  The strips are plain rectangles in a
+splits the visible wall height into up to four bands (capped for the
+frame budget), asks `material` for a height and a derived normal at each
+band, and draws one shaded rectangle per band.  Adjacent strips with
+the same colour and band are merged into one fill.  Mortar, plank seams
+and rivets are darker bands; raised faces catch the light.  Near walls
+use the full band count; walls under a few pixels high collapse to one
+fill so the far distance stays cheap.  The strips are plain rectangles in a
 far-to-near order, so the viewport is one batch of fills and needs no
 polygons and no image uploads.
 
@@ -1254,8 +1255,8 @@ than failing.
 
 Measured with the in-app benchmark (`vaultfall -bench`, host emu,
 composition only, no device write): 30 frames at 1024x600 take about
-189 ms (6.3 ms per frame, about 115 KB of draw9 batch per frame); at
-600x1024 about 178 ms (5.9 ms per frame, about 122 KB).  The batch is
+192 ms (6.4 ms per frame, about 115 KB of draw9 batch per frame); at
+600x1024 about 186 ms (6.2 ms per frame, about 122 KB).  The batch is
 one screen of fills with merged material runs; there is one ray per
 three output pixels and the material band count is capped at four.
 These are desktop numbers; the goyave tablet remains the real frame
@@ -1623,7 +1624,7 @@ Remaining risks, not blocking the current headless work:
   before step 5.
 - **Encounter cadence.**  `rate=8`, `calm=6` is a starting guess and
   needs playtesting, not a proof.
-- **Raycaster cost on the tablet.**  One strip per two columns, a DDA
+- **Raycaster cost on the tablet.**  One strip per three columns, a DDA
   to depth 6 and up to `scale` material bands per strip is more work
   than the flat prototype.  A live 10 fps pass on the goyave and a
   measured batch size are still required before calling the frame

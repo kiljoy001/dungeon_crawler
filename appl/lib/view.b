@@ -389,9 +389,9 @@ torchworld(t: ref Room->Torch): (int, int)
 	return (t.x * S + S / 2, t.y * S + S / 2);
 }
 
-lightat(f: ref Explore->Floor, d: ref Room->Decor, hx, hy: int): int
+lightsum(f: ref Explore->Floor, d: ref Room->Decor, hx, hy: int): (int, int)
 {
-	l := f.ambient;
+	tsum := 0;
 	for(tt := d.torches; tt != nil; tt = tl tt){
 		t := hd tt;
 		(tx, ty) := torchworld(t);
@@ -400,13 +400,47 @@ lightat(f: ref Explore->Floor, d: ref Room->Decor, hx, hy: int): int
 		dd := isqrt(dx*dx + dy*dy);
 		r := f.lightrange * S;
 		if(dd < r)
-			l += f.lightpower * (r - dd) / r;
+			tsum += f.lightpower * (r - dd) / r;
 	}
+	l := f.ambient + tsum;
 	if(l < 0)
 		l = 0;
 	if(l > 255)
 		l = 255;
-	return l;
+	if(tsum > 255)
+		tsum = 255;
+	return (l, tsum);
+}
+
+scaleColor(c, f: int): int
+{
+	r := ((c >> 24) & 16rFF) * f / 255;
+	g := ((c >> 16) & 16rFF) * f / 255;
+	b := ((c >> 8) & 16rFF) * f / 255;
+	return (r << 24) | (g << 16) | (b << 8) | 16rFF;
+}
+
+tintfor(f: ref Explore->Floor, tsum: int): int
+{
+	# Ambient carries the room's colour too; the torches only add
+	# intensity.  A zero light colour falls back to neutral.
+	lc := f.lightcolor;
+	if(lc == 0)
+		return int 16rFFFFFFFF;
+	# Mix the room colour half-way to white so the material keeps its
+	# own character instead of becoming a flat gel.
+	r := (((lc >> 24) & 16rFF) + 255) / 2;
+	g := (((lc >> 16) & 16rFF) + 255) / 2;
+	b := (((lc >> 8) & 16rFF) + 255) / 2;
+	return (r << 24) | (g << 16) | (b << 8) | 16rFF;
+}
+
+tintcolor(c, t: int): int
+{
+	r := ((c >> 24) & 16rFF) * ((t >> 24) & 16rFF) / 255;
+	g := ((c >> 16) & 16rFF) * ((t >> 16) & 16rFF) / 255;
+	b := ((c >> 8) & 16rFF) * ((t >> 8) & 16rFF) / 255;
+	return (r << 24) | (g << 16) | (b << 8) | 16rFF;
 }
 
 drawprop(b: ref Draw9->Batch, p: ref Prop, x, y: int)
@@ -481,6 +515,7 @@ draw(b: ref Draw9->Batch, x, y, w, h: int, walk: ref Explore->Walk,
 	tops := array[cols] of int;
 	shs := array[cols] of int;
 	rws := array[cols] of int;
+	tints := array[cols] of int;
 	for(col := 0; col < cols; col++){
 		ray := cast(walk, col, s);
 		dist := ray.dist;
@@ -488,7 +523,8 @@ draw(b: ref Draw9->Batch, x, y, w, h: int, walk: ref Explore->Walk,
 			dist = s.maxdepth * S;
 		hx := ray.mx * S + S / 2;
 		hy := ray.my * S + S / 2;
-		lum := lightat(f, dec, hx, hy);
+		(lum, tsum) := lightsum(f, dec, hx, hy);
+		tint := tintfor(f, tsum);
 		fogf := dist * f.fog * 4 / (s.maxdepth * S);
 		if(fogf < 0)
 			fogf = 0;
@@ -510,6 +546,7 @@ draw(b: ref Draw9->Batch, x, y, w, h: int, walk: ref Explore->Walk,
 		tops[col] = top;
 		shs[col] = sh;
 		rws[col] = rr;
+		tints[col] = tint;
 	}
 	maxrows := mat.scale;
 	if(maxrows < 1)
@@ -524,6 +561,7 @@ draw(b: ref Draw9->Batch, x, y, w, h: int, walk: ref Explore->Walk,
 		runcol := 0;
 		runu := 0;
 		runlum := 0;
+		runtint := 0;
 		for(col = 0; col < cols; col++){
 			rows := rws[col];
 			sw := sws[col];
@@ -542,6 +580,7 @@ draw(b: ref Draw9->Batch, x, y, w, h: int, walk: ref Explore->Walk,
 			v := (r * S + S / 2) / rows;
 			colr := materialimpl->color(mat, us[col], v,
 				f.roomseed, lums[col]);
+			colr = tintcolor(colr, tints[col]);
 			x0 := x0s[col];
 			if(runx >= 0 && colr == runcol && y0 == runy &&
 				y1 - y0 == runh && x0 == runx + runw){
@@ -554,6 +593,7 @@ draw(b: ref Draw9->Batch, x, y, w, h: int, walk: ref Explore->Walk,
 				if(r > 0 && runw > 2 && masonry(mat)){
 					mc := materialimpl->color(mat, runu, 0,
 						f.roomseed, runlum);
+					mc = tintcolor(mc, runtint);
 					d9->rect(b, x + runx, y + runy, runw,
 						1, mc);
 				}
@@ -565,12 +605,14 @@ draw(b: ref Draw9->Batch, x, y, w, h: int, walk: ref Explore->Walk,
 			runcol = colr;
 			runu = us[col];
 			runlum = lums[col];
+			runtint = tints[col];
 		}
 		if(runx >= 0){
 			d9->rect(b, x + runx, y + runy, runw, runh, runcol);
 			if(r > 0 && runw > 2 && masonry(mat)){
 				mc := materialimpl->color(mat, runu, 0,
 					f.roomseed, runlum);
+				mc = tintcolor(mc, runtint);
 				d9->rect(b, x + runx, y + runy, runw, 1, mc);
 			}
 		}
@@ -598,6 +640,9 @@ draw(b: ref Draw9->Batch, x, y, w, h: int, walk: ref Explore->Walk,
 				continue;
 		}
 		fl := roomimpl->flicker(t.seed, ms);
+		lc := f.lightcolor;
+		if(lc == 0)
+			lc = int 16rFFB46AFF;
 		fw := 2 * scale + fl / 24;
 		if(fw < 2)
 			fw = 2;
@@ -606,12 +651,13 @@ draw(b: ref Draw9->Batch, x, y, w, h: int, walk: ref Explore->Walk,
 			fh = 3;
 		d9->rect(b, x + sx - 2, y + sy, 4, fh / 2, BRACKET);
 		d9->rect(b, x + sx - fw, y + sy - 2*fh, 2*fw, 2*fh,
-			GLOW);
-		d9->rect(b, x + sx - fw/2, y + sy - fh, fw, fh, FLAME1);
+			scaleColor(lc, 45));
+		d9->rect(b, x + sx - fw/2, y + sy - fh, fw, fh,
+			scaleColor(lc, 120));
 		d9->rect(b, x + sx - fw/3, y + sy - fh*2/3, 2*fw/3,
-			fh*2/3, FLAME2);
+			fh*2/3, scaleColor(lc, 190));
 		d9->rect(b, x + sx - fw/4, y + sy - fh/2, fw/2, fh/2,
-			FLAME3);
+			scaleColor(lc, 255));
 	}
 
 	# Dust motes.
