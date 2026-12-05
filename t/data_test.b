@@ -97,6 +97,8 @@ init(nil: ref Draw->Context, nil: list of string)
 	f1 := data->findfloor(cat, "cistern");
 	f2 := data->findfloor(cat, "ash-vault");
 	t.assert(f1 != nil && f2 != nil, "other floors");
+	t.assert(data->floorbydepth(cat, 2) == f1, "floor by depth");
+	t.assert(data->floorbydepth(cat, 4) == nil, "no fourth floor");
 	if(f1 != nil && f2 != nil){
 		t.assertseq(f1.material, "plank", "cistern material");
 		t.assertseq(f2.material, "metal", "ash vault material");

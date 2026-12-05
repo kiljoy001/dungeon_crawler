@@ -1651,8 +1651,10 @@ deviations from the sections above, for review:
   enemy id and a count of 1–4; the app must spawn that many enemy
   instances.  Fixed groups are returned by id and expanded by the
   battle/app layer.
-- **`Explore.descend` is a library call.**  Descending and auto-save
-  are not wired into the app yet; the stair step and save calls exist.
+- **Descending is wired.**  Stepping on `>` asks for confirmation;
+  Yes calls `Game.descend` (next floor by depth), keeps the old floor
+  state in the run, syncs position/facing, and auto-saves.  The final
+  floor has no stairs.
 - **`Save.Run` stores equipment bonuses directly** (`bphysical`, …).
   It does not resolve equipment ids through the item catalog on load.
   Version 2 adds `facing`; a version-1 save decodes with facing north.

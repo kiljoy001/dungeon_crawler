@@ -81,7 +81,7 @@ rumor9p: Rumor9P;
 rumoraddr: string;
 
 EXPLORE, BAG, LOG, BATTLE, DIALOG, PARTY, CREATE, TITLE, MENU, CONFIRM: con iota;
-CA_SAVE, CA_LOAD: con iota;
+CA_SAVE, CA_LOAD, CA_DESCEND: con iota;
 
 BG:	con int 16r101018FF;
 CARD:	con int 16r202030FF;
@@ -679,6 +679,19 @@ confirmTap(g: ref Game->State, x, y, w, h: int)
 		nextgame = ng;
 		mode = EXPLORE;
 		screens = nil;
+	CA_DESCEND =>
+		e := game->descend(g);
+		if(e != nil){
+			logmsg(e);
+			popscreen();
+			return;
+		}
+		e = game->save(g, savepath);
+		if(e != nil)
+			logmsg("autosave: "+e);
+		logmsg("descended to "+g.walk.f.name);
+		mode = EXPLORE;
+		screens = nil;
 	}
 }
 
@@ -948,7 +961,7 @@ handlestep(g: ref Game->State, step: ref Explore->Step)
 		else
 			logmsg(e);
 	}else if(step.kind == Explore->STAIRS)
-		startdialog("stair-warning");
+		askconfirm("The stair breathes cold air.  Descend?", CA_DESCEND);
 }
 
 tap(g: ref Game->State, ev: ref Input->Event, w, h: int)

@@ -224,6 +224,16 @@ init(nil: ref Draw->Context, nil: list of string)
 		t.asserteq(gr.run.facing, Explore->SOUTH, "facing synced");
 		f = game->turn(gr, -1);
 		t.asserteq(f, Explore->EAST, "turn left");
+
+		e := game->descend(gr);
+		t.assert(e == nil, "descend to cistern");
+		t.assertseq(gr.walk.f.id, "cistern", "cistern floor");
+		t.assertseq(gr.run.floor, "cistern", "run floor synced");
+		e = game->descend(gr);
+		t.assert(e == nil, "descend to ash vault");
+		t.assertseq(gr.walk.f.id, "ash-vault", "ash vault floor");
+		e = game->descend(gr);
+		t.assert(e != nil, "no floor below the vault");
 	}
 
 	(nilgame, e4) := game->loadrun(cat, "/tmp/vault-game-nope");

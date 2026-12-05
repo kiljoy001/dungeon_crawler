@@ -93,6 +93,7 @@ Data: module
 	findeffect:	fn(cat: ref Catalog, id: string): ref Rules->Effect;
 	findenemy:	fn(cat: ref Catalog, id: string): ref Enemy;
 	findfloor:	fn(cat: ref Catalog, id: string): ref Floor;
+	floorbydepth:	fn(cat: ref Catalog, depth: int): ref Floor;
 	findencounter:	fn(cat: ref Catalog, id: string): ref Encounter;
 	findcalling:	fn(cat: ref Catalog, id: string): ref Calling;
 	findname:	fn(cat: ref Catalog, id: string): ref Name;

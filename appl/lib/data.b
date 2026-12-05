@@ -1125,6 +1125,16 @@ findfloor(cat: ref Catalog, id: string): ref Floor
 	return nil;
 }
 
+floorbydepth(cat: ref Catalog, depth: int): ref Floor
+{
+	if(cat == nil)
+		return nil;
+	for(l := cat.floors; l != nil; l = tl l)
+		if((hd l).depth == depth)
+			return hd l;
+	return nil;
+}
+
 findencounter(cat: ref Catalog, id: string): ref Encounter
 {
 	if(cat == nil)

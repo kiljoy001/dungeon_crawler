@@ -529,3 +529,22 @@ turn(g: ref State, d: int): int
 	sync(g);
 	return facing;
 }
+
+descend(g: ref State): string
+{
+	inits();
+	if(g == nil || g.walk == nil || g.walk.f == nil || g.cat == nil)
+		return "game: no run";
+	f := datamod->findfloor(g.cat, g.walk.f.id);
+	if(f == nil)
+		return "game: unknown floor "+g.walk.f.id;
+	next := datamod->floorbydepth(g.cat, f.depth + 1);
+	if(next == nil)
+		return "game: no floor below "+f.id;
+	w := exploremod->descend(g.walk, tofloor(next));
+	if(w == nil)
+		return "game: cannot descend to "+next.id;
+	g.walk = w;
+	sync(g);
+	return nil;
+}
