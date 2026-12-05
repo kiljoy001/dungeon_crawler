@@ -1,0 +1,80 @@
+schema=material
+	col=id
+	col=name
+	col=pattern
+	col=base
+	col=light
+	col=dark
+	col=scale
+	col=wear
+	col=rough
+	col=spec
+	col=seed
+	col=text
+
+id=stone
+	name=Cut stone
+	pattern=brick
+	base=6A6054FF
+	light=9A8C78FF
+	dark=2A2622FF
+	scale=6
+	wear=30
+	rough=210
+	spec=18
+	seed=17
+	text="Cold courses laid by hands that did not sign them."
+
+id=plank
+	name=Wet plank
+	pattern=plank
+	base=6A4A2EFF
+	light=9A7048FF
+	dark=2A1C10FF
+	scale=5
+	wear=25
+	rough=200
+	spec=12
+	seed=23
+	text="Cistern boards, swollen and dark."
+
+id=metal
+	name=Riveted iron
+	pattern=rivet
+	base=5A5E66FF
+	light=9AA0AAFF
+	dark=20242AFF
+	scale=4
+	wear=18
+	rough=150
+	spec=90
+	seed=31
+	text="Vault plate, hammered flat and pinned."
+
+id=water
+	name=Black water
+	pattern=wave
+	base=1E4A68FF
+	light=4A8AA8FF
+	dark=0A2030FF
+	scale=8
+	wear=0
+	rough=90
+	spec=160
+	seed=41
+	text="It moves when nothing has touched it."
+
+id=lava
+	name=Ash lava
+	pattern=lava
+	base=C05020FF
+	light=F0A040FF
+	dark=401008FF
+	scale=6
+	wear=60
+	rough=180
+	spec=40
+	seed=53
+	text="The vault's last heat, under a skin of ash."
+
+# end
