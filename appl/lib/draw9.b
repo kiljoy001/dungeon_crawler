@@ -100,6 +100,55 @@ putpoint(b: array of byte, o, x, y: int): int
 	return o;
 }
 
+# Upload an RGBA image.  The Wada appkit path defines the image with
+# 'b' and writes its pixels with 'w'; the image id must not collide
+# with the solid-fill image (1) or the font atlases.
+image(b: ref Batch, id, w, h: int, pix: array of byte, repl: int)
+{
+	if(b == nil || id <= 0 || w <= 0 || h <= 0)
+		return;
+	if(len pix < w*h*4)
+		return;
+	grow(b, 80);
+	buf := b.b;
+	o := b.n;
+	buf[o] = byte 'b'; o++;
+	o = put32(buf, o, id);
+	o = put32(buf, o, 0);
+	buf[o] = byte 0; o++;
+	o = put32(buf, o, RGBA32);
+	buf[o] = byte repl; o++;
+	o = putrect(buf, o, 0, 0, w, h);
+	o = putrect(buf, o, 0, 0, w, h);
+	o = put32(buf, o, -1);
+	buf[o] = byte 'w'; o++;
+	o = put32(buf, o, id);
+	o = putrect(buf, o, 0, 0, w, h);
+	b.n = o;
+	grow(b, w*h*4);
+	b.b[o:] = pix[0:w*h*4];
+	b.n += w*h*4;
+}
+
+# Copy a rectangle from an uploaded image at 1:1.  Scaling is done by
+# uploading pre-scaled images; draw9 'd' never scales.
+blit(b: ref Batch, id, sx, sy, w, h, dx, dy: int)
+{
+	if(b == nil || id <= 0 || w <= 0 || h <= 0)
+		return;
+	grow(b, 64);
+	buf := b.b;
+	o := b.n;
+	buf[o] = byte 'd'; o++;
+	o = put32(buf, o, 0);
+	o = put32(buf, o, id);
+	o = put32(buf, o, 0);
+	o = putrect(buf, o, dx, dy, w, h);
+	o = putpoint(buf, o, sx, sy);
+	o = putpoint(buf, o, 0, 0);
+	b.n = o;
+}
+
 line(b: ref Batch, x0, y0, x1, y1, radius, color: int)
 {
 	if(b == nil)

@@ -55,6 +55,48 @@ init(nil: ref Draw->Context, nil: list of string)
 	t.assert(len bytes > before, "line appends bytes");
 	t.asserteq(findcmd(bytes[before:], 'L') >= 0, 1, "line command");
 
+	# Image upload and blit.
+	draw9->reset(b);
+	pix := array[2*1*4] of byte;
+	pix[0] = byte 16r11;
+	pix[1] = byte 16r22;
+	pix[2] = byte 16r33;
+	pix[3] = byte 16rFF;
+	draw9->image(b, 40, 2, 1, pix, 0);
+	bytes = draw9->bytes(b);
+	t.asserteq(int bytes[0], 'b', "image starts with define");
+	t.asserteq(findcmd(bytes, 'w') >= 0, 1, "image write command");
+	# 'b' is 33 bytes; 'w' header is 5, then the 8-byte pixel payload.
+	wo := findcmd(bytes, 'w');
+	t.asserteq(get32(bytes, wo+1), 40, "image id");
+	t.asserteq(get32(bytes, wo+5), 0, "image rect minx");
+	t.asserteq(get32(bytes, wo+13), 2, "image rect maxx");
+	t.asserteq(get32(bytes, wo+17), 1, "image rect maxy");
+	t.asserteq(int bytes[wo+21], 16r11, "image payload r");
+	t.asserteq(int bytes[wo+24], 16rFF, "image payload a");
+
+	draw9->reset(b);
+	draw9->blit(b, 40, 1, 0, 2, 1, 100, 200);
+	bytes = draw9->bytes(b);
+	t.asserteq(int bytes[0], 'd', "blit is a draw command");
+	t.asserteq(get32(bytes, 1), 0, "blit destination");
+	t.asserteq(get32(bytes, 5), 40, "blit source image");
+	t.asserteq(get32(bytes, 9), 0, "blit mask");
+	t.asserteq(get32(bytes, 13), 100, "blit dst x");
+	t.asserteq(get32(bytes, 17), 200, "blit dst y");
+	t.asserteq(get32(bytes, 21), 102, "blit dst x1");
+	t.asserteq(get32(bytes, 25), 201, "blit dst y1");
+	t.asserteq(get32(bytes, 29), 1, "blit src x");
+	t.asserteq(get32(bytes, 33), 0, "blit src y");
+
+	# Invalid image data is rejected instead of writing a short payload.
+	draw9->reset(b);
+	draw9->image(b, 41, 2, 2, pix, 0);
+	t.asserteq(len draw9->bytes(b), 0, "short image rejected");
+	draw9->reset(b);
+	draw9->blit(b, 40, 0, 0, 0, 1, 0, 0);
+	t.asserteq(len draw9->bytes(b), 0, "empty blit rejected");
+
 	# Text is a run of 5x7 glyph cells drawn as rectangles.
 	t.asserteq(draw9->textwidth("A", 1), 6, "text width one");
 	t.asserteq(draw9->textwidth("AB", 2), 24, "text width scale");

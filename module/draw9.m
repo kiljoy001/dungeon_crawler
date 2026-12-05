@@ -15,6 +15,8 @@ Draw9: module
 	reset:	fn(b: ref Batch);
 	rect:	fn(b: ref Batch, x, y, w, h, color: int);
 	line:	fn(b: ref Batch, x0, y0, x1, y1, radius, color: int);
+	image:	fn(b: ref Batch, id, w, h: int, pix: array of byte, repl: int);
+	blit:	fn(b: ref Batch, id, sx, sy, w, h, dx, dy: int);
 	text:	fn(b: ref Batch, x, y, scale, color: int, s: string): int;
 	textwidth:	fn(s: string, scale: int): int;
 	glyphmask:	fn(c: int): array of int;	# 5x7 rows, for pixel checks
