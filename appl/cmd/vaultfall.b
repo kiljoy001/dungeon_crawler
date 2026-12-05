@@ -1298,15 +1298,23 @@ townTap(g: ref Game->State, x, y, w, h: int)
 		e := game->buy(g, id);
 		if(e != nil)
 			townmsg = e;
-		else
+		else{
 			townmsg = "Bought "+id;
+			e = game->save(g, savepath);
+			if(e != nil)
+				townmsg += "  save: "+e;
+		}
 	Screen->T_SELL =>
 		id := townitemat(townsel);
 		e := game->sell(g, id);
 		if(e != nil)
 			townmsg = e;
-		else
+		else{
 			townmsg = "Sold "+id;
+			e = game->save(g, savepath);
+			if(e != nil)
+				townmsg += "  save: "+e;
+		}
 	Screen->T_SETOUT =>
 		setout(g);
 	Screen->T_LEAVE =>
