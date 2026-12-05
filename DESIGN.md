@@ -1425,7 +1425,7 @@ schema=vaultfall-save
 	col=id
 
 kind=meta
-	version=2
+	version=3
 	seed=7351
 	rng=1234567890
 	depth=2
@@ -1433,6 +1433,8 @@ kind=meta
 	x=4
 	y=6
 	facing=1
+	trailseed=0
+	trailmode=0
 	gold=37
 	steps=112
 	calmsteps=2
@@ -1477,8 +1479,10 @@ kind=floor
 
 - `id` is the party slot (0..3), the item id, or the floor id.
 - `facing` is 0 north, 1 east, 2 south, 3 west.  Version 2 adds it;
-  a version-1 save has no key and decodes with facing 0 (north).  The
-  current writer always emits it.
+  a version-1 save has no key and decodes with facing 0 (north).
+- `trailseed` and `trailmode` (0 outbound, 1 return) let a save on the
+  generated outside path regenerate the same map.  Version 3 adds
+  them; versions 1 and 2 default both to 0.
 - `seen` is the remembered map, one character per cell, rows separated
   by `&#10;` (the example above is abbreviated).  It is stored per
   floor and allowed to be missing (then everything on that floor is

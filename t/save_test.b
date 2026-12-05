@@ -80,7 +80,7 @@ init(nil: ref Draw->Context, nil: list of string)
 	bag := ("salve", 2) :: ("ash-tonic", 1) :: nil;
 	rumors := ref Rumor("stair-warden", "the stair down",
 		"I saw it go down.", 4, 1) :: nil;
-	run := ref Run(big 9, state, 37, "upper-stair", 2, 1, 2, 12, 3, 0,
+	run := ref Run(big 9, state, 37, "upper-stair", 2, 1, 2, 12, 3, 0, 0, 0,
 		big 1830, party, bag, fstate :: nil, rumors);
 
 	# Encode and decode the whole run.
@@ -93,6 +93,8 @@ init(nil: ref Draw->Context, nil: list of string)
 		t.assertseq(r2.floor, "upper-stair", "floor id");
 		t.asserteq(r2.x, 2, "x");
 		t.asserteq(r2.facing, 2, "facing");
+		t.asserteq(r2.trailseed, 0, "trail seed");
+		t.asserteq(r2.trailmode, 0, "trail mode");
 		t.asserteq(r2.calmsteps, 3, "calmsteps");
 		t.asserteq(len r2.party, 1, "party size");
 		if(len r2.party == 1){
@@ -161,13 +163,24 @@ init(nil: ref Draw->Context, nil: list of string)
 	(r6, e5) := save->loaddir(dir);
 	t.assert(r6 != nil && e5 == nil, "load without cur");
 
-	# A version-1 save has no facing and loads as north.
-	old := replacefirst(text, "version=2", "version=1");
+	# A version-1 save has no facing or trail and loads as north.
+	old := replacefirst(text, "version=3", "version=1");
 	old = replacefirst(old, "\tfacing=2\n", "");
+	old = replacefirst(old, "\ttrailseed=0\n", "");
+	old = replacefirst(old, "\ttrailmode=0\n", "");
 	(r8, e7) := save->decode(old);
 	t.assert(r8 != nil && e7 == nil, "version 1 save loads");
 	if(r8 != nil)
 		t.asserteq(r8.facing, 0, "version 1 faces north");
+
+	# A version-2 save has facing but no trail fields.
+	old = replacefirst(text, "version=3", "version=2");
+	old = replacefirst(old, "\ttrailseed=0\n", "");
+	old = replacefirst(old, "\ttrailmode=0\n", "");
+	(r8b, e7b) := save->decode(old);
+	t.assert(r8b != nil && e7b == nil, "version 2 save loads");
+	if(r8b != nil)
+		t.asserteq(r8b.facing, 2, "version 2 keeps facing");
 
 	# A bad facing is refused.
 	bad := replacefirst(text, "facing=2", "facing=9");
@@ -175,7 +188,7 @@ init(nil: ref Draw->Context, nil: list of string)
 	t.assert(r9 == nil && e8 != nil, "bad facing refused");
 
 	# Newer schema is refused.
-	bad = replacefirst(text, "version=2", "version=3");
+	bad = replacefirst(text, "version=3", "version=4");
 	(r7, e6) := save->decode(bad);
 	t.assert(r7 == nil && e6 != nil, "newer version refused");
 

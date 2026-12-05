@@ -81,7 +81,13 @@ loadrun(cat: ref Data->Catalog, dir: string): (ref State, string)
 	rng := rngmod->restore(run.rng);
 	if(rng == nil)
 		return (nil, "game: bad rng");
-	fl := tofloor(datamod->findfloor(cat, run.floor));
+	fl: ref Explore->Floor;
+	if(run.floor == "trail" || run.floor == "trail-return"){
+		(tfl, dsx, dsy, dex, dey) := trailfloor(run.trailseed,
+			run.trailmode);
+		fl = tfl;
+	}else
+		fl = tofloor(datamod->findfloor(cat, run.floor));
 	if(fl == nil)
 		return (nil, "game: unknown floor "+run.floor);
 	fs: ref Explore->FloorState;
@@ -210,8 +216,8 @@ newrunwith(cat: ref Data->Catalog, seed: big,
 	}
 	bag = bagadd(bag, "waystone", 1);
 	run := ref Save->Run(seed, rngmod->save(rng), 0, fl.id,
-		walk.x, walk.y, walk.facing, walk.steps, walk.calm, 0, big 0,
-		party, bag, walk.state :: nil, nil);
+		walk.x, walk.y, walk.facing, walk.steps, walk.calm, 0, 0, 0,
+		big 0, party, bag, walk.state :: nil, nil);
 	return (ref State(cat, run, walk, rng, nil, nil, nil), nil);
 }
 
@@ -581,6 +587,8 @@ expedition(g: ref State): string
 	if(g == nil || g.run == nil || g.rng == nil)
 		return "game: no run";
 	seed := int rngmod->nextu(g.rng);
+	g.run.trailseed = seed;
+	g.run.trailmode = 0;
 	(fl, sx, sy, ex, ey) := trailfloor(seed, 0);
 	w := exploremod->newat(fl, sx, sy);
 	if(w == nil)
@@ -614,6 +622,8 @@ returnTrail(g: ref State): string
 	if(g == nil || g.run == nil || g.rng == nil)
 		return "game: no run";
 	seed := int rngmod->nextu(g.rng);
+	g.run.trailseed = seed;
+	g.run.trailmode = 1;
 	(fl, sx, sy, ex, ey) := trailfloor(seed, 1);
 	w := exploremod->newat(fl, ex, ey);
 	if(w == nil)

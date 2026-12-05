@@ -199,6 +199,8 @@ encode(r: ref Run): string
 	put(meta, "steps", string r.steps);
 	put(meta, "calmsteps", string r.calmsteps);
 	put(meta, "complete", string r.complete);
+	put(meta, "trailseed", string r.trailseed);
+	put(meta, "trailmode", string r.trailmode);
 	put(meta, "playtime", string r.playtime);
 	tab.entries = appendentry(tab.entries, meta);
 
@@ -313,7 +315,7 @@ decode(text: string): (ref Run, string)
 	if(meta == nil)
 		return (nil, "save: no meta");
 	version := atoi(vtab->get(meta, "version"));
-	if(version != 1 && version != VERSION)
+	if(version < 1 || version > VERSION)
 		return (nil, "save: unsupported version "+string version);
 	rngs := vtab->get(meta, "rng");
 	r := rngmod->restore(rngs);
@@ -397,12 +399,21 @@ decode(text: string): (ref Run, string)
 			return (nil, "save: bad facing");
 	}
 
+	trailseed := 0;
+	trailmode := 0;
+	if(version >= 3){
+		trailseed = atoi(vtab->get(meta, "trailseed"));
+		trailmode = atoi(vtab->get(meta, "trailmode"));
+		if(trailseed < 0 || (trailmode != 0 && trailmode != 1))
+			return (nil, "save: bad trail seed");
+	}
 	return (ref Run(big vtab->get(meta, "seed"), rngs,
 		atoi(vtab->get(meta, "gold")), floor,
 		atoi(vtab->get(meta, "x")), atoi(vtab->get(meta, "y")),
 		facing,
 		atoi(vtab->get(meta, "steps")), atoi(vtab->get(meta, "calmsteps")),
 		atoi(vtab->get(meta, "complete")),
+		trailseed, trailmode,
 		big vtab->get(meta, "playtime"),
 		party, bag, floors, rumors), nil);
 }

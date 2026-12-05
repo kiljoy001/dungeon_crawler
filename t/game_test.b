@@ -69,7 +69,7 @@ init(nil: ref Draw->Context, nil: list of string)
 	rs := rng->new(big 77);
 	st := rng->save(rs);
 	run := ref Save->Run(big 77, st, 0, fl.id, walk.x, walk.y,
-		walk.facing, walk.steps, walk.calm, 0, big 0,
+		walk.facing, walk.steps, walk.calm, 0, 0, 0, big 0,
 		party, nil, walk.state :: nil, nil);
 	e := save->store(dir, run);
 	t.assert(e == nil, "store setup");
@@ -314,6 +314,25 @@ init(nil: ref Draw->Context, nil: list of string)
 		t.assert(game->returnTrail(gt) == nil, "return trail");
 		t.assertseq(gt.walk.f.id, "trail-return", "on return trail");
 		t.asserteq(gt.run.complete, 1, "return trail keeps completion");
+	}
+
+	# A save taken on the generated trail regenerates the same map.
+	(gtr, etr) := game->newrun(cat, big 10);
+	t.assert(gtr != nil && etr == nil, "new run for trail save");
+	if(gtr != nil){
+		t.assert(game->expedition(gtr) == nil, "trail for save");
+		seed := gtr.run.trailseed;
+		tx := gtr.walk.x;
+		ty := gtr.walk.y;
+		t.assert(game->save(gtr, dir) == nil, "save on trail");
+		(gl, el) := game->loadrun(cat, dir);
+		t.assert(gl != nil && el == nil, "load on trail: "+el);
+		if(gl != nil){
+			t.assertseq(gl.walk.f.id, "trail", "trail reloaded");
+			t.asserteq(gl.run.trailseed, seed, "trail seed kept");
+			t.asserteq(gl.walk.x, tx, "trail x kept");
+			t.asserteq(gl.walk.y, ty, "trail y kept");
+		}
 	}
 
 	(nilgame, e4) := game->loadrun(cat, "/tmp/vault-game-nope");

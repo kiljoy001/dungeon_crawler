@@ -5,7 +5,7 @@ include "explore.m";
 Save: module
 {
 	PATH: con "/dis/lib/vault/save.dis";
-	VERSION: con 2;
+	VERSION: con 3;
 
 	Member: adt
 	{
@@ -26,6 +26,7 @@ Save: module
 		gold: int;
 		floor: string;
 		x, y, facing, steps, calmsteps, complete: int;
+		trailseed, trailmode: int;
 		playtime: big;
 		party: array of ref Member;
 		bag: list of (string, int);
