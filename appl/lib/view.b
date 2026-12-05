@@ -848,7 +848,7 @@ automap(b: ref Draw9->Batch, x, y, w, h: int, walk: ref Explore->Walk)
 				colr = MAPWALL;
 			'+' =>
 				colr = MAPDOOR;
-			'>' or 'T' or '!' or 'B' =>
+			'>' or 'T' or '!' or 'B' or 'H' =>
 				colr = MAPFEAT;
 			}
 			d9->rect(b, mx + xx*cell, my + yy*cell,
