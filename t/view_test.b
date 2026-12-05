@@ -15,7 +15,7 @@ include "view.m";
 	view: View;
 	Ray: import view;
 	Scene: import view;
-	Billboard: import view;
+	Prop: import view;
 	NORTH, EAST, SOUTH, WEST: import explore;
 
 ViewTest: module {
@@ -51,7 +51,7 @@ init(nil: ref Draw->Context, nil: list of string)
 	}
 
 	t := testing->newT("view");
-	fl := mkfloor("#######\n#E.T..#\n#.#.#.#\n#.#!#.#\n#.#B#.#\n#.....#\n#######", "ash-warden");
+	fl := mkfloor("#######\n#E.T..#\n#.#.#.#\n#.#!#.#\n#.#B#.#\n#.....#\n#######", "boss");
 	w := explore->new(fl);
 	t.assert(w != nil, "walk");
 	if(w == nil){ finish(t); return; }
@@ -156,28 +156,28 @@ init(nil: ref Draw->Context, nil: list of string)
 	# Billboards: closed chest, open chest, boss, NPC, occlusion.
 	w = explore->newat(fl, 2, 1);
 	explore->turnright(w);
-	bbs := view->billboards(s, w, "");
+	bbs := view->props(s, w, "");
 	t.assert(len bbs == 1, "one billboard ahead");
 	if(bbs != nil){
-		t.assertseq((hd bbs).id, "prop-chest", "closed chest sprite");
+		t.assertseq((hd bbs).kind, "chest", "closed chest prop");
 		t.asserteq((hd bbs).depth, 1, "chest depth");
 		t.asserteq((hd bbs).sx, 300, "chest centred");
 	}
 	w.state.opened = 10 :: nil;
-	bbs = view->billboards(s, w, "");
+	bbs = view->props(s, w, "");
 	t.assert(len bbs == 1, "opened chest still drawn");
 	if(bbs != nil)
-		t.assertseq((hd bbs).id, "prop-chest-open", "open chest sprite");
+		t.assertseq((hd bbs).kind, "chest-open", "open chest prop");
 
 	w = explore->newat(fl, 3, 3);
 	explore->turnright(w);
 	explore->turnright(w);
-	bbs = view->billboards(s, w, "");
+	bbs = view->props(s, w, "");
 	t.assert(len bbs == 1, "boss billboard");
 	if(bbs != nil)
-		t.assertseq((hd bbs).id, "ash-warden", "boss sprite id");
+		t.assertseq((hd bbs).kind, "boss", "boss prop");
 	w.state.bossdone = 1;
-	bbs = view->billboards(s, w, "");
+	bbs = view->props(s, w, "");
 	t.asserteq(len bbs, 0, "beaten boss is gone");
 
 	# The entrance NPC is a billboard when the party faces it.
@@ -185,10 +185,10 @@ init(nil: ref Draw->Context, nil: list of string)
 	explore->turnright(w);
 	explore->turnright(w);
 	explore->turnright(w);
-	bbs = view->billboards(s, w, "stair-warden");
+	bbs = view->props(s, w, "stair-warden");
 	found := 0;
 	for(l := bbs; l != nil; l = tl l)
-		if((hd l).id == "stair-warden")
+		if((hd l).kind == "npc")
 			found = 1;
 	t.asserteq(found, 1, "entrance NPC billboard");
 
@@ -196,21 +196,21 @@ init(nil: ref Draw->Context, nil: list of string)
 	occl := mkfloor("#######\n#E#T..#\n#.....#\n#.....#\n#######", "");
 	w = explore->new(occl);
 	explore->turnright(w);
-	bbs = view->billboards(s, w, "");
+	bbs = view->props(s, w, "");
 	t.asserteq(len bbs, 0, "wall occludes the billboard");
 
 	# Drawing never crashes and always emits a batch.
 	w = explore->newat(fl, 2, 1);
 	explore->turnright(w);
 	b := draw9->new(200, 150);
-	view->draw(b, 0, 0, 200, 150, w);
+	view->draw(b, 0, 0, 200, 150, w, nil, 0);
 	t.assert(len draw9->bytes(b) > 0, "view draws strips");
 	draw9->reset(b);
 	view->automap(b, 0, 0, 80, 80, w);
 	t.assert(len draw9->bytes(b) > 0, "automap draws");
 	b = draw9->new(1, 1);
 	draw9->reset(b);
-	view->draw(b, 0, 0, 1, 1, w);
+	view->draw(b, 0, 0, 1, 1, w, nil, 0);
 	t.assert(len draw9->bytes(b) >= 0, "tiny view is safe");
 
 	finish(t);

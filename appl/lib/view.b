@@ -3,27 +3,46 @@ implement View;
 include "view.m";
 
 d9: Draw9;
+materialimpl: Material;
+roomimpl: Room;
+datamod: Data;
 
 BG:		con int 16r101018FF;
 CEIL:		con int 16r16161FFF;
 FLOOR:		con int 16r1E1E26FF;
 FOG:		con int 16r101018FF;
-WALL_NS:	con int 16r5A5268FF;
-WALL_EW:	con int 16r413A4EFF;
-WATER_NS:	con int 16r28506CFF;
-WATER_EW:	con int 16r1E3A50FF;
-DOOR:		con int 16r9A7440FF;
 MAPBG:		con int 16r181820FF;
 MAPWALL:	con int 16r3A3444FF;
 MAPFLOOR:	con int 16r232330FF;
 MAPDOOR:	con int 16r8A6838FF;
 MAPFEAT:	con int 16rC08040FF;
 MAPPARTY:	con int 16rE0A040FF;
+BRACKET:	con int 16r302820FF;
+GLOW:		con int 16r402010FF;
+FLAME1:		con int 16rC06020FF;
+FLAME2:		con int 16rE0A040FF;
+FLAME3:		con int 16rF0E080FF;
+CHEST_DARK:	con int 16r3A2818FF;
+CHEST_LID:	con int 16r6A4A28FF;
+GOLD:		con int 16rC0A040FF;
+STAIR:		con int 16r4A4450FF;
+GUARD:		con int 16r2A2C38FF;
+GUARD_EYE:	con int 16rD04030FF;
+BOSS:		con int 16r3A2028FF;
+NPC_CLOAK:	con int 16r303040FF;
+NPC_FACE:	con int 16rC0B090FF;
+DUST:		con int 16r605850FF;
 
 inits()
 {
 	if(d9 == nil)
 		d9 = load Draw9 Draw9->PATH;
+	if(materialimpl == nil)
+		materialimpl = load Material Material->PATH;
+	if(roomimpl == nil)
+		roomimpl = load Room Room->PATH;
+	if(datamod == nil)
+		datamod = load Data Data->PATH;
 }
 
 scene(vw, vh, maxdepth: int): ref Scene
@@ -48,7 +67,7 @@ scene(vw, vh, maxdepth: int): ref Scene
 cast(w: ref Explore->Walk, col: int, s: ref Scene): ref Ray
 {
 	if(w == nil || s == nil)
-		return ref Ray(0, 1, 0);
+		return ref Ray(0, 1, 0, 0, 0, 0);
 	cols := s.cols;
 	if(cols < 1)
 		cols = 1;
@@ -119,12 +138,24 @@ cast(w: ref Explore->Walk, col: int, s: ref Scene): ref Ray
 			break;
 		if(mapy < 0 || mapy >= len w.rows || mapx < 0 ||
 			mapx >= len w.rows[mapy])
-			return ref Ray(dist, side, '#');
+			return ref Ray(dist, side, '#', mapx, mapy, 0);
 		c := int w.rows[mapy][mapx];
-		if(c == '#' || c == '~' || c == '+')
-			return ref Ray(dist, side, c);
+		if(c == '#' || c == '~' || c == '+'){
+			wx := px + dx * dist / S;
+			wy := py + dy * dist / S;
+			u := 0;
+			if(side == 0)
+				u = wy - mapy * S;
+			else
+				u = wx - mapx * S;
+			if(u < 0)
+				u = 0;
+			if(u >= S)
+				u = S - 1;
+			return ref Ray(dist, side, c, mapx, mapy, u);
+		}
 	}
-	return ref Ray(maxd, side, 0);
+	return ref Ray(maxd, side, 0, mapx, mapy, 0);
 }
 
 shade(color, dist, maxdepth: int): int
@@ -195,6 +226,62 @@ project(s: ref Scene, w: ref Explore->Walk, tx, ty: int): (int, int, int, int)
 	return (sx, y, depth, scale);
 }
 
+projectpoint(s: ref Scene, w: ref Explore->Walk, wx, wy, wz: int):
+	(int, int, int, int)
+{
+	if(s == nil || w == nil)
+		return (-1, 0, 0, 0);
+	cx := w.x * S + S / 2;
+	cy := w.y * S + S / 2;
+	relx := wx - cx;
+	rely := wy - cy;
+	depth, lat: int;
+	case w.facing {
+	Explore->NORTH =>
+		depth = -rely;
+		lat = relx;
+	Explore->EAST =>
+		depth = relx;
+		lat = rely;
+	Explore->SOUTH =>
+		depth = rely;
+		lat = -relx;
+	Explore->WEST =>
+		depth = -relx;
+		lat = -rely;
+	}
+	if(depth < S / 8)
+		return (-1, 0, 0, 0);
+	sx := s.vw / 2 + lat * s.focal / depth;
+	sy := s.horizon - (wz - S / 2) * s.focal / depth;
+	scale := s.focal * S / (depth * 64);
+	if(scale < 1)
+		scale = 1;
+	if(scale > 4)
+		scale = 4;
+	return (sx, sy, depth / S, scale);
+}
+
+isqrt(n: int): int
+{
+	if(n <= 0)
+		return 0;
+	x := n;
+	y := (x + 1) / 2;
+	while(y < x){
+		x = y;
+		y = (x + n / x) / 2;
+	}
+	return x;
+}
+
+defaultmat(): ref Material->M
+{
+	return ref Material->M("fallback", "Fallback", "brick",
+		int 16r6A6054FF, int 16r9A8C78FF, int 16r2A2622FF,
+		6, 30, 210, 18, 17);
+}
+
 opened(w: ref Explore->Walk, index: int): int
 {
 	for(l := w.state.opened; l != nil; l = tl l)
@@ -211,17 +298,17 @@ cleared(w: ref Explore->Walk, index: int): int
 	return 0;
 }
 
-insertbb(l: list of ref Billboard, b: ref Billboard): list of ref Billboard
+insertprop(l: list of ref Prop, p: ref Prop): list of ref Prop
 {
-	if(l == nil || b.depth >= (hd l).depth)
-		return b :: l;
-	return hd l :: insertbb(tl l, b);
+	if(l == nil || p.depth >= (hd l).depth)
+		return p :: l;
+	return hd l :: insertprop(tl l, p);
 }
 
-billboards(s: ref Scene, w: ref Explore->Walk, npcid: string):
-	list of ref Billboard
+props(s: ref Scene, w: ref Explore->Walk, npcid: string):
+	list of ref Prop
 {
-	out: list of ref Billboard;
+	out: list of ref Prop;
 	if(s == nil || w == nil)
 		return nil;
 	x0 := w.x - s.maxdepth;
@@ -238,26 +325,26 @@ billboards(s: ref Scene, w: ref Explore->Walk, npcid: string):
 				continue;
 			cell := int w.rows[y][x];
 			index := y * w.f.width + x;
-			id := "";
+			kind := "";
 			case cell {
 			'T' =>
 				if(opened(w, index))
-					id = "prop-chest-open";
+					kind = "chest-open";
 				else
-					id = "prop-chest";
+					kind = "chest";
 			'>' =>
-				id = "prop-stairs";
+				kind = "stairs";
 			'!' =>
 				if(!cleared(w, index))
-					id = "prop-guardian";
+					kind = "guardian";
 			'B' =>
 				if(!w.state.bossdone)
-					id = w.f.boss;
+					kind = "boss";
 			'E' =>
 				if(npcid != "")
-					id = npcid;
+					kind = "npc";
 			}
-			if(id == "")
+			if(kind == "")
 				continue;
 			(sx, sy, depth, scale) := project(s, w, x, y);
 			if(depth <= 0 || depth > s.maxdepth)
@@ -270,17 +357,108 @@ billboards(s: ref Scene, w: ref Explore->Walk, npcid: string):
 				if(ray.dist > 0 && ray.dist < depth * S - S / 2)
 					continue;
 			}
-			out = insertbb(out, ref Billboard(id, depth, sx, sy, scale));
+			out = insertprop(out, ref Prop(kind, depth, sx, sy, scale));
 		}
 	}
 	return out;
 }
 
-draw(b: ref Draw9->Batch, x, y, w, h: int, walk: ref Explore->Walk)
+torchworld(t: ref Room->Torch): (int, int)
+{
+	case t.face {
+	0 =>
+		return (t.x * S + S / 2, t.y * S + S / 10);
+	1 =>
+		return ((t.x + 1) * S - S / 10, t.y * S + S / 2);
+	2 =>
+		return (t.x * S + S / 2, (t.y + 1) * S - S / 10);
+	3 =>
+		return (t.x * S + S / 10, t.y * S + S / 2);
+	}
+	return (t.x * S + S / 2, t.y * S + S / 2);
+}
+
+lightat(f: ref Explore->Floor, d: ref Room->Decor, hx, hy: int): int
+{
+	l := f.ambient;
+	for(tt := d.torches; tt != nil; tt = tl tt){
+		t := hd tt;
+		(tx, ty) := torchworld(t);
+		dx := hx - tx;
+		dy := hy - ty;
+		dd := isqrt(dx*dx + dy*dy);
+		r := f.lightrange * S;
+		if(dd < r)
+			l += f.lightpower * (r - dd) / r;
+	}
+	if(l < 0)
+		l = 0;
+	if(l > 255)
+		l = 255;
+	return l;
+}
+
+drawprop(b: ref Draw9->Batch, p: ref Prop, x, y: int)
+{
+	cx := x + p.sx;
+	by := y + p.y;
+	s := p.scale;
+	if(s < 1)
+		s = 1;
+	case p.kind {
+	"chest" =>
+		cw := 12 * s;
+		ch := 7 * s;
+		d9->rect(b, cx - cw/2, by - ch, cw, ch, CHEST_DARK);
+		d9->rect(b, cx - cw/2, by - ch, cw, ch/2, CHEST_LID);
+		d9->rect(b, cx - 2, by - ch/2 - 2, 4, 4, GOLD);
+	"chest-open" =>
+		cw := 12 * s;
+		ch := 7 * s;
+		d9->rect(b, cx - cw/2, by - ch, cw, ch, CHEST_DARK);
+		d9->rect(b, cx - cw/2, by - ch - 3*s, cw, 3*s, CHEST_LID);
+		d9->rect(b, cx - cw/2 + 2, by - ch + 2, cw - 4,
+			ch/2, GOLD);
+	"stairs" =>
+		for(i := 0; i < 3; i++)
+			d9->rect(b, cx - 8*s, by - (i+1)*3*s,
+				16*s, 3*s, STAIR);
+	"guardian" =>
+		w := 10 * s;
+		h := 20 * s;
+		d9->rect(b, cx - w/2, by - h, w, h, GUARD);
+		d9->rect(b, cx - 3*s, by - h - 5*s, 6*s, 5*s, GUARD);
+		d9->rect(b, cx - 2*s, by - h - 3*s, s, s, GUARD_EYE);
+		d9->rect(b, cx + s, by - h - 3*s, s, s, GUARD_EYE);
+	"boss" =>
+		w := 16 * s;
+		h := 26 * s;
+		d9->rect(b, cx - w/2, by - h, w, h, BOSS);
+		d9->rect(b, cx - 4*s, by - h - 6*s, 8*s, 6*s, BOSS);
+		d9->rect(b, cx - 3*s, by - h - 4*s, 2*s, s, FLAME1);
+		d9->rect(b, cx + s, by - h - 4*s, 2*s, s, FLAME1);
+		d9->line(b, cx - w/2, by - h/2, cx - w, by - h/4, 1,
+			GOLD);
+	"npc" =>
+		d9->rect(b, cx - 6*s, by - 14*s, 12*s, 14*s, NPC_CLOAK);
+		d9->rect(b, cx - 4*s, by - 19*s, 8*s, 5*s, NPC_CLOAK);
+		d9->rect(b, cx - 2*s, by - 18*s, 4*s, 3*s, NPC_FACE);
+		d9->line(b, cx + 5*s, by - 16*s, cx + 7*s, by, 1,
+			CHEST_LID);
+	}
+}
+
+draw(b: ref Draw9->Batch, x, y, w, h: int, walk: ref Explore->Walk,
+	cat: ref Data->Catalog, ms: int)
 {
 	inits();
-	if(b == nil || walk == nil || w < 1 || h < 1)
+	if(b == nil || walk == nil || walk.f == nil || w < 1 || h < 1)
 		return;
+	f := walk.f;
+	mat := datamod->findmaterial(cat, f.material);
+	if(mat == nil)
+		mat = defaultmat();
+	dec := roomimpl->generate(f, f.roomseed);
 	s := scene(w, h, MAXDEPTH);
 	d9->rect(b, x, y, w, s.horizon, CEIL);
 	d9->rect(b, x, y + s.horizon, w, h - s.horizon, FLOOR);
@@ -291,27 +469,87 @@ draw(b: ref Draw9->Batch, x, y, w, h: int, walk: ref Explore->Walk)
 			dist = s.maxdepth * S;
 			ray.cell = '#';
 		}
-		base := WALL_NS;
-		case ray.cell {
-		'#' =>
-			if(ray.side == 0)
-				base = WALL_EW;
-		'~' =>
-			base = WATER_NS;
-			if(ray.side == 0)
-				base = WATER_EW;
-		'+' =>
-			base = DOOR;
-		}
-		colr := shade(base, dist, s.maxdepth);
-		# strip() clamps to the scene height; the view is the same
-		# height, so the strip is already window-local.
+		hx := ray.mx * S + S / 2;
+		hy := ray.my * S + S / 2;
+		lum := lightat(f, dec, hx, hy);
+		fogf := dist * f.fog * 4 / (s.maxdepth * S);
+		if(fogf < 0)
+			fogf = 0;
+		if(fogf > 230)
+			fogf = 230;
+		lum = lum * (255 - fogf) / 255;
 		(x0, top, sw, sh) := strip(s, dist, col);
 		if(sw <= 0 || sh <= 0)
 			continue;
-		d9->rect(b, x + x0, y + top, sw, sh, colr);
+		rows := mat.scale;
+		if(rows < 1)
+			rows = 1;
+		if(sh < rows * 2)
+			rows = 1;
+		bh := sh / rows;
+		if(bh < 1)
+			bh = 1;
+		for(r := 0; r < rows; r++){
+			y0 := top + r * bh;
+			y1 := y0 + bh;
+			if(r == rows - 1)
+				y1 = top + sh;
+			if(y1 <= y0)
+				continue;
+			v := (r * S + S / 2) / rows;
+			colr := materialimpl->color(mat, ray.u, v,
+				f.roomseed, lum);
+			d9->rect(b, x + x0, y + y0, sw, y1 - y0, colr);
+		}
 	}
 	d9->rect(b, x, y + s.horizon, w, 1, BG);
+
+	# Floor props, far to near.
+	for(pl := props(s, walk, ""); pl != nil; pl = tl pl)
+		drawprop(b, hd pl, x, y);
+
+	# Torches: bracket, glow, flame.
+	for(tt := dec.torches; tt != nil; tt = tl tt){
+		t := hd tt;
+		(tx, ty) := torchworld(t);
+		(sx, sy, depth, scale) := projectpoint(s, walk, tx, ty,
+			S * 7 / 10);
+		if(depth <= 0)
+			continue;
+		if(sx < -40 || sx > w + 40)
+			continue;
+		col := sx * s.cols / s.vw;
+		if(col >= 0 && col < s.cols){
+			ray := cast(walk, col, s);
+			if(ray.dist > 0 && ray.dist < depth * S - S / 2)
+				continue;
+		}
+		fl := roomimpl->flicker(t.seed, ms);
+		fw := 2 * scale + fl / 24;
+		if(fw < 2)
+			fw = 2;
+		fh := 4 * scale + fl / 12;
+		if(fh < 3)
+			fh = 3;
+		d9->rect(b, x + sx - 2, y + sy, 4, fh / 2, BRACKET);
+		d9->rect(b, x + sx - fw, y + sy - 2*fh, 2*fw, 2*fh,
+			GLOW);
+		d9->rect(b, x + sx - fw/2, y + sy - fh, fw, fh, FLAME1);
+		d9->rect(b, x + sx - fw/3, y + sy - fh*2/3, 2*fw/3,
+			fh*2/3, FLAME2);
+		d9->rect(b, x + sx - fw/4, y + sy - fh/2, fw/2, fh/2,
+			FLAME3);
+	}
+
+	# Dust motes.
+	for(i := 0; i < dec.dustcount; i++){
+		(dx, dy, a) := roomimpl->dustpos(dec.dustseed, i, ms, w, h);
+		if(dx < 0 || dy < 0 || dx >= w || dy >= h)
+			continue;
+		c := 40 + a / 3;
+		d9->rect(b, x + dx, y + dy, 1, 1,
+			(c << 24) | (c << 16) | (c << 8) | 16rFF);
+	}
 }
 
 automap(b: ref Draw9->Batch, x, y, w, h: int, walk: ref Explore->Walk)

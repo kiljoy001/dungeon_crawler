@@ -1,5 +1,6 @@
 include "draw9.m";
-include "explore.m";
+include "data.m";
+include "room.m";
 
 View: module
 {
@@ -16,6 +17,7 @@ View: module
 		dist: int;	# subcell units along the view axis; 0 = open
 		side: int;	# 0 = x-face (east/west), 1 = y-face (north/south)
 		cell: int;	# map character, 0 when the ray ran out
+		mx, my, u: int;	# wall cell and coordinate along the face
 	};
 
 	Scene: adt
@@ -24,9 +26,9 @@ View: module
 		cols, focal, horizon, maxdepth: int;
 	};
 
-	Billboard: adt
+	Prop: adt
 	{
-		id: string;
+		kind: string;	# chest, chest-open, stairs, guardian, boss, npc
 		depth, sx, y, scale: int;
 	};
 
@@ -36,10 +38,12 @@ View: module
 	strip:		fn(s: ref Scene, dist, col: int): (int, int, int, int);
 	project:	fn(s: ref Scene, w: ref Explore->Walk, tx, ty: int):
 			(int, int, int, int);
-	billboards:	fn(s: ref Scene, w: ref Explore->Walk, npcid: string):
-			list of ref Billboard;
+	projectpoint:	fn(s: ref Scene, w: ref Explore->Walk, wx, wy, wz: int):
+			(int, int, int, int);
+	props:		fn(s: ref Scene, w: ref Explore->Walk, npcid: string):
+			list of ref Prop;
 	draw:		fn(b: ref Draw9->Batch, x, y, w, h: int,
-			walk: ref Explore->Walk);
+			walk: ref Explore->Walk, cat: ref Data->Catalog, ms: int);
 	automap:	fn(b: ref Draw9->Batch, x, y, w, h: int,
 			walk: ref Explore->Walk);
 };
