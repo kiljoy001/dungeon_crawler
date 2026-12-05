@@ -295,15 +295,32 @@ drawParty(b: ref d9->Batch, l: ref PartyLayout,
 
 	d9->text(b, l.abilities.x, l.abilities.y + 8, 1, FG, "ABILITIES");
 	y := l.abilities.y + 32;
-	for(al := m.abilities; al != nil && y < l.abilities.y + l.abilities.h - 10;
-		al = tl al){
-		ab := datamod->findability(cat, hd al);
-		s := hd al;
-		if(ab != nil)
-			s = ab.name + "  " + ab.class + " " + string ab.cost;
-		d9->text(b, l.abilities.x, y, 1, FG, s);
+	for(al := cat.abilities; al != nil &&
+		y < l.abilities.y + l.abilities.h - 10; al = tl al){
+		ab := hd al;
+		if(ab.requires == nil && c.innate != ab.id)
+			continue;
+		s := ab.name + "  " + ab.class + " " + string ab.cost;
+		col := FG;
+		if(!rulesmod->canuse(c, ab)){
+			s += "  needs " + reqtext(ab);
+			col = DIM;
+		}
+		d9->text(b, l.abilities.x, y, 1, col, s);
 		y += 18;
 	}
+}
+
+reqtext(a: ref Rules->Ability): string
+{
+	out := "";
+	for(rl := a.requires; rl != nil; rl = tl rl){
+		(s, v) := hd rl;
+		if(out != "")
+			out += " ";
+		out += s + " " + string v;
+	}
+	return out;
 }
 
 tapParty(l: ref PartyLayout, x, y: int): int

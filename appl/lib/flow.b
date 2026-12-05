@@ -23,6 +23,14 @@ appendstr(l: list of string, s: string): list of string
 	return hd l :: appendstr(tl l, s);
 }
 
+hasstr(l: list of string, s: string): int
+{
+	for(; l != nil; l = tl l)
+		if(hd l == s)
+			return 1;
+	return 0;
+}
+
 appendint(l: list of int, n: int): list of int
 {
 	if(l == nil)
@@ -107,9 +115,31 @@ abilities(f: ref State): list of string
 	if(i < 0)
 		return out;
 	u := f.st.units[i];
+	seen: list of string;
+	# Starting abilities first, then anything the stats have unlocked.
 	for(l := u.abilities; l != nil; l = tl l){
 		ab := datamod->findability(f.st.cat, hd l);
 		if(ab == nil)
+			continue;
+		if(f.cmd == Battle->MAGIC && ab.class != "magic")
+			continue;
+		if(f.cmd == Battle->PSYCHO && ab.class != "psycho")
+			continue;
+		if(f.cmd == Battle->MAGIC && u.c.magic < ab.cost)
+			continue;
+		if(f.cmd == Battle->PSYCHO && u.c.psycho < ab.cost)
+			continue;
+		if(!rulesmod->canuse(u.c, ab))
+			continue;
+		out = appendstr(out, ab.id);
+		seen = ab.id :: seen;
+	}
+	for(al := f.st.cat.abilities; al != nil; al = tl al){
+		ab := hd al;
+		if(ab == nil || hasstr(seen, ab.id))
+			continue;
+		# No requirement and no innate link means enemy-only (bite).
+		if(ab.requires == nil && u.c.innate != ab.id)
 			continue;
 		if(f.cmd == Battle->MAGIC && ab.class != "magic")
 			continue;

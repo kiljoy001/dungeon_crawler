@@ -1730,6 +1730,11 @@ deviations from the sections above, for review:
   rectangles and lines, with a time-driven bob or wing flap.  The
   battle screen reserves the right side of the enemy area for the
   silhouettes; nothing is loaded from an image.
+- **Abilities unlock by stats.**  The battle menu lists the member's
+  starting abilities first, then every catalog ability whose
+  `requires` is met; an ability with no requirement and no innate link
+  is treated as enemy-only (`bite`).  The Party screen lists the same
+  set and marks the locked ones with their requirement.
 - **Level-up is live.**  After a victory, every member with unspent
   points gets `Screen.levelLayout`; `+` calls `Game.level` →
   `Rules.spendpoint`, Done advances to the next member, and the run is

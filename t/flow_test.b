@@ -69,6 +69,8 @@ init(nil: ref Draw->Context, nil: list of string)
 	ev = flow->command(f, Battle->MAGIC);
 	t.asserteq(flow->modeof(f), flow->ABILITY, "magic ability mode");
 	t.assert(flow->abilities(f) != nil, "magic abilities");
+	t.assert(hasstr(flow->abilities(f), "cinder-burst"),
+		"stat-unlocked magic appears");
 	mp0 := st.units[0].c.magic;
 	ev = flow->ability(f, "ember-lance");
 	t.asserteq(flow->modeof(f), flow->TARGET, "magic target mode");
@@ -152,6 +154,14 @@ fight2(): ref Battle->State
 	battle->bagadd(b, "salve", 2);
 	battle->bagadd(b, "revive-tonic", 1);
 	return battle->start(p, e, cat, b, rng->new(big 5));
+}
+
+hasstr(l: list of string, s: string): int
+{
+	for(; l != nil; l = tl l)
+		if(hd l == s)
+			return 1;
+	return 0;
 }
 
 hasint(l: list of int, n: int): int
