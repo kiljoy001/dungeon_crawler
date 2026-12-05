@@ -32,6 +32,8 @@ BOSS:		con int 16r3A2028FF;
 NPC_CLOAK:	con int 16r303040FF;
 NPC_FACE:	con int 16rC0B090FF;
 DUST:		con int 16r605850FF;
+BEAM:		con int 16r2A2018FF;
+BEAM_HI:	con int 16r4A3828FF;
 
 inits()
 {
@@ -642,6 +644,31 @@ draw(b: ref Draw9->Batch, x, y, w, h: int, walk: ref Explore->Walk,
 		}
 	}
 	d9->rect(b, x, y + s.horizon, w, 1, BG);
+
+	# Ceiling beams from the room generator.
+	for(bl := dec.beams; bl != nil; bl = tl bl){
+		bm := hd bl;
+		(bx, by, depth, scale) := projectpoint(s, walk,
+			bm.x * S + S / 2, bm.y * S + S / 2, S * 95 / 100);
+		if(depth <= 0 || depth > s.maxdepth)
+			continue;
+		if(bx < -w || bx > 2*w)
+			continue;
+		col := bx * s.cols / s.vw;
+		if(col >= 0 && col < s.cols){
+			ray := cast(walk, col, s);
+			if(ray.dist > 0 && ray.dist < depth * S - S / 2)
+				continue;
+		}
+		bw := s.focal / depth;
+		if(bw < 4)
+			bw = 4;
+		bh := scale * 2;
+		if(bh < 2)
+			bh = 2;
+		d9->rect(b, x + bx - bw/2, y + by, bw, bh, BEAM);
+		d9->rect(b, x + bx - bw/2, y + by, bw, 1, BEAM_HI);
+	}
 
 	# Floor props, far to near.
 	for(pl := props(s, walk, ""); pl != nil; pl = tl pl)
