@@ -55,6 +55,7 @@ sync(g: ref State)
 	g.run.floor = g.walk.f.id;
 	g.run.x = g.walk.x;
 	g.run.y = g.walk.y;
+	g.run.facing = g.walk.facing;
 	g.run.steps = g.walk.steps;
 	g.run.calmsteps = g.walk.calm;
 	g.run.rng = rngmod->save(g.rng);
@@ -85,7 +86,7 @@ loadrun(cat: ref Data->Catalog, dir: string): (ref State, string)
 	if(fs == nil)
 		walk = exploremod->new(fl);
 	else
-		walk = exploremod->newstate(fl, fs, run.x, run.y,
+		walk = exploremod->newstate(fl, fs, run.x, run.y, run.facing,
 			run.steps, run.calmsteps);
 	if(walk == nil)
 		return (nil, "game: bad floor state");
@@ -202,7 +203,7 @@ newrunwith(cat: ref Data->Catalog, seed: big,
 		nl = tl nl;
 	}
 	run := ref Save->Run(seed, rngmod->save(rng), 0, fl.id,
-		walk.x, walk.y, walk.steps, walk.calm, 0, big 0,
+		walk.x, walk.y, walk.facing, walk.steps, walk.calm, 0, big 0,
 		party, bag, walk.state :: nil, nil);
 	return (ref State(cat, run, walk, rng, nil, nil, nil), nil);
 }

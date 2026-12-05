@@ -14,6 +14,7 @@ include "explore.m";
 	Walk: import explore;
 	Step: import explore;
 	BLOCKED, MOVED, CHEST, FIXED, BOSS, STAIRS, ENCOUNTER: import explore;
+	NORTH, EAST, SOUTH, WEST: import explore;
 
 include "data.m";
 	data: Data;
@@ -68,17 +69,48 @@ init(nil: ref Draw->Context, nil: list of string)
 	t.assert(w != nil, "new walk");
 	t.asserteq(w.x, 1, "entrance x");
 	t.asserteq(w.y, 1, "entrance y");
+	t.asserteq(w.facing, NORTH, "entrance faces north");
 	t.assertseq(w.state.id, "upper-stair", "floor state id");
-	ws := explore->newstate(fl, w.state, 2, 1, 7, 3);
+	t.assert(w.state.seen[1][1] != ' ', "entrance seen");
+	t.assert(w.state.seen[1][9] == ' ', "distance is fogged");
+	ws := explore->newstate(fl, w.state, 2, 1, EAST, 7, 3);
 	t.assert(ws != nil, "newstate walk");
 	if(ws != nil){
 		t.asserteq(ws.x, 2, "newstate x");
+		t.asserteq(ws.facing, EAST, "newstate facing");
 		t.asserteq(ws.steps, 7, "newstate steps");
 		t.asserteq(ws.calm, 3, "newstate calm");
 		t.assertseq(ws.state.seen[1], w.state.seen[1], "newstate seen");
 	}
-	t.assert(w.state.seen[1][1] != ' ', "entrance seen");
-	t.assert(w.state.seen[1][9] == ' ', "distance is fogged");
+
+	# Turning is free and cycles through the four facings.
+	t.asserteq(explore->turnleft(w), WEST, "turn left from north");
+	t.asserteq(explore->turnleft(w), SOUTH, "turn left again");
+	t.asserteq(explore->turnright(w), WEST, "turn right");
+	t.asserteq(explore->turnright(w), NORTH, "turn right again");
+	t.asserteq(explore->turnright(w), EAST, "turn right from north");
+	t.asserteq(w.steps, 0, "turning advances no step");
+	t.asserteq(w.calm, 0, "turning keeps the cooldown");
+
+	# Forward and back use the facing delta and both count as steps.
+	fret := explore->forward(w, 12345);
+	t.asserteq(fret.kind, MOVED, "forward from entrance");
+	t.asserteq(w.x, 2, "forward x");
+	t.asserteq(w.facing, EAST, "forward keeps facing");
+	t.asserteq(w.steps, 1, "forward step");
+	fret = explore->back(w, 12345);
+	t.asserteq(fret.kind, MOVED, "back from east");
+	t.asserteq(w.x, 1, "back x");
+	t.asserteq(w.facing, EAST, "back keeps facing");
+	t.asserteq(w.steps, 2, "back is a step");
+	explore->turnleft(w);
+	t.asserteq(w.facing, NORTH, "turn left from east");
+	beforesteps := w.steps;
+	fret = explore->forward(w, 12345);
+	t.asserteq(fret.kind, BLOCKED, "forward into the wall");
+	t.asserteq(w.y, 1, "blocked forward keeps y");
+	t.asserteq(w.facing, NORTH, "blocked forward keeps facing");
+	t.asserteq(w.steps, beforesteps, "blocked forward is not a step");
 
 	# Movement and walls.
 	ret := explore->move(w, 1, 0, 12345);
@@ -101,10 +133,26 @@ init(nil: ref Draw->Context, nil: list of string)
 	ret = explore->move(w, 0, 1, 12345);
 	t.asserteq(ret.kind, MOVED, "chest does not retrigger");
 
+	# Backing into a feature still fires it.  The seed cell is the
+	# stairs tile at (6,5); placing the party there fires nothing.
+	w = explore->newat(fl, 6, 5);
+	explore->turnright(w);
+	explore->turnright(w);
+	t.asserteq(w.facing, SOUTH, "back test faces south");
+	ret = explore->back(w, 12345);
+	t.asserteq(ret.kind, CHEST, "backing into the chest fires it");
+	t.assertseq(ret.item, "salve", "back chest item");
+
 	w = explore->newat(fl, 6, 2);
 	ret = explore->move(w, 0, 1, 12345);
 	t.asserteq(ret.kind, FIXED, "fixed battle trigger");
 	t.assertseq(ret.encounter, "stair-ambush", "fixed group");
+	fixedsteps := w.steps;
+	explore->turnleft(w);
+	explore->turnright(w);
+	t.asserteq(w.x, 6, "turning on a feature keeps x");
+	t.asserteq(w.y, 3, "turning on a feature keeps y");
+	t.asserteq(w.steps, fixedsteps, "turning on a feature is free");
 	explore->markbattle(w, ret.index, 0);
 	ret = explore->move(w, 0, -1, 12345);
 	ret = explore->move(w, 0, 1, 12345);

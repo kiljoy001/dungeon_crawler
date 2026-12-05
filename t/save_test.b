@@ -80,7 +80,7 @@ init(nil: ref Draw->Context, nil: list of string)
 	bag := ("salve", 2) :: ("ash-tonic", 1) :: nil;
 	rumors := ref Rumor("stair-warden", "the stair down",
 		"I saw it go down.", 4, 1) :: nil;
-	run := ref Run(big 9, state, 37, "upper-stair", 2, 1, 12, 3, 0,
+	run := ref Run(big 9, state, 37, "upper-stair", 2, 1, 2, 12, 3, 0,
 		big 1830, party, bag, fstate :: nil, rumors);
 
 	# Encode and decode the whole run.
@@ -92,6 +92,7 @@ init(nil: ref Draw->Context, nil: list of string)
 		t.asserteq(r2.gold, 37, "gold");
 		t.assertseq(r2.floor, "upper-stair", "floor id");
 		t.asserteq(r2.x, 2, "x");
+		t.asserteq(r2.facing, 2, "facing");
 		t.asserteq(r2.calmsteps, 3, "calmsteps");
 		t.asserteq(len r2.party, 1, "party size");
 		if(len r2.party == 1){
@@ -160,11 +161,21 @@ init(nil: ref Draw->Context, nil: list of string)
 	(r6, e5) := save->loaddir(dir);
 	t.assert(r6 != nil && e5 == nil, "load without cur");
 
+	# A version-1 save has no facing and loads as north.
+	old := replacefirst(text, "version=2", "version=1");
+	old = replacefirst(old, "\tfacing=2\n", "");
+	(r8, e7) := save->decode(old);
+	t.assert(r8 != nil && e7 == nil, "version 1 save loads");
+	if(r8 != nil)
+		t.asserteq(r8.facing, 0, "version 1 faces north");
+
+	# A bad facing is refused.
+	bad := replacefirst(text, "facing=2", "facing=9");
+	(r9, e8) := save->decode(bad);
+	t.assert(r9 == nil && e8 != nil, "bad facing refused");
+
 	# Newer schema is refused.
-	bad := text;
-	for(j := 0; j < len bad; j++)
-		if(j + 9 <= len bad && bad[j:j+9] == "version=1")
-			bad = bad[0:j] + "version=2" + bad[j+9:];
+	bad = replacefirst(text, "version=2", "version=3");
 	(r7, e6) := save->decode(bad);
 	t.assert(r7 == nil && e6 != nil, "newer version refused");
 
@@ -211,6 +222,14 @@ writefile(path, s: string)
 		return;
 	b := array of byte s;
 	sys->write(fd, b, len b);
+}
+
+replacefirst(s, old, new: string): string
+{
+	for(i := 0; i + len old <= len s; i++)
+		if(s[i:i+len old] == old)
+			return s[0:i] + new + s[i+len old:];
+	return s;
 }
 
 finish(t: ref T)

@@ -5,7 +5,7 @@ include "explore.m";
 Save: module
 {
 	PATH: con "/dis/lib/vault/save.dis";
-	VERSION: con 1;
+	VERSION: con 2;
 
 	Member: adt
 	{
@@ -25,7 +25,7 @@ Save: module
 		rng: string;		# Rng state text
 		gold: int;
 		floor: string;
-		x, y, steps, calmsteps, complete: int;
+		x, y, facing, steps, calmsteps, complete: int;
 		playtime: big;
 		party: array of ref Member;
 		bag: list of (string, int);

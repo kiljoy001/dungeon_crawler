@@ -3,6 +3,7 @@ Explore: module
 	PATH: con "/dis/lib/vault/explore.dis";
 
 	BLOCKED, MOVED, CHEST, FIXED, BOSS, STAIRS, ENCOUNTER: con iota;
+	NORTH, EAST, SOUTH, WEST: con iota;
 
 	Floor: adt
 	{
@@ -27,7 +28,7 @@ Explore: module
 	{
 		f: ref Floor;
 		rows: array of string;
-		x, y: int;
+		x, y, facing: int;
 		state: ref FloorState;
 		steps, calm: int;
 	};
@@ -40,8 +41,14 @@ Explore: module
 
 	new:	fn(f: ref Floor): ref Walk;
 	newat:	fn(f: ref Floor, x, y: int): ref Walk;
-	newstate:	fn(f: ref Floor, st: ref FloorState, x, y, steps, calm: int): ref Walk;
+	newstate:	fn(f: ref Floor, st: ref FloorState, x, y, facing,
+			steps, calm: int): ref Walk;
 	descend:	fn(w: ref Walk, next: ref Floor): ref Walk;
+	deltas:	fn(facing: int): (int, int);
+	turnleft:	fn(w: ref Walk): int;
+	turnright:	fn(w: ref Walk): int;
+	forward:	fn(w: ref Walk, roll: int): ref Step;
+	back:	fn(w: ref Walk, roll: int): ref Step;
 	move:	fn(w: ref Walk, dx, dy: int, roll: int): ref Step;
 	markbattle:	fn(w: ref Walk, index: int, won: int);
 	markboss:	fn(w: ref Walk, won: int);

@@ -86,9 +86,54 @@ newat(f: ref Floor, x, y: int): ref Walk
 	for(i := 0; i < len rows; i++)
 		seen[i] = spaces(len rows[i]);
 	st := ref FloorState(f.id, seen, nil, nil, 0);
-	w := ref Walk(f, rows, x, y, st, 0, 0);
+	w := ref Walk(f, rows, x, y, NORTH, st, 0, 0);
 	reveal(w);
 	return w;
+}
+
+deltas(facing: int): (int, int)
+{
+	case facing {
+	NORTH =>	return (0, -1);
+	EAST =>	return (1, 0);
+	SOUTH =>	return (0, 1);
+	WEST =>	return (-1, 0);
+	}
+	return (0, 0);
+}
+
+turn(w: ref Walk, d: int): int
+{
+	if(w == nil)
+		return NORTH;
+	w.facing = ((w.facing + d) % 4 + 4) % 4;
+	return w.facing;
+}
+
+turnleft(w: ref Walk): int
+{
+	return turn(w, -1);
+}
+
+turnright(w: ref Walk): int
+{
+	return turn(w, 1);
+}
+
+forward(w: ref Walk, roll: int): ref Step
+{
+	if(w == nil)
+		return step(BLOCKED, -1, 1, "", "");
+	(dx, dy) := deltas(w.facing);
+	return move(w, dx, dy, roll);
+}
+
+back(w: ref Walk, roll: int): ref Step
+{
+	if(w == nil)
+		return step(BLOCKED, -1, 1, "", "");
+	(dx, dy) := deltas(w.facing);
+	return move(w, -dx, -dy, roll);
 }
 
 opened(w: ref Walk, index: int): int
@@ -129,7 +174,8 @@ descend(w: ref Walk, next: ref Floor): ref Walk
 	return new(next);
 }
 
-newstate(f: ref Floor, st: ref FloorState, x, y, steps, calm: int): ref Walk
+newstate(f: ref Floor, st: ref FloorState, x, y, facing,
+	steps, calm: int): ref Walk
 {
 	if(f == nil || st == nil)
 		return nil;
@@ -138,7 +184,8 @@ newstate(f: ref Floor, st: ref FloorState, x, y, steps, calm: int): ref Walk
 		return nil;
 	if(len st.seen != len rows)
 		return nil;
-	return ref Walk(f, rows, x, y, st, steps, calm);
+	facing = ((facing % 4) + 4) % 4;
+	return ref Walk(f, rows, x, y, facing, st, steps, calm);
 }
 
 move(w: ref Walk, dx, dy: int, roll: int): ref Step

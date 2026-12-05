@@ -195,6 +195,7 @@ encode(r: ref Run): string
 	put(meta, "floor", r.floor);
 	put(meta, "x", string r.x);
 	put(meta, "y", string r.y);
+	put(meta, "facing", string r.facing);
 	put(meta, "steps", string r.steps);
 	put(meta, "calmsteps", string r.calmsteps);
 	put(meta, "complete", string r.complete);
@@ -312,7 +313,7 @@ decode(text: string): (ref Run, string)
 	if(meta == nil)
 		return (nil, "save: no meta");
 	version := atoi(vtab->get(meta, "version"));
-	if(version != VERSION)
+	if(version != 1 && version != VERSION)
 		return (nil, "save: unsupported version "+string version);
 	rngs := vtab->get(meta, "rng");
 	r := rngmod->restore(rngs);
@@ -389,10 +390,17 @@ decode(text: string): (ref Run, string)
 	floor := vtab->get(meta, "floor");
 	if(floor == "")
 		return (nil, "save: no current floor");
+	facing := 0;
+	if(version >= 2){
+		facing = atoi(vtab->get(meta, "facing"));
+		if(facing < 0 || facing > 3)
+			return (nil, "save: bad facing");
+	}
 
 	return (ref Run(big vtab->get(meta, "seed"), rngs,
 		atoi(vtab->get(meta, "gold")), floor,
 		atoi(vtab->get(meta, "x")), atoi(vtab->get(meta, "y")),
+		facing,
 		atoi(vtab->get(meta, "steps")), atoi(vtab->get(meta, "calmsteps")),
 		atoi(vtab->get(meta, "complete")),
 		big vtab->get(meta, "playtime"),
