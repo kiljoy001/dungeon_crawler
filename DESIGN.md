@@ -1260,8 +1260,8 @@ than failing.
 
 Measured with the in-app benchmark (`vaultfall -bench`, host emu,
 composition only, no device write): 30 frames at 1024x600 take about
-196 ms (6.5 ms per frame, about 118 KB of draw9 batch per frame); at
-600x1024 about 196 ms (6.5 ms per frame, about 125 KB).  The batch is
+203 ms (6.8 ms per frame, about 118 KB of draw9 batch per frame); at
+600x1024 about 201 ms (6.7 ms per frame, about 126 KB).  The batch is
 one screen of fills with merged material runs; there is one ray per
 three output pixels and the material band count is capped at four.
 These are desktop numbers; the goyave tablet remains the real frame
