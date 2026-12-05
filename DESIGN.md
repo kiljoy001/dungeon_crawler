@@ -1,4 +1,4 @@
-# Vaultfall: a party dungeon crawler for Wada
+# Vaultfall: a first-person party dungeon crawler for Wada
 
 Status: **approved for implementation**.  The Python history in `src/`
 stays in the repository unchanged.
@@ -13,34 +13,47 @@ It is written to be reviewed and cut down before implementation.
 
 ## 1. What this is
 
-A small party RPG crawler that runs as a Dis application on wm9/Wada:
-a desktop window under emu, and a live tile on the goyave tablets
-running Harvey (1024x600 landscape, 600x1024 portrait, touch input).
-The same `.dis` runs everywhere; the app contains no panel, input-node
-or host-path facts.  The Python history stays on `main`; this branch
-adds the Limbo design and, later, the Limbo implementation.
+A small first-person party RPG crawler that runs as a Dis application
+on wm9/Wada: a desktop window under emu, and a live tile on the goyave
+tablets running Harvey (1024x600 landscape, 600x1024 portrait, touch
+input).  The same `.dis` runs everywhere; the app contains no panel,
+input-node or host-path facts.  The Python history stays on `main`;
+this branch adds the Limbo design and, later, the Limbo implementation.
 
-The one-sentence version: **a party of three (or optionally four) descends a
-three-floor vault, fights turn-based battles built on the five original
-stats and the magic/psycho pools, and saves between floors.**
+The one-sentence version: **a party of three (or optionally four)
+descends a three-floor vault through a stepped first-person view,
+fights turn-based battles built on the five original stats and the
+magic/psycho pools, and saves between floors.**
+
+The dungeon view follows the Phantasy Star I/II tradition: one grid
+cell per step, 90-degree turns, flat-shaded wall planes, a corner
+automap, and animated sprite creatures and props.  It is deliberately
+not a free-look 3D engine; movement and combat stay discrete so the
+rules and the save remain deterministic.
 
 ### Decisions at a glance
 
 - **Original game.**  Names, characters, abilities, items, floors,
-  text, art and music are written for this project.  Nothing is taken
-  from an existing game.  Visuals are flat rectangles, lines and text
-  drawn by the app; there are no sprites, third-party fonts, tilesets
-  or audio files in v1.
+  text and art are written for this project.  Nothing is taken from
+  an existing game and no third-party font, tileset or image is
+  shipped.  The dungeon is a stepped first-person grid view; the
+  creatures, portraits and props are original pixel sprites stored as
+  text tables and animated by the app.
 - **Rules and battle are headless.**  `rules`, `data`, `battle`,
-  `explore` and `save` do not load `draw.m`, do not open `/dev`, and do
-  not read the clock.  They run under emu with `limbtest`.
-- **Data is text.**  Enemies, abilities, items, effects, callings and
-  floors are Plan 9-style libtab-shaped tables, editable and diffable.
-  The `random:[min,max]` convention from `src/Items/BaseItem.py` stays,
-  but rolls come from the run's seeded RNG.
+  `explore`, `save` and `sprite` do not load `draw.m`, do not open
+  `/dev`, and do not read the clock.  They run under emu with
+  `limbtest`.  The wall projection lives in `view`, which is a UI
+  module and is tested through pure geometry functions.
+- **Data is text.**  Enemies, abilities, items, effects, callings,
+  floors and sprites are Plan 9-style libtab-shaped tables, editable
+  and diffable.  The `random:[min,max]` convention from
+  `src/Items/BaseItem.py` stays, but rolls come from the run's seeded
+  RNG.  Sprite pixels are palette characters, not a binary asset.
 - **One deterministic run.**  One 32-bit RNG state per save, advanced
   in a fixed order.  The same seed and the same action script produce
-  the same battle, event for event.
+  the same battle, event for event.  Facing is part of the run; turn
+  and step commands are explicit.  Animation is presentation only and
+  never draws from the run RNG or changes state.
 - **Builds, not classes.**  Four callings set a starting spread and an
   innate ability.  Growth is stat allocation, and abilities unlock by
   stat threshold, so the party's shape comes from the five stats.
@@ -57,7 +70,11 @@ stats and the magic/psycho pools, and saves between floors.**
   overworld.  The only NPC speech is the engine-backed rumor system in
   §13.
 - No audio.
-- No sprite or image assets.
+- No third-party sprites, fonts, tilesets or image files.  All art is
+  original, stored as text palette tables (§4.11), and drawn by the
+  app.
+- No free-look or smooth movement.  Movement stays cell-to-cell with
+  90-degree turns.
 - No mid-battle save.
 - No network, no multi-player, no cloud save.
 - No scripting language for data: the effect and AI vocabulary is a
@@ -363,9 +380,12 @@ case).
 ### 2.8 Floors and exploration
 
 A floor is a rectangular grid with walls, floor, doors, chests, fixed
-battles, stairs and a boss.  The party occupies one cell and moves one
-cell per action (no diagonals).  v1 has no pathfinding: tap an adjacent
-cell, or use the on-screen direction pad.
+battles, stairs and a boss.  The party occupies one cell and one
+facing (north, east, south or west).  Movement is stepped, as in the
+Phantasy Star dungeons: **forward** and **back** move one cell without
+changing facing, and **turn left**/**turn right** rotate 90 degrees in
+place.  There is no diagonal movement and no pathfinding; the on-screen
+direction pad drives all four commands.  Strafing is not in v1.
 
 Map characters (data, validated at load):
 
@@ -383,11 +403,17 @@ Map characters (data, validated at load):
 
 Rules:
 
-- Moving into a wall, water or out of bounds does nothing.
-- Each step increments `steps`; after `calm` steps since the last
-  encounter, a step rolls `rate` percent (0..100) for a random
+- Moving into a wall, water or out of bounds does nothing.  A blocked
+  step is a no-op: it does not advance `steps`, does not roll an
+  encounter and does not redraw the RNG.
+- Forward and back increment `steps`; after `calm` steps since the
+  last encounter, a step rolls `rate` percent (0..100) for a random
   encounter.  This avoids encounter chains and is deterministic from
-  the RNG state.
+  the RNG state.  Turning is free: it advances no step counter and
+  rolls no encounter, so a player can always face the room before
+  deciding to move.
+- The destination cell's feature fires whichever command entered it,
+  forward or back.  Turning on a feature tile does not re-fire it.
 - `>` asks for confirmation before changing floors.  Stairs are
   descend-only in v1; there is no up-stairs cell and no backtracking.
   The previous floor's state is still kept in the save for a later
@@ -398,7 +424,30 @@ Rules:
   ends the run; no stairs are required there.
 - Fog: `seen` cells are remembered and drawn dim; cells within radius 3
   of the party are drawn bright.  v1 uses radius, not line of sight.
+  The first-person view draws only the corridor ahead (view distance
+  6); the automap is the player's memory of `seen`, not a live x-ray.
 - Descending auto-saves.
+
+First-person view:
+
+- A grid raycaster draws one vertical wall strip per two screen
+  columns from the party's eye at cell centre, eye height 0.5, with a
+  66-degree horizontal field of view.  Walls and water are flat-shaded;
+  distance darkens the colour toward the floor colour (depth fog).
+  Floor and ceiling are flat bands split at the horizon.
+- Chests, stairs, fixed-battle guardians, the boss and the entrance NPC
+  are billboards placed at the cell centre and scaled by distance.
+  A door (`+`) is drawn as a lit inset on the wall plane it occupies.
+  Wall faces expose their side to the light: north/south faces use one
+  shade, east/west another, so corners read at a glance.
+- The automap is a small overlay in the corner of the viewport (or in
+  the side panel in landscape).  It shows `seen` cells, the party
+  arrow and any opened chests and cleared battles.  It never shows
+  unseen cells.
+- The viewport is laid out from the actual window; there is no device
+  profile.  In landscape the view takes the left 2/3 and the panel the
+  right 1/3; in portrait the view takes the top 2/3 and the panel the
+  bottom 1/3.
 
 The three v1 floors are *The upper stair*, *The cistern* and *The ash
 vault* (a boss floor).  Floor data is in `data/floors.tab`.
@@ -406,8 +455,8 @@ vault* (a boss floor).  Floor data is in `data/floors.tab`.
 ### 2.9 Saving and run lifecycle
 
 - A run is: seed, RNG state, party, bag, gold, floor states, current
-  floor and position, the step counter and the encounter cooldown,
-  playtime.
+  floor, position and facing, the step counter and the encounter
+  cooldown, playtime.
 - Auto-save on floor entry and after a battle ends in victory or
   flight.  Saving after the battle prevents rerolling its rolls.
   Defeat does not save; it reloads the last save.  Manual save from
@@ -438,18 +487,20 @@ module/                 interfaces (public types only)
   rules.m               stats, derived values, effects, items, damage, XP
   data.m                parse and validate the game tables
   battle.m              encounters, turn order, actions, AI, events
-  explore.m             floor model, movement, encounters, chests
+  explore.m             floor model, facing, movement, encounters, chests
+  sprite.m              text sprite frames, animation clock, scaling
   save.m                run <-> libtab snapshot
-  draw9.m               draw batch encoder and built-in font
+  draw9.m               draw batch encoder, font, image upload/blit
   input.m               wm9 line protocol -> logical input events
+  view.m                first-person raycast, billboards, automap
   ui.m                  screens, layout and drawing (draw9 only)
 
 appl/lib/               implementations
-  rng.b vtab.b rules.b data.b battle.b explore.b save.b
-  draw9.b input.b ui.b
+  rng.b vtab.b rules.b data.b battle.b explore.b sprite.b save.b
+  draw9.b input.b view.b ui.b
 
 appl/cmd/
-  vaultfall.b           main program, flags, run loop, wiring
+  vaultfall.b           main program, flags, run loop, animation ticker
 
 data/                   game tables (checked in)
   callings.tab
@@ -460,10 +511,12 @@ data/                   game tables (checked in)
   floors.tab
   names.tab
   encounters.tab        fixed groups referenced by floors
+  sprites.tab           original pixel art, text palette frames
 
 t/                      limbtest programs
   rng_test.b vtab_test.b rules_test.b data_test.b battle_test.b
-  explore_test.b save_test.b input_test.b ui_test.b
+  explore_test.b sprite_test.b view_test.b save_test.b input_test.b
+  ui_test.b
   golden/               golden event logs and, later, drawrec stills
 
 build/                  gitignored: copied emu root + .dis outputs
@@ -478,20 +531,25 @@ so the game does not squat on generic `/dis/lib` names.
 vtab ─┐
 rng  ─┴─> rules ──> data ──> battle
                      │          │
-                     └─> explore┘
+                     ├─> explore┘
+                     └─> sprite
 rules ──> save
-draw9 ──> ui <── input
+draw9 ──> view ──> ui <── input
 everything ──> vaultfall (main)
 ```
 
-- `rules`, `battle` and `explore` include neither `draw.m` nor `sys.m`;
-  they are pure functions over values and a `Rng` handle.
+- `rules`, `battle`, `explore` and `sprite` include neither `draw.m`
+  nor `sys.m` for their value paths; they are pure functions over
+  values and a `Rng` handle.  `sprite` parses a table string, computes
+  animation frames and returns pixel buffers; `view` owns projection
+  and billboards; only `view` and `ui` draw.
 - `data` and `save` may include `sys.m` for file I/O, but the parsing
   and serializing entry points take strings and are directly testable.
-- `ui` may include `draw9`, `input`, `rules`, `battle` and `explore`.
-  It renders state and returns an intent (move, attack, target, save);
-  `main` applies the intent through the engine.  UI state is its own
-  screen stack and never written into the save by the UI module.
+- `ui` may include `draw9`, `input`, `rules`, `battle`, `explore`,
+  `sprite` and `view`.  It renders state and returns an intent (move,
+  turn, attack, target, save); `main` applies the intent through the
+  engine.  UI state is its own screen stack and never written into the
+  save by the UI module.
 - `draw9` and `input` are the only modules that know the device
   contract.
 
@@ -977,7 +1035,60 @@ id=rook
 # end
 ```
 
-### 4.10 Loading and validation
+### 4.10 `sprites.tab`
+
+Sprites are original pixel art stored as text.  A sprite is one or
+more square frames on a transparent background; the renderer pre-scales
+it by integer factors at load time and blits the needed scale.
+
+```
+schema=sprite
+	col=id
+	col=name
+	col=w
+	col=h
+	col=frames
+	col=delay
+	col=palette
+	col=frame1
+	col=frame2
+
+id=grout-rat
+	name=Grout rat
+	w=24
+	h=24
+	frames=2
+	delay=350
+	palette=00000000 C04030FF 803028FF E0A060FF 402020FF
+	frame1="........................|.......11111111.......|..."
+	frame2="........................|.......11111111.......|..."
+# end
+```
+
+- `w` and `h` are 8..64; `frames` is 1..8; `delay` is the milliseconds
+  each frame is shown (0 = static, max 5000).
+- `palette` is a space-separated list of 8-hex-digit `RRGGBBAA`
+  colours.  Entry 0 is the transparent background and is written `.`;
+  entry *n* is written with character `1`-`9` then `a`-`z` (at most 35
+  entries).  Rows use no other characters.
+- `frame1`..`frameN` each contain exactly `h` rows separated by `|`,
+  and each row is exactly `w` characters.  Trailing rows may be
+  omitted only when the sprite is shorter than `h`; the loader pads
+  them with the background.
+- Ids are unique.  Enemy and NPC ids in the other tables must have a
+  matching sprite; party portraits use `pc-<calling>`; props use
+  `prop-chest`, `prop-chest-open`, `prop-stairs`, `prop-brazier`,
+  `prop-door`.
+- Animation is presentation.  A sprite's current frame is derived from
+  the app's monotonic tick and its `delay`; it is never stored in a
+  save, never advanced by a game action and never draws from the run
+  RNG.  Battle hit/attack feedback is a renderer transform (lunge
+  offset, white-flash palette variant), not extra frames.
+- The loader rejects an unknown palette character, a row of the wrong
+  width, the wrong number of rows, a duplicate id, an id that no
+  enemy/NPC uses, and an enemy/NPC with no sprite.
+
+### 4.11 Loading and validation
 
 `vaultfall -check -data <dir>` loads every table, validates it and
 exits 0 or 1 with one error per line.  It checks:
@@ -996,6 +1107,8 @@ exits 0 or 1 with one error per line.  It checks:
 - every calling's innate ability and kit resolve.
 - every `random:[a,b]` has `0 <= a <= b`, and no stackable item uses
   one.
+- every sprite row, frame count, palette character and id is legal;
+  every enemy and NPC has a sprite; every sprite id is referenced.
 - save data loads and round-trips (via `save_test`).
 
 The player-facing app performs the same validation and refuses to
@@ -1037,24 +1150,43 @@ trigger a re-layout; nothing is cached across a size change.
 
 The app writes draw9 batches through a small encoder in `draw9.b`
 (no dependency on a C host library).  It supports rectangle fill,
-line, and text.  Text uses an **original built-in 5x7 bitmap font**
-(ASCII core set, with a `?` fallback for unsupported characters) at
-integer scales 1–3.  The headless encoder currently expands each lit
-glyph pixel into a filled rectangle; the planned optimisation is to
-upload the font as an atlas and use the `l`/`s` glyph operations,
-which does not change the screens.  This keeps the app legible without
-the font service and identical on every device.  If Wada's subfonts
-are available, a later loader can substitute them without changing the
-screens.
+line, text, image upload and image blit.  Text uses an **original
+built-in 5x7 bitmap font** (ASCII core set, with a `?` fallback for
+unsupported characters) at integer scales 1–3, uploaded as an atlas
+and drawn with the `l`/`s` glyph operations.  This keeps the app
+legible without the font service and identical on every device.  If
+Wada's subfonts are available, a later loader can substitute them
+without changing the screens.
+
+Sprites are uploaded once per app run as RGBA images and blitted with
+the draw9 `d` command.  The draw9 `d` command copies at 1:1, so each
+sprite frame is pre-scaled at load time into the integer sizes the
+view needs (1x–4x for billboards, a fixed fit for battle and portrait
+rows).  A blit never reads back the screen.  Image ids are allocated
+above the font and solid-fill ids and are stable for the app run; a
+save or a screen change never re-uploads an unchanged sprite.
+
+The first-person view is filled by a grid raycaster in `view.b`:
+one vertical strip per two output pixels, a DDA through the map from
+the party's cell, wall height from the floor to the ceiling, shade
+selected by distance and wall side.  The strips are plain rectangles
+in a far-to-near order, so the viewport is one batch of fills and needs
+no polygons.  Billboards are blitted after the walls, sorted far to
+near, with the lower edge on the projected floor point.
 
 Colours come from a built-in palette.  When `/n/tab/theme.colors`
 exists it is read once and used for background, foreground and accent,
 with a contrast check and the built-in palette as fallback.  No image
-assets are loaded.
+files are loaded.
 
 Batches are damage-driven: input, a battle event, a tick with a pending
 animation and resize mark the screen dirty; a dirty screen is drawn
-once and flushed.
+once and flushed.  A ticker thread advances the animation clock at
+about 10 frames per second while the app is running; it marks the
+screen dirty only when the current screen has an animating sprite.  It
+takes the same draw lock as the input path, so a batch is never
+interleaved.  If the ticker cannot be started, the game runs with static
+sprites rather than failing.
 
 ### 5.3 Screens
 
@@ -1062,7 +1194,7 @@ once and flushed.
 |---|---|---|
 | Title | New run, Continue, About | tap rows |
 | Create | Four calling cards; party size 3 (default) or 4; name cycling | tap card to toggle, tap name to cycle, Begin |
-| Explore | Map viewport, floor name, party strip (HP/MP/PP), D-pad, Party/Bag/Menu buttons | tap adjacent cell or D-pad; hold a cell to inspect |
+| Explore | First-person viewport, floor name, corner automap, party strip (HP/MP/PP), D-pad, Party/Bag/Log/Menu buttons | tap D-pad (forward/back/turn); hold the viewport to inspect ahead or talk at the entrance; tap the automap's own cell to talk |
 | Party | Level, XP, five stats, derived values, equipment, abilities (locked shown with requirement) | tap member tabs; back closes |
 | Bag | Item list with counts and descriptions; equip/use | tap row; back closes |
 | Level up | Two points to allocate across the five stats | tap +/−; confirm |
@@ -1070,8 +1202,10 @@ once and flushed.
 | Menu | Save, Load, New run, Quit | tap row; confirm destructive choices |
 | Victory / defeat | Run summary; continue or quit | tap |
 
-Layout responds to the window: landscape puts the map left and the
-panel right; portrait puts the map above a bottom sheet.  The battle
+Layout responds to the window: landscape puts the first-person
+viewport left and the panel right (automap, party strip, D-pad,
+buttons); portrait puts the viewport above a bottom sheet, with the
+automap as a small overlay in the viewport's top corner.  The battle
 command bar is 6×1 in landscape and 2×3 in portrait.  All metrics derive
 from `w`, `h` and the font scale; no 1024 or 600 is hard-coded.
 
@@ -1080,7 +1214,7 @@ from `w`, `h` and the font scale; no 1024 or 600 is hard-coded.
 | Context | Touch | Keys |
 |---|---|---|
 | Global | tap a control | `menu` = menu/pause, `back` = cancel or close |
-| Explore | tap adjacent cell, D-pad, tap buttons | `menu` opens menu, `back` opens menu |
+| Explore | D-pad (forward/back/turn), hold viewport to inspect or talk, tap buttons | `menu` opens menu, `back` opens menu |
 | Battle | tap command, then target; tap log to advance | `back` cancels target/command, `menu` shows the battle log |
 | Party/Bag | tap rows, drag to scroll | `back` closes |
 | Menus | tap rows | `back` closes, `menu` confirms nothing implicitly |
@@ -1097,13 +1231,31 @@ There is no text entry, so names cycle from the names table.
   desktop window.
 - `input_test` feeds protocol lines and checks the logical events
   (tap vs hold, coordinates, back/menu).
+- `view_test` calls the pure raycaster for known floors: the centre ray
+  into an adjacent wall returns 0.5; an open corridor returns the far
+  wall; the four facings are rotations of one another; side shading
+  differs between north/south and east/west faces; the projected strip
+  columns cover the viewport exactly once; a turn changes no step or
+  encounter state; a back step reverses a forward step when nothing
+  else changes.
+- `sprite_test` parses the shipped table and inline fixtures: frame
+  dimensions, palette index mapping, transparent pixels, duplicate and
+  missing ids, unknown characters, wrong row width, frame count, idle
+  frame advance and wrap at the declared delay, and that pre-scaled
+  frames have the expected dimensions and nearest-neighbour pixels.
+- `explore_test` adds facing: turn left/right cycles 0..3; forward and
+  back use the facing delta; a blocked step leaves facing, position and
+  step count unchanged; entering a feature by backing up still fires
+  it; a turn onto a feature does not.
+- `save_test` round-trips facing and decodes a version-1 save with
+  facing defaulted to north.
 - Once the app runs under wm9, **drawrec stills** capture the title,
-  create, explore, battle-command, battle-resolve, party, bag and
-  victory screens at both tablet sizes.  The stills are reviewed by
-  eye and kept under `t/golden/` (or `build/stills/` until the layout
-  settles).  Pixel-golden tests are not promised; the headless
-  invariant tests are the regression gate, the stills are the design
-  review.
+  create, explore (four facings), battle-command, battle-resolve,
+  party, bag and victory screens at both tablet sizes.  The stills are
+  reviewed by eye and kept under `t/golden/` (or `build/stills/` until
+  the layout settles).  Pixel-golden tests are not promised; the
+  headless invariant tests are the regression gate, the stills are the
+  design review.
 - A device pass on the goyave tablet checks touch targets, hold
   behavior, portrait/landscape rotation and resume after pause.
 
@@ -1147,13 +1299,14 @@ schema=vaultfall-save
 	col=id
 
 kind=meta
-	version=1
+	version=2
 	seed=7351
 	rng=1234567890
 	depth=2
 	floor=cistern
 	x=4
 	y=6
+	facing=1
 	gold=37
 	steps=112
 	calmsteps=2
@@ -1197,6 +1350,9 @@ kind=floor
 ```
 
 - `id` is the party slot (0..3), the item id, or the floor id.
+- `facing` is 0 north, 1 east, 2 south, 3 west.  Version 2 adds it;
+  a version-1 save has no key and decodes with facing 0 (north).  The
+  current writer always emits it.
 - `seen` is the remembered map, one character per cell, rows separated
   by `&#10;` (the example above is abbreviated).  It is stored per
   floor and allowed to be missing (then everything on that floor is
@@ -1277,8 +1433,10 @@ the step's report.
 | `battle` flow | 3 and 4 member parties; 1–4 enemies; victory XP/loot/revive; defeat; fled; target validation; no negative HP/pools; AI heal/buff targeting; scripted battle produces the expected HP/order log |
 | `battle` determinism | Same seed + same script twice → identical event log and final state; different seed → at least one different outcome; resumed RNG mid-battle matches |
 | `battle` stats | One test per stat showing an observable effect: PHY damage/HP, AGI order/accuracy, WIL pools/magic defence, CHA psycho/effect chance, INT magic/knowledge |
-| `explore` | Move on floor, wall/water/out-of-bounds blocked; doors; chest once; fixed battle once; descend changes floor and keeps state; encounter cooldown; deterministic encounter group; fog radius; boss start; final-floor win |
-| `save` | Full run round-trip equality including `calmsteps` and `seen`; two-slot fallback when the newest is truncated or `save.cur` is missing; version refusal; migration fixture per old version; invalid id/stat/floor rejected; RNG state resumes the same sequence; save after battle cannot reroll |
+| `explore` | Move on floor, wall/water/out-of-bounds blocked; doors; chest once; fixed battle once; descend changes floor and keeps state; encounter cooldown; deterministic encounter group; fog radius; boss start; final-floor win; facing turn cycle; forward/back deltas; turns advance no step; backing into a feature fires it |
+| `view` | Centre ray at an adjacent wall; open corridor depth; four-facing rotation; side shading; strip coverage; billboard projection order and floor anchor; no strip outside the viewport; blocked cell leaves the view unchanged |
+| `sprite` | Frame dimensions and palette mapping; transparent pixels; duplicate/missing/unknown ids; bad row width and frame count; frame advance and wrap; pre-scaled frame dimensions and nearest-neighbour pixels; all shipped sprites load |
+| `save` | Full run round-trip equality including `facing`, `calmsteps` and `seen`; two-slot fallback when the newest is truncated or `save.cur` is missing; version refusal; migration fixture per old version (v1 defaults facing north); invalid id/stat/floor rejected; RNG state resumes the same sequence; save after battle cannot reroll |
 | `input` | `down/up` = tap; `hold` suppresses tap; `down/move/up` = drag; `key menu/back`; out-of-order records ignored; 49-byte record adapter; coordinates preserved |
 | `ui` layout | All rects inside window at 1024x600, 600x1024 and 800x500; no overlapping hit boxes; every action reachable; text elides; no draw op outside the clip |
 | UI stills (later) | drawrec captures of title, create, explore, battle command, battle resolve, party, bag, victory at both tablet sizes; reviewed, filed |
@@ -1311,15 +1469,21 @@ The design is approved; steps 3 and 4 may interleave.
 4. **Battle engine.**  Turn order, six actions, effects, enemy AI,
    victory/defeat/flee, scripted deterministic battles.  It may land
    before the whole data set, using the step 3 fixtures.
-5. **Explore and save.**  Floor model, movement, encounters, chests,
-   stairs, fog, two-slot save, resume tests.
-6. **UI and app.**  draw9 encoder and font, input parser, screens,
-   layout tests, wm9 run, drawrec stills, tablet pass.
-7. **Content and balance.**  Three floors, enemy and item set, XP and
+5. **Explore and save.**  Floor model, facing, stepped movement,
+   encounters, chests, stairs, fog, first-person projection,
+   two-slot save, resume tests.
+6. **UI and app.**  draw9 encoder, image upload/blit and font, input
+   parser, first-person screens, layout tests, wm9 run, drawrec
+   stills, tablet pass.
+7. **Sprites and animation.**  Text sprite tables and loader,
+   pre-scaled upload, billboards, enemy/NPC/portrait art, animation
+   ticker, battle feedback.  (This step is now in scope; it was
+   previously deferred.)
+8. **Content and balance.**  Three floors, enemy and item set, XP and
    drop tuning, full playthrough, packaging as a Wada registry entry
    with its `.dis` and data tree.
 
-Audio, sprites, NPCs and shops are later, if ever.
+Audio, shops and multi-floor backtracking are later, if ever.
 
 ---
 
@@ -1364,6 +1528,11 @@ Resolved:
 - Guile: the ×10 rescale is accepted.
 - Stairs: **descend-only in v1**; no up-stairs and no backtracking.
 - Gold: kept as a displayed, saved score/treasure field; no shop in v1.
+- Exploration: **stepped first-person** with forward/back and 90-degree
+  turns, a corner automap and billboards, following Phantasy Star I/II.
+- Sprites: **original text pixel art** in `data/sprites.tab`, integer
+  pre-scaling, at most 8 frames per sprite, animation presentation-only.
+- Facing is saved in version 2; version-1 saves default to north.
 
 Remaining risks, not blocking the current headless work:
 
@@ -1372,6 +1541,13 @@ Remaining risks, not blocking the current headless work:
   before step 5.
 - **Encounter cadence.**  `rate=8`, `calm=6` is a starting guess and
   needs playtesting, not a proof.
+- **Raycaster cost on the tablet.**  One strip per two columns and a
+  DDA to depth 6 is cheap in Limbo relative to the draw batch, but a
+  live 10 fps pass on the goyave is still required before calling the
+  frame budget settled.
+- **Sprite legibility.**  Text pixel art at 1x on a 600-wide portrait
+  window is small; the first playtest decides whether the minimum
+  billboard scale needs a bump.
 
 ---
 
@@ -1391,7 +1567,8 @@ deviations from the sections above, for review:
   are not wired into the app yet; the stair step and save calls exist.
 - **`Save.Run` stores equipment bonuses directly** (`bphysical`, …).
   It does not resolve equipment ids through the item catalog on load.
-  Save version 1 is the only version; newer versions are refused.
+  Version 2 adds `facing`; a version-1 save decodes with facing north.
+  Newer versions are refused.
 - **Input drags suppress taps.**  The parser emits `Drag` on every
   `move` while held, a `Hold` on `hold`, and a `Tap` only for a press
   that neither moved nor held.  The old 49-byte `r` record becomes a
@@ -1544,7 +1721,14 @@ deviations from the sections above, for review:
   `Rumor.request` are pure text.  `data/rumors.tab` phrases the same
   topic/truth offline.  The app talks to `bitnet9p` over one per-session
   9P mount (`Rumor9P`), and `Save.Run` carries the verbatim words.  The
-  NPC waits at the floor entrance; tapping the player's own cell talks.
+  NPC waits at the floor entrance; holding the viewport, or tapping the
+  party's own cell on the automap, talks.
+- **First-person and sprites are now in scope.**  This revision replaces
+  the top-down map viewport with the stepped Phantasy Star-style view
+  in §2.8 and adds `sprite`/`view` modules, the `sprites.tab` format,
+  facing in the save and an animation ticker.  The rules, battle and
+  save determinism are unchanged; the view and animation are
+  presentation layers over the same `Explore.Walk` state.
 
 ### 12.1 Still open
 
@@ -1558,11 +1742,20 @@ deviations from the sections above, for review:
 - **Creation confirmation.**  Begin starts the run immediately; there
   is no final review/confirm step.
 - **Validation depth.**  Required columns, duplicate ids, calling stat
-  ranges, ability cost/accuracy, item stackable/random and enemy
-  health/gold ranges are checked.  Floor numeric fields and full
-  required-field presence are the remaining gaps.
+  ranges, ability cost/accuracy, item stackable/random, enemy
+  health/gold ranges and sprite rectangles are checked.  Floor numeric
+  fields and full required-field presence are the remaining gaps.
+- **Sprite art review.**  The first shipped sprites are authored as
+  text; they need a review pass at 1x and in the battle/portrait rows,
+  and the enemy idle frames need a playtest check for readability at
+  the smallest tablet scale.
+- **Automap gestures.**  The automap is display-only except for the
+  party's own cell (talk at the entrance).  Walking by tapping the
+  automap is deliberately absent; it can be added later if the D-pad
+  proves too slow.
 - **Drawrec stills and live wm9.**  Atlas cell pixels are now checked by
-  `draw9_test`, but the title, create, explore, battle
+  `draw9_test`, and the raycaster and sprite scaler are checked
+  headlessly, but the title, create, explore (four facings), battle
   command/resolve, party, bag and victory screens still have no drawrec
   captures under wm9.
 - **Balance.**  Encounter rate/calm, calling spreads and kit contents
@@ -1613,12 +1806,19 @@ NPC.
 
 ### 13.3 Placement
 
-The smallest option that fits the current explore model is a stranger at
-the floor entrance.  The entrance is the one guaranteed safe cell; the
-player starts there, and tapping their own cell (the existing inspect
-gesture) talks to the NPC instead of inspecting.  No new map tile, no
-new panel button and no new movement rule are needed.  `data/npcs.tab`
+The smallest option that fits the current explore model is a stranger
+at the floor entrance.  The entrance is the one guaranteed safe cell;
+the player starts there facing north, and the NPC is drawn as a
+billboard on that cell.  Holding the viewport inspects the cell ahead;
+when the party is on the entrance, the same hold talks to the NPC.
+Tapping the party's own cell on the automap does the same, so the
+gesture survives the loss of the old map tap.  No new map tile, no new
+panel button and no new movement rule are needed.  `data/npcs.tab`
 maps an NPC to a floor id or `any`.
+
+The entrance cell stays safe: the stranger does not block movement, no
+encounter fires on the entrance, and walking away from and back to the
+entrance never re-rolls the rumor.
 
 ### 13.4 Offline fallback
 
