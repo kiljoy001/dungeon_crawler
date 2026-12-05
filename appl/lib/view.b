@@ -505,8 +505,32 @@ draw(b: ref Draw9->Batch, x, y, w, h: int, walk: ref Explore->Walk,
 		mat = defaultmat();
 	dec := roomimpl->generate(f, f.roomseed);
 	s := scene(w, h, MAXDEPTH);
-	d9->rect(b, x, y, w, s.horizon, CEIL);
-	d9->rect(b, x, y + s.horizon, w, h - s.horizon, FLOOR);
+	tint0 := tintfor(f, 0);
+	cb := 6;
+	for(ci := 0; ci < cb; ci++){
+		y0 := y + s.horizon * ci / cb;
+		y1 := y + s.horizon * (ci+1) / cb;
+		if(y1 <= y0)
+			continue;
+		v := (ci * S + S / 2) / cb;
+		c := materialimpl->color(mat, (ci * S / 3) % S, v,
+			f.roomseed, f.ambient * 2 / 3);
+		c = tintcolor(c, tint0);
+		d9->rect(b, x, y0, w, y1 - y0, c);
+	}
+	fb := 8;
+	for(fi := 0; fi < fb; fi++){
+		y0 := y + s.horizon + (h - s.horizon) * fi / fb;
+		y1 := y + s.horizon + (h - s.horizon) * (fi+1) / fb;
+		if(y1 <= y0)
+			continue;
+		v := (fi * S + S / 2) / fb;
+		lum := f.ambient * (2 + fi) / (fb + 1);
+		c := materialimpl->color(mat,
+			(fi * S / 2 + S / 4) % S, v, f.roomseed, lum);
+		c = tintcolor(c, tint0);
+		d9->rect(b, x, y0, w, y1 - y0, c);
+	}
 	cols := s.cols;
 	us := array[cols] of int;
 	lums := array[cols] of int;
@@ -661,8 +685,8 @@ draw(b: ref Draw9->Batch, x, y, w, h: int, walk: ref Explore->Walk,
 	}
 
 	# Dust motes.
-	for(i := 0; i < dec.dustcount; i++){
-		(dx, dy, a) := roomimpl->dustpos(dec.dustseed, i, ms, w, h);
+	for(di := 0; di < dec.dustcount; di++){
+		(dx, dy, a) := roomimpl->dustpos(dec.dustseed, di, ms, w, h);
 		if(dx < 0 || dy < 0 || dx >= w || dy >= h)
 			continue;
 		c := 40 + a / 3;
