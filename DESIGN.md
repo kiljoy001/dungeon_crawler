@@ -442,7 +442,7 @@ First-person view:
   columns from the party's eye at cell centre, eye height 0.5, with a
   66-degree horizontal field of view.  Walls and water are flat-shaded;
   distance darkens the colour toward the floor colour (depth fog).
-  Floor and ceiling are material-sampled bands split at the horizon.
+  Floor and ceiling are depth-banded tiles with perspective grid lines.
 - Chests, stairs, fixed-battle guardians, the boss and the entrance NPC
   are billboards placed at the cell centre and scaled by distance.
   A door (`+`) is drawn as a lit inset on the wall plane it occupies.
@@ -1260,8 +1260,8 @@ than failing.
 
 Measured with the in-app benchmark (`vaultfall -bench`, host emu,
 composition only, no device write): 30 frames at 1024x600 take about
-203 ms (6.8 ms per frame, about 118 KB of draw9 batch per frame); at
-600x1024 about 201 ms (6.7 ms per frame, about 126 KB).  The batch is
+200 ms (6.7 ms per frame, about 120 KB of draw9 batch per frame); at
+600x1024 about 198 ms (6.6 ms per frame, about 128 KB).  The batch is
 one screen of fills with merged material runs; there is one ray per
 three output pixels and the material band count is capped at four.
 These are desktop numbers; the goyave tablet remains the real frame
@@ -1878,9 +1878,9 @@ deviations from the sections above, for review:
   A projected wall-quad pass (one fill plus perspective-correct course
   lines per face) would cut the batch further and make the brick courses
   read more clearly; the current renderer is the cheaper first cut.
-- **Floor/ceiling projection.**  Floor and ceiling bands sample the
-  room material and light, but the bands are screen-horizontal rather
-  than perspective tiles.  A true floor grid is the remaining polish.
+- **Floor/ceiling tiles** now use depth bands and perspective grid
+  lines; the tile *pattern* is still sampled per band rather than per
+  pixel, so very close floor texture is coarse.
 - **Live wm9 still.**  The view was reviewed by dumping a draw9 batch
   with `-still` and rasterising that batch on the host.  A drawrec
   capture from the real wm9 window remains.

@@ -508,30 +508,75 @@ draw(b: ref Draw9->Batch, x, y, w, h: int, walk: ref Explore->Walk,
 	dec := roomimpl->generate(f, f.roomseed);
 	s := scene(w, h, MAXDEPTH);
 	tint0 := tintfor(f, 0);
-	cb := 6;
-	for(ci := 0; ci < cb; ci++){
-		y0 := y + s.horizon * ci / cb;
-		y1 := y + s.horizon * (ci+1) / cb;
-		if(y1 <= y0)
-			continue;
-		v := (ci * S + S / 2) / cb;
-		c := materialimpl->color(mat, (ci * S / 3) % S, v,
-			f.roomseed, f.ambient * 2 / 3);
-		c = tintcolor(c, tint0);
-		d9->rect(b, x, y0, w, y1 - y0, c);
+	# Depth bands, not screen bands: near tiles are taller.
+	depths := array[7] of int;
+	depths[0] = S / 2;
+	depths[1] = S;
+	depths[2] = 3 * S / 2;
+	depths[3] = 2 * S;
+	depths[4] = 3 * S;
+	depths[5] = 4 * S;
+	depths[6] = 6 * S;
+	for(ddi := 0; ddi < 6; ddi++){
+		d0 := depths[ddi];
+		d1 := depths[ddi+1];
+		mid := (d0 + d1) / 2;
+		hx := walk.x * S + S / 2;
+		hy := walk.y * S + S / 2;
+		case walk.facing {
+		Explore->NORTH =>	hy -= mid;
+		Explore->EAST =>	hx += mid;
+		Explore->SOUTH =>	hy += mid;
+		Explore->WEST =>	hx -= mid;
+		}
+		(dlum, dtsum) := lightsum(f, dec, hx, hy);
+		u := (mid * 3) % S;
+		v := (mid / 2) % S;
+		# Ceiling.
+		cy0 := s.horizon - (S / 2) * s.focal / d0;
+		cy1 := s.horizon - (S / 2) * s.focal / d1;
+		if(cy0 < 0)
+			cy0 = 0;
+		if(cy1 > s.horizon)
+			cy1 = s.horizon;
+		if(cy1 > cy0){
+			dc := materialimpl->colorflat(mat, u, v, f.roomseed,
+				dlum * 6 / 10);
+			dc = tintcolor(dc, tint0);
+			d9->rect(b, x, y + cy0, w, cy1 - cy0, dc);
+		}
+		# Floor.
+		fy0 := s.horizon + (S / 2) * s.focal / d0;
+		fy1 := s.horizon + (S / 2) * s.focal / d1;
+		if(fy0 > h)
+			fy0 = h;
+		if(fy1 < s.horizon)
+			fy1 = s.horizon;
+		if(fy0 > fy1){
+			dc := materialimpl->colorflat(mat, u, v, f.roomseed, dlum);
+			dc = tintcolor(dc, tint0);
+			d9->rect(b, x, y + fy1, w, fy0 - fy1, dc);
+		}
 	}
-	fb := 8;
-	for(fi := 0; fi < fb; fi++){
-		y0 := y + s.horizon + (h - s.horizon) * fi / fb;
-		y1 := y + s.horizon + (h - s.horizon) * (fi+1) / fb;
-		if(y1 <= y0)
+	# Perspective tile lines.  Walls draw over them.
+	linecol := tintcolor(materialimpl->colorflat(mat, 0, 0, f.roomseed, 34),
+		tint0);
+	for(ti := 1; ti < 7; ti++){
+		lbx := x + w * ti / 7;
+		d9->line(b, x + w/2, y + s.horizon, lbx, y + h, 1, linecol);
+	}
+	for(tj := 1; tj < 4; tj++){
+		lbx := x + w * tj / 4;
+		d9->line(b, x + w/2, y + s.horizon, lbx, y, 1, linecol);
+	}
+	for(ddi = 1; ddi < 6; ddi++){
+		yy := s.horizon + (S / 2) * s.focal / depths[ddi];
+		if(yy < s.horizon || yy >= h)
 			continue;
-		v := (fi * S + S / 2) / fb;
-		lum := f.ambient * (2 + fi) / (fb + 1);
-		c := materialimpl->color(mat,
-			(fi * S / 2 + S / 4) % S, v, f.roomseed, lum);
-		c = tintcolor(c, tint0);
-		d9->rect(b, x, y0, w, y1 - y0, c);
+		d9->rect(b, x, y + yy, w, 1, linecol);
+		yc := s.horizon - (S / 2) * s.focal / depths[ddi];
+		if(yc >= 0 && yc < s.horizon)
+			d9->rect(b, x, y + yc, w, 1, linecol);
 	}
 	cols := s.cols;
 	us := array[cols] of int;

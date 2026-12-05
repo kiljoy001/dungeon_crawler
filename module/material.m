@@ -21,4 +21,6 @@ Material: module
 	normal:	fn(m: ref M, u, v, seed: int): (int, int, int);
 	# Shade the material.  lum is 0..255 after lights and fog.
 	color:	fn(m: ref M, u, v, seed, lum: int): int;
+	# Flat-plane shading: same height choice without the wall normal.
+	colorflat:	fn(m: ref M, u, v, seed, lum: int): int;
 };

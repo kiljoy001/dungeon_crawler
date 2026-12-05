@@ -257,6 +257,24 @@ normal(m: ref M, u, v, seed: int): (int, int, int)
 	return (nx * S / n, ny * S / n, nz * S / n);
 }
 
+colorflat(m: ref M, u, v, seed, lum: int): int
+{
+	if(m == nil)
+		return int 16r808080FF;
+	h := height(m, u, v, seed);
+	src := m.base;
+	if(h < 96)
+		src = m.dark;
+	else if(h > 196)
+		src = m.light;
+	f := clamp(lum + 48, 48, 255);
+	r := (src >> 24) & 16rFF;
+	g := (src >> 16) & 16rFF;
+	b := (src >> 8) & 16rFF;
+	return ((r * f / 255) << 24) | ((g * f / 255) << 16) |
+		((b * f / 255) << 8) | 16rFF;
+}
+
 color(m: ref M, u, v, seed, lum: int): int
 {
 	if(m == nil)
