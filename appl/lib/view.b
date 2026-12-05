@@ -495,6 +495,31 @@ drawprop(b: ref Draw9->Batch, p: ref Prop, x, y: int)
 	}
 }
 
+hash2(a, b, c: int): int
+{
+	x := a*73856093 ^ b*19349663 ^ c*83492791;
+	x = x ^ (x >> 13);
+	x = x * 1274126177;
+	x = x ^ (x >> 16);
+	return x & 16rFF;
+}
+
+pilaster(mx, my, u, seed: int): int
+{
+	if(hash2(mx, my, seed) % 6 != 0)
+		return 0;
+	return u > S * 2 / 5 && u < S * 3 / 5;
+}
+
+clamp(v, lo, hi: int): int
+{
+	if(v < lo)
+		return lo;
+	if(v > hi)
+		return hi;
+	return v;
+}
+
 draw(b: ref Draw9->Batch, x, y, w, h: int, walk: ref Explore->Walk,
 	cat: ref Data->Catalog, ms: int)
 {
@@ -591,6 +616,8 @@ draw(b: ref Draw9->Batch, x, y, w, h: int, walk: ref Explore->Walk,
 	rws := array[cols] of int;
 	tints := array[cols] of int;
 	rcells := array[cols] of int;
+	mxs := array[cols] of int;
+	mys := array[cols] of int;
 	for(col := 0; col < cols; col++){
 		ray := cast(walk, col, s);
 		dist := ray.dist;
@@ -623,6 +650,8 @@ draw(b: ref Draw9->Batch, x, y, w, h: int, walk: ref Explore->Walk,
 		rws[col] = rr;
 		tints[col] = tint;
 		rcells[col] = ray.cell;
+		mxs[col] = ray.mx;
+		mys[col] = ray.my;
 	}
 	maxrows := mat.scale;
 	if(maxrows < 1)
@@ -664,6 +693,11 @@ draw(b: ref Draw9->Batch, x, y, w, h: int, walk: ref Explore->Walk,
 				us[col] < S / 14 || us[col] > S - S / 14)){
 				colr = materialimpl->colorflat(dm, us[col], 0,
 					f.roomseed, lums[col] / 2);
+				colr = tintcolor(colr, tints[col]);
+			}else if(rcells[col] != '+' && pilaster(mxs[col],
+				mys[col], us[col], f.roomseed)){
+				colr = materialimpl->colorflat(dm, us[col], S / 2,
+					f.roomseed, clamp(lums[col] + 40, 0, 255));
 				colr = tintcolor(colr, tints[col]);
 			}
 			x0 := x0s[col];

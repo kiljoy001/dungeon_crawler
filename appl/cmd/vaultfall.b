@@ -49,6 +49,8 @@ stillpath: string;
 stillfloor: string;
 stillfacing: int;
 stillbattle: int;
+stilltown: int;
+stilltrail: int;
 mode: int;
 screens: list of int;
 bagsel: int;
@@ -66,6 +68,8 @@ confirmAction: int;
 levelmember: int;
 endtitle: string;
 endlines: list of string;
+townsel: int;
+townmsg: string;
 picks: array of int;
 pnames: array of int;
 partysz: int;
@@ -85,7 +89,7 @@ rumor: Rumor;
 rumor9p: Rumor9P;
 rumoraddr: string;
 
-EXPLORE, BAG, LOG, BATTLE, DIALOG, PARTY, CREATE, TITLE, MENU, CONFIRM, LEVELUP, RUNEND: con iota;
+EXPLORE, BAG, LOG, BATTLE, DIALOG, PARTY, CREATE, TITLE, MENU, CONFIRM, LEVELUP, RUNEND, TOWN: con iota;
 CA_SAVE, CA_LOAD, CA_DESCEND: con iota;
 
 BG:	con int 16r101018FF;
@@ -135,6 +139,10 @@ init(nil: ref Draw->Context, args: list of string)
 			stillfloor = a[7:];
 		else if(a == "-battle")
 			stillbattle = 1;
+		else if(a == "-town")
+			stilltown = 1;
+		else if(a == "-trail")
+			stilltrail = 1;
 		else if(len a > 8 && a[0:8] == "-facing=")
 			stillfacing = facecode(a[8:]);
 		else if(len a > 6 && a[0:6] == "-data=")
@@ -246,20 +254,40 @@ stillmode()
 	if(stillfacing >= 0)
 		walk.facing = stillfacing;
 	b := draw9->new(1024, 600);
-	if(stillbattle){
+	if(stilltrail){
 		(g, err) := game->newrun(cat, big 12345);
 		if(g == nil){
 			sys->fprint(stderr, "still: %s\n", err);
 			return;
 		}
-		step := ref Explore->Step(Explore->FIXED, 0, 1, "",
-			"stair-ambush");
-		e := game->startbattle(g, step);
+		e := game->expedition(g);
 		if(e != nil){
-			sys->fprint(stderr, "still: battle: %s\n", e);
+			sys->fprint(stderr, "still: trail: %s\n", e);
 			return;
 		}
-		bui->draw(b, bui->layout(1024, 600, g.battle), g, 0);
+		walk = g.walk;
+	}
+	if(stillbattle || stilltown){
+		(g, err) := game->newrun(cat, big 12345);
+		if(g == nil){
+			sys->fprint(stderr, "still: %s\n", err);
+			return;
+		}
+		if(stilltown){
+			screenmod->drawTown(b,
+				screenmod->townLayout(1024, 600,
+					towncount()), cat, g.run.bag,
+				g.run.gold, 0, 0, "Choose supplies.");
+		}else{
+			step := ref Explore->Step(Explore->FIXED, 0, 1, "",
+				"stair-ambush");
+			e := game->startbattle(g, step);
+			if(e != nil){
+				sys->fprint(stderr, "still: battle: %s\n", e);
+				return;
+			}
+			bui->draw(b, bui->layout(1024, 600, g.battle), g, 0);
+		}
 	}else{
 		l := uimod->exploreLayout(1024, 600, walk.f.width,
 			walk.f.height);
@@ -357,9 +385,14 @@ beginrun()
 		return;
 	}
 	nextgame = ng;
-	mode = EXPLORE;
+	e := game->save(ng, savepath);
+	if(e != nil)
+		logmsg("autosave: "+e);
+	mode = TOWN;
 	screens = nil;
 	levelmember = -1;
+	townsel = 0;
+	townmsg = "Choose supplies, then set out.";
 	bagsel = 0;
 	partysel = 0;
 }
@@ -901,6 +934,12 @@ run(g: ref Game->State)
 						flowmod->cancel(g.flow);
 					else
 						finishbattle(g);
+				}else if(ev.key == "back" && mode == TOWN){
+					e := game->save(g, savepath);
+					if(e != nil)
+						logmsg("autosave: "+e);
+					mode = TITLE;
+					screens = nil;
 				}else if(ev.key == "back" && mode == RUNEND){
 					mode = TITLE;
 					screens = nil;
@@ -993,6 +1032,8 @@ handlestep(g: ref Game->State, step: ref Explore->Step)
 			pushscreen(BATTLE);
 		else
 			logmsg(e);
+	}else if(step.kind == Explore->TOWN){
+		gototown(g);
 	}else if(step.kind == Explore->CHEST){
 		e := game->chest(g, step.item);
 		if(e != nil){
@@ -1020,6 +1061,10 @@ tap(g: ref Game->State, ev: ref Input->Event, w, h: int)
 	}
 	if(mode == CONFIRM){
 		confirmTap(g, ev.x, ev.y, w, h);
+		return;
+	}
+	if(mode == TOWN){
+		townTap(g, ev.x, ev.y, w, h);
 		return;
 	}
 	if(mode == RUNEND){
@@ -1084,6 +1129,10 @@ tap(g: ref Game->State, ev: ref Input->Event, w, h: int)
 			bagsel = ba.index;
 		Screen->B_USE =>
 			e := bagTap(g, Game->BAG_USE, ba.index, partysel);
+			if(e == "recall"){
+				gototown(g);
+				return;
+			}
 			if(e != nil) logmsg(e);
 		Screen->B_EQUIP =>
 			e := bagTap(g, Game->BAG_EQUIP, ba.index, partysel);
@@ -1179,6 +1228,96 @@ levelTap(g: ref Game->State, x, y, w, h: int)
 	}
 }
 
+towncount(): int
+{
+	if(cat == nil)
+		return 0;
+	n := 0;
+	for(l := cat.items; l != nil; l = tl l)
+		if((hd l).price > 0)
+			n++;
+	return n;
+}
+
+townitemat(n: int): string
+{
+	if(cat == nil || n < 0)
+		return "";
+	for(l := cat.items; l != nil; l = tl l)
+		if((hd l).price > 0){
+			if(n == 0)
+				return (hd l).id;
+			n--;
+		}
+	return "";
+}
+
+gototown(g: ref Game->State)
+{
+	if(g == nil || g.run == nil)
+		return;
+	e := game->save(g, savepath);
+	if(e != nil)
+		logmsg("autosave: "+e);
+	mode = TOWN;
+	screens = nil;
+	townsel = 0;
+	if(g.run.complete)
+		townmsg = "The vault is quiet.  Sell the loot.";
+	else
+		townmsg = "Choose supplies, then set out.";
+}
+
+setout(g: ref Game->State)
+{
+	e := game->expedition(g);
+	if(e != nil){
+		logmsg(e);
+		return;
+	}
+	e = game->save(g, savepath);
+	if(e != nil)
+		logmsg("autosave: "+e);
+	animms = 0;
+	mode = EXPLORE;
+	screens = nil;
+}
+
+townTap(g: ref Game->State, x, y, w, h: int)
+{
+	n := towncount();
+	l := screenmod->townLayout(w, h, n);
+	a := screenmod->tapTown(l, n, x, y);
+	if(a == nil)
+		return;
+	case a.kind {
+	Screen->T_SELECT =>
+		townsel = a.index;
+	Screen->T_BUY =>
+		id := townitemat(townsel);
+		e := game->buy(g, id);
+		if(e != nil)
+			townmsg = e;
+		else
+			townmsg = "Bought "+id;
+	Screen->T_SELL =>
+		id := townitemat(townsel);
+		e := game->sell(g, id);
+		if(e != nil)
+			townmsg = e;
+		else
+			townmsg = "Sold "+id;
+	Screen->T_SETOUT =>
+		setout(g);
+	Screen->T_LEAVE =>
+		e := game->save(g, savepath);
+		if(e != nil)
+			logmsg("autosave: "+e);
+		mode = TITLE;
+		screens = nil;
+	}
+}
+
 showend(g: ref Game->State)
 {
 	endtitle = "THE VAULT IS SILENT";
@@ -1202,10 +1341,19 @@ finishbattle(g: ref Game->State)
 	res := game->endbattle(g);
 	if(res == Battle->VICTORY && g != nil && g.run != nil &&
 		g.run.complete){
-		e := game->save(g, savepath);
+		e := game->returnTrail(g);
+		if(e != nil){
+			logmsg(e);
+			e = game->save(g, savepath);
+			showend(g);
+			return;
+		}
+		e = game->save(g, savepath);
 		if(e != nil)
 			logmsg("autosave: "+e);
-		showend(g);
+		logmsg("a path out of the vault opens");
+		mode = EXPLORE;
+		screens = nil;
 		return;
 	}
 	if(res == Battle->VICTORY || res == Battle->FLED){
@@ -1299,7 +1447,12 @@ redraw(fd: ref Sys->FD, b: ref Draw9->Batch, g: ref Game->State, w, h: int)
 	else if(mode == EXPLORE){
 		l := uimod->exploreLayout(w, h, g.walk.f.width, g.walk.f.height);
 		uimod->drawExplore(b, l, g.walk, g.cat, animms, uistrip(g));
-	}else if(mode == RUNEND)
+	}else if(mode == TOWN)
+		screenmod->drawTown(b,
+			screenmod->townLayout(w, h, towncount()), cat,
+			g.run.bag, g.run.gold, townsel, g.run.complete,
+			townmsg);
+	else if(mode == RUNEND)
 		screenmod->drawEnd(b,
 			screenmod->endLayout(w, h, listlenstr(endlines)),
 			endtitle, endlines);

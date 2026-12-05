@@ -90,6 +90,20 @@ Screen: module
 		rows: array of Rect;
 	};
 
+	TownLayout: adt
+	{
+		w, h: int;
+		header, stock, detail, buy, sell, launch, retire: Rect;
+		rows: array of Rect;
+	};
+
+	T_SELECT, T_BUY, T_SELL, T_SETOUT, T_LEAVE: con iota;
+
+	TownAction: adt
+	{
+		kind, index: int;
+	};
+
 	BattleLayout: adt
 	{
 		w, h: int;
@@ -139,6 +153,12 @@ Screen: module
 	drawEnd:	fn(b: ref Draw9->Batch, l: ref EndLayout,
 			title: string, lines: list of string);
 	tapEnd:		fn(l: ref EndLayout, x, y: int): int;
+
+	townLayout:	fn(w, h, items: int): ref TownLayout;
+	drawTown:	fn(b: ref Draw9->Batch, l: ref TownLayout,
+			cat: ref Data->Catalog, bag: list of (string, int),
+			gold, selected, complete: int, msg: string);
+	tapTown:	fn(l: ref TownLayout, items, x, y: int): ref TownAction;
 
 	battleLayout:	fn(w, h: int): ref BattleLayout;
 	drawBattle:	fn(b: ref Draw9->Batch, l: ref BattleLayout,

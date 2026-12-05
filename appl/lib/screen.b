@@ -46,6 +46,13 @@ clamp(v, lo, hi: int): int
 	return v;
 }
 
+max(a, b: int): int
+{
+	if(a > b)
+		return a;
+	return b;
+}
+
 bagLayout(w, h, items: int): ref BagLayout
 {
 	if(w < 1) w = 1;
@@ -546,6 +553,124 @@ tapLevel(l: ref LevelLayout, x, y: int): ref LevelAction
 		if(inrect(l.plus[i], x, y))
 			return ref LevelAction(L_PLUS, i);
 	}
+	return nil;
+}
+
+townLayout(w, h, items: int): ref TownLayout
+{
+	if(w < 1) w = 1;
+	if(h < 1) h = 1;
+	if(items < 1) items = 1;
+	if(items > 10) items = 10;
+	hh := clamp(h/14, 28, 44);
+	g := 10;
+	header := rect(0, 0, w, hh);
+	body := rect(g, hh + 10, w - 2*g, h - hh - 20);
+	lw := body.w * 3 / 5;
+	if(lw < 220)
+		lw = body.w;
+	stock := rect(body.x, body.y, lw, body.h - 54);
+	detail := rect(body.x + lw + 10, body.y, body.w - lw - 10,
+		body.h - 54);
+	rows := array[items] of Rect;
+	rh := clamp(stock.h / items, 22, 38);
+	for(i := 0; i < items; i++)
+		rows[i] = rect(stock.x, stock.y + i*rh, stock.w, rh - 2);
+	buy := rect(detail.x + 8, detail.y + detail.h - 80,
+		detail.w/2 - 12, 32);
+	sell := rect(buy.x + buy.w + 8, buy.y, buy.w, 32);
+	by := h - 44;
+	launch := rect(10, by, w/3, 34);
+	retire := rect(w - 10 - w/3, by, w/3, 34);
+	return ref TownLayout(w, h, header, stock, detail, buy, sell,
+		launch, retire, rows);
+}
+
+pricedat(cat: ref Data->Catalog, n: int): ref Rules->Item
+{
+	if(cat == nil || n < 0)
+		return nil;
+	for(l := cat.items; l != nil; l = tl l)
+		if((hd l).price > 0){
+			if(n == 0)
+				return hd l;
+			n--;
+		}
+	return nil;
+}
+
+owned(bag: list of (string, int), id: string): int
+{
+	for(; bag != nil; bag = tl bag)
+		if((hd bag).t0 == id)
+			return (hd bag).t1;
+	return 0;
+}
+
+drawTown(b: ref d9->Batch, l: ref TownLayout, cat: ref Data->Catalog,
+	bag: list of (string, int), gold, selected, complete: int, msg: string)
+{
+	inits();
+	if(b == nil || l == nil || cat == nil)
+		return;
+	d9->rect(b, 0, 0, l.w, l.h, BG);
+	d9->rect(b, 0, 0, l.w, l.header.h, ACCENT);
+	d9->text(b, 10, 8, 2, FG, "TOWN");
+	d9->text(b, l.w - 180, 12, 1, FG, "gold " + string gold);
+	d9->rect(b, l.stock.x, l.stock.y, l.stock.w, l.stock.h, CARD);
+	d9->rect(b, l.detail.x, l.detail.y, l.detail.w, l.detail.h, CARD);
+	if(complete)
+		d9->text(b, 10, l.h - 74, 1, ACCENT,
+			"Expedition complete.");
+	if(msg != "")
+		d9->text(b, 10, l.h - 60, 1, DIM, msg);
+	for(i := 0; i < len l.rows; i++){
+		it := pricedat(cat, i);
+		if(it == nil)
+			continue;
+		col := DIM;
+		if(i == selected)
+			col = ACCENT;
+		d9->rect(b, l.rows[i].x, l.rows[i].y, l.rows[i].w,
+			l.rows[i].h, col);
+		d9->text(b, l.rows[i].x + 6, l.rows[i].y + 8, 1, FG,
+			it.name + "  " + string it.price + "g  x" +
+			string owned(bag, it.id));
+	}
+	it := pricedat(cat, selected);
+	if(it != nil){
+		d9->text(b, l.detail.x + 8, l.detail.y + 8, 2, FG,
+			it.name);
+		d9->text(b, l.detail.x + 8, l.detail.y + 32, 1, DIM,
+			"buy " + string it.price + "g   sell " +
+			string max(1, it.price/2) + "g");
+		d9->text(b, l.detail.x + 8, l.detail.y + 54, 1, FG,
+			it.text);
+	}
+	drawButton(b, l.buy, "BUY");
+	drawButton(b, l.sell, "SELL");
+	drawButton(b, l.launch, "SET OUT");
+	drawButton(b, l.retire, "LEAVE");
+}
+
+tapTown(l: ref TownLayout, items, x, y: int): ref TownAction
+{
+	if(l == nil)
+		return nil;
+	if(inrect(l.buy, x, y))
+		return ref TownAction(T_BUY, 0);
+	if(inrect(l.sell, x, y))
+		return ref TownAction(T_SELL, 0);
+	if(inrect(l.launch, x, y))
+		return ref TownAction(T_SETOUT, 0);
+	if(inrect(l.retire, x, y))
+		return ref TownAction(T_LEAVE, 0);
+	n := items;
+	if(n > len l.rows)
+		n = len l.rows;
+	for(i := 0; i < n; i++)
+		if(inrect(l.rows[i], x, y))
+			return ref TownAction(T_SELECT, i);
 	return nil;
 }
 

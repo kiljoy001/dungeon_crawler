@@ -1022,7 +1022,7 @@ check(cat: ref Catalog): string
 				'T' =>	t++;
 				'>' =>	stairs++;
 				'B' =>	boss++;
-				'#' or '.' or '+' or '!' or '~' =>
+				'#' or '.' or '+' or '!' or '~' or 'H' =>
 					;
 				* =>
 					return "floor "+f.id+": bad map character";

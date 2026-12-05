@@ -77,4 +77,17 @@ id=lava
 	seed=53
 	text="The vault's last heat, under a skin of ash."
 
+id=grass
+	name=Roadside grass
+	pattern=stone
+	base=5A8A40FF
+	light=8ABA60FF
+	dark=2A4A20FF
+	scale=8
+	wear=20
+	rough=220
+	spec=8
+	seed=71
+	text="Low scrub and old roots over the trail."
+
 # end

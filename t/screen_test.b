@@ -26,6 +26,9 @@ include "screen.m";
 	CreateLayout: import screen;
 	CreateAction: import screen;
 	C_CALLING, C_NAME, C_SIZE, C_START: import screen;
+	TownLayout: import screen;
+	TownAction: import screen;
+	T_SELECT, T_BUY, T_SELL, T_SETOUT, T_LEAVE: import screen;
 	EndLayout: import screen;
 	LevelLayout: import screen;
 	LevelAction: import screen;
@@ -255,6 +258,32 @@ init(nil: ref Draw->Context, nil: list of string)
 	la = screen->tapLevel(ll, ll.done.x+2, ll.done.y+2);
 	t.assert(la != nil && la.kind == L_DONE, "level done hit");
 	t.assert(screen->tapLevel(ll, 0, 0) == nil, "level miss");
+
+	# Town layout and hit tests.
+	twn := screen->townLayout(1024, 600, 6);
+	t.assert(twn != nil, "town layout");
+	if(twn != nil){
+		t.asserteq(inrect(twn.header, 1024, 600), 1, "town header");
+		t.asserteq(inrect(twn.stock, 1024, 600), 1, "town stock");
+		t.asserteq(inrect(twn.detail, 1024, 600), 1, "town detail");
+		t.asserteq(inrect(twn.buy, 1024, 600), 1, "town buy");
+		t.asserteq(inrect(twn.launch, 1024, 600), 1, "town setout");
+		b = draw9->new(1024, 600);
+		screen->drawTown(b, twn, cat, ("salve", 2) :: nil, 40, 0, 0,
+			"choose");
+		t.assert(len draw9->bytes(b) > 0, "town draws");
+		ta := screen->tapTown(twn, 6, twn.rows[1].x+2, twn.rows[1].y+2);
+		t.assert(ta != nil && ta.kind == T_SELECT && ta.index == 1,
+			"town select");
+		ta = screen->tapTown(twn, 6, twn.buy.x+2, twn.buy.y+2);
+		t.assert(ta != nil && ta.kind == T_BUY, "town buy hit");
+		ta = screen->tapTown(twn, 6, twn.sell.x+2, twn.sell.y+2);
+		t.assert(ta != nil && ta.kind == T_SELL, "town sell hit");
+		ta = screen->tapTown(twn, 6, twn.launch.x+2, twn.launch.y+2);
+		t.assert(ta != nil && ta.kind == T_SETOUT, "town setout hit");
+		ta = screen->tapTown(twn, 6, twn.retire.x+2, twn.retire.y+2);
+		t.assert(ta != nil && ta.kind == T_LEAVE, "town leave hit");
+	}
 
 	# End-of-run screen.
 	el := screen->endLayout(1024, 600, 4);

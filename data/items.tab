@@ -54,4 +54,12 @@ id=ward-plate
 	price=40
 	text="Layered plate with a warding mark."
 
+id=waystone
+	name=Waystone
+	slot=
+	use=recall
+	stackable=1
+	price=60
+	text="Warm in the hand.  It remembers the town road."
+
 # end

@@ -284,6 +284,38 @@ init(nil: ref Draw->Context, nil: list of string)
 		}
 	}
 
+	# Town/expedition, shop and recall.
+	(gt, et) := game->newrun(cat, big 9);
+	t.assert(gt != nil && et == nil, "new run for town");
+	if(gt != nil){
+		gt.run.gold = 100;
+		gt.run.bag = ("salve", 1) :: nil;
+		t.assert(game->expedition(gt) == nil, "expedition starts");
+		t.assertseq(gt.walk.f.id, "trail", "on the trail");
+		gt.walk.facing = Explore->WEST;
+		ts := game->movefwd(gt);
+		t.assert(ts != nil && ts.kind == Explore->TOWN,
+			"town gate step");
+		t.assert(game->descend(gt) == nil, "trail descends");
+		t.assertseq(gt.walk.f.id, "upper-stair", "vault reached");
+
+		gold := gt.run.gold;
+		t.assert(game->buy(gt, "salve") == nil, "buy salve");
+		t.asserteq(gt.run.gold, gold - 10, "buy price");
+		t.assert(game->sell(gt, "salve") == nil, "sell salve");
+		t.asserteq(gt.run.gold, gold - 10 + 5, "sell price");
+		t.assert(game->buy(gt, "not-an-item") != nil,
+			"unknown item refused");
+		t.assert(game->sell(gt, "ward-plate") != nil,
+			"uncarried item refused");
+
+		t.assertseq(game->use(gt, 0, "waystone"), "recall",
+			"waystone recalls");
+		t.assert(game->returnTrail(gt) == nil, "return trail");
+		t.assertseq(gt.walk.f.id, "trail-return", "on return trail");
+		t.asserteq(gt.run.complete, 1, "return trail keeps completion");
+	}
+
 	(nilgame, e4) := game->loadrun(cat, "/tmp/vault-game-nope");
 	t.assert(nilgame == nil && e4 != nil, "missing save refused");
 

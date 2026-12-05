@@ -2,6 +2,8 @@ implement Game;
 
 include "game.m";
 
+include "trail.m";
+
 savemod: Save;
 datamod: Data;
 exploremod: Explore;
@@ -9,6 +11,7 @@ rngmod: Rng;
 rulesmod: Rules;
 battlemod: Battle;
 flowmod: Flow;
+trailmod: Trail;
 
 inits()
 {
@@ -26,6 +29,8 @@ inits()
 		battlemod = load Battle Battle->PATH;
 	if(flowmod == nil)
 		flowmod = load Flow Flow->PATH;
+	if(trailmod == nil)
+		trailmod = load Trail Trail->PATH;
 }
 
 tofloor(f: ref Data->Floor): ref Explore->Floor
@@ -203,6 +208,7 @@ newrunwith(cat: ref Data->Catalog, seed: big,
 		cl = tl cl;
 		nl = tl nl;
 	}
+	bag = bagadd(bag, "waystone", 1);
 	run := ref Save->Run(seed, rngmod->save(rng), 0, fl.id,
 		walk.x, walk.y, walk.facing, walk.steps, walk.calm, 0, big 0,
 		party, bag, walk.state :: nil, nil);
@@ -358,6 +364,10 @@ use(g: ref State, member: int, item: string): string
 	it := datamod->finditem(g.cat, item);
 	if(it == nil || it.use == "")
 		return "item cannot be used";
+	if(it.use == "recall"){
+		g.run.bag = bagtake(g.run.bag, item, 1);
+		return "recall";
+	}
 	c := m.c;
 	if(len it.use > 5 && it.use[0:5] == "heal:"){
 		if(c.hp <= 0)
@@ -553,21 +563,117 @@ level(g: ref State, member, stat: int): int
 	return rulesmod->spendpoint(g.run.party[member].c, stat);
 }
 
+trailfloor(seed, mode: int): (ref Explore->Floor, int, int, int, int)
+{
+	(map, sx, sy, ex, ey) := trailmod->generate(seed, 15, 9, mode);
+	id := "trail";
+	if(mode == 1)
+		id = "trail-return";
+	f := ref Explore->Floor(id, "The outside path", 0, 15, 9,
+		0, 0, nil, "", nil, "", map, "grass",
+		int 16rFFF0D0FF, 20, 4, 170, 12, seed);
+	return (f, sx, sy, ex, ey);
+}
+
+expedition(g: ref State): string
+{
+	inits();
+	if(g == nil || g.run == nil || g.rng == nil)
+		return "game: no run";
+	seed := int rngmod->nextu(g.rng);
+	(fl, sx, sy, ex, ey) := trailfloor(seed, 0);
+	w := exploremod->newat(fl, sx, sy);
+	if(w == nil)
+		return "game: cannot make the trail";
+	exploremod->faceopen(w);
+	g.walk = w;
+	g.run.floors = nil;
+	g.run.complete = 0;
+	g.run.steps = 0;
+	g.run.calmsteps = 0;
+	for(i := 0; i < len g.run.party; i++){
+		m := g.run.party[i];
+		if(m == nil || m.c == nil)
+			continue;
+		c := m.c;
+		c.hp = rulesmod->charmaxhp(c);
+		c.magic = rulesmod->charmaxmagic(c);
+		c.psycho = rulesmod->charmaxpsycho(c);
+		c.effects = nil;
+		c.guarding = 0;
+	}
+	if(bagcount(g.run.bag, "waystone") == 0)
+		g.run.bag = bagadd(g.run.bag, "waystone", 1);
+	sync(g);
+	return nil;
+}
+
+returnTrail(g: ref State): string
+{
+	inits();
+	if(g == nil || g.run == nil || g.rng == nil)
+		return "game: no run";
+	seed := int rngmod->nextu(g.rng);
+	(fl, sx, sy, ex, ey) := trailfloor(seed, 1);
+	w := exploremod->newat(fl, ex, ey);
+	if(w == nil)
+		return "game: cannot make the return trail";
+	exploremod->faceopen(w);
+	g.walk = w;
+	g.run.complete = 1;
+	sync(g);
+	return nil;
+}
+
 descend(g: ref State): string
 {
 	inits();
 	if(g == nil || g.walk == nil || g.walk.f == nil || g.cat == nil)
 		return "game: no run";
+	depth := 0;
 	f := datamod->findfloor(g.cat, g.walk.f.id);
-	if(f == nil)
-		return "game: unknown floor "+g.walk.f.id;
-	next := datamod->floorbydepth(g.cat, f.depth + 1);
+	if(f != nil)
+		depth = f.depth;
+	next := datamod->floorbydepth(g.cat, depth + 1);
 	if(next == nil)
-		return "game: no floor below "+f.id;
+		return "game: no floor below "+g.walk.f.id;
 	w := exploremod->descend(g.walk, tofloor(next));
 	if(w == nil)
 		return "game: cannot descend to "+next.id;
 	g.walk = w;
 	sync(g);
+	return nil;
+}
+
+buy(g: ref State, item: string): string
+{
+	inits();
+	if(g == nil || g.run == nil)
+		return "game: no run";
+	it := datamod->finditem(g.cat, item);
+	if(it == nil || it.price <= 0)
+		return "game: item is not for sale";
+	if(g.run.gold < it.price)
+		return "game: not enough gold";
+	g.run.gold -= it.price;
+	g.run.bag = bagadd(g.run.bag, item, 1);
+	return nil;
+}
+
+sell(g: ref State, item: string): string
+{
+	inits();
+	if(g == nil || g.run == nil)
+		return "game: no run";
+	it := datamod->finditem(g.cat, item);
+	if(it == nil || it.price <= 0)
+		return "game: item has no value";
+	if(bagcount(g.run.bag, item) <= 0)
+		return "game: item not carried";
+	value := it.price / 2;
+	if(value < 1)
+		value = 1;
+	g.run.gold += value;
+	g.run.bag = bagtake(g.run.bag, item, 1);
 	return nil;
 }

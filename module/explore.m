@@ -2,7 +2,7 @@ Explore: module
 {
 	PATH: con "/dis/lib/vault/explore.dis";
 
-	BLOCKED, MOVED, CHEST, FIXED, BOSS, STAIRS, ENCOUNTER: con iota;
+	BLOCKED, MOVED, CHEST, FIXED, BOSS, STAIRS, ENCOUNTER, TOWN: con iota;
 	NORTH, EAST, SOUTH, WEST: con iota;
 
 	Floor: adt
@@ -47,6 +47,7 @@ Explore: module
 			steps, calm: int): ref Walk;
 	descend:	fn(w: ref Walk, next: ref Floor): ref Walk;
 	deltas:	fn(facing: int): (int, int);
+	faceopen:	fn(w: ref Walk): int;
 	turnleft:	fn(w: ref Walk): int;
 	turnright:	fn(w: ref Walk): int;
 	forward:	fn(w: ref Walk, roll: int): ref Step;

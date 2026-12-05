@@ -164,7 +164,7 @@ items(f: ref State): list of string
 		return out;
 	for(l := bagids(f); l != nil; l = tl l){
 		it := datamod->finditem(f.st.cat, hd l);
-		if(it != nil && it.use != "")
+		if(it != nil && it.use != "" && it.use != "recall")
 			out = appendstr(out, it.id);
 	}
 	return out;

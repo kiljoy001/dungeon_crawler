@@ -77,13 +77,13 @@ init(nil: ref Draw->Context, nil: list of string)
 	t.assert(cat != nil, "catalog not nil");
 	t.asserteq(len cat.abilities, 9, "nine abilities");
 	t.asserteq(len cat.effects, 4, "four effects");
-	t.asserteq(len cat.items, 5, "five items");
+	t.asserteq(len cat.items, 6, "six items");
 	t.asserteq(len cat.enemies, 6, "six enemies");
 	t.asserteq(len cat.floors, 3, "three floors");
 	t.asserteq(len cat.encounters, 2, "two fixed encounters");
 	t.asserteq(len cat.callings, 4, "four callings");
 	t.assert(len cat.names >= 4, "at least four names");
-	t.asserteq(len cat.materials, 5, "five materials");
+	t.asserteq(len cat.materials, 6, "six materials");
 	t.assert(data->findmaterial(cat, "stone") != nil, "find stone");
 	t.assert(data->findmaterial(cat, "plank") != nil, "find plank");
 	t.assert(data->findmaterial(cat, "metal") != nil, "find metal");

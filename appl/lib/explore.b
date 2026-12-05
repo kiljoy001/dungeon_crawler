@@ -83,8 +83,14 @@ new(f: ref Floor): ref Walk
 	w := newat(f, x, y);
 	if(w == nil)
 		return nil;
-	# Face the first open direction so a new run looks down a
-	# corridor rather than into the entrance wall.
+	faceopen(w);
+	return w;
+}
+
+faceopen(w: ref Walk): int
+{
+	if(w == nil)
+		return NORTH;
 	for(d := 0; d < 4; d++){
 		facing := d;
 		# Preference order is east, south, west, north.
@@ -95,12 +101,12 @@ new(f: ref Floor): ref Walk
 		3 =>	facing = NORTH;
 		}
 		(dx, dy) := deltas(facing);
-		if(walkable(rows, w.x + dx, w.y + dy)){
+		if(walkable(w.rows, w.x + dx, w.y + dy)){
 			w.facing = facing;
-			break;
+			return facing;
 		}
 	}
-	return w;
+	return w.facing;
 }
 
 newat(f: ref Floor, x, y: int): ref Walk
@@ -234,6 +240,8 @@ move(w: ref Walk, dx, dy: int, roll: int): ref Step
 	w.calm++;
 	index := ny * w.f.width + nx;
 
+	if(cell == 'H')
+		return step(TOWN, index, 1, "", "");
 	if(cell == 'T' && !opened(w, index)){
 		item := chestitem(w, index);
 		w.state.opened = index :: w.state.opened;
