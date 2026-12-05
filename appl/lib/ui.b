@@ -1,23 +1,26 @@
 implement Ui;
 
-include "draw9.m";
-
 include "input.m";
-
-include "explore.m";
-
+include "view.m";
 include "ui.m";
 
 d9: Draw9;
+view: View;
 
 BG:	con int 16r101018FF;
 CARD:	con int 16r202030FF;
+PANEL:	con int 16r191924FF;
 FG:	con int 16rE0D8C8FF;
 DIM:	con int 16r807868FF;
 ACCENT:	con int 16rC08040FF;
-WALL:	con int 16r303040FF;
-FLOOR:	con int 16r181820FF;
-PLAYER:	con int 16rE0A040FF;
+
+inits()
+{
+	if(d9 == nil)
+		d9 = load Draw9 Draw9->PATH;
+	if(view == nil)
+		view = load View View->PATH;
+}
 
 rect(x, y, w, h: int): Rect
 {
@@ -40,6 +43,13 @@ min(a, b: int): int
 	return b;
 }
 
+max(a, b: int): int
+{
+	if(a > b)
+		return a;
+	return b;
+}
+
 exploreLayout(w, h, cols, rows: int): ref Layout
 {
 	if(w < 1) w = 1;
@@ -47,38 +57,44 @@ exploreLayout(w, h, cols, rows: int): ref Layout
 	if(cols < 1) cols = 1;
 	if(rows < 1) rows = 1;
 	hh := clamp(h / 14, 28, 44);
+	g := 10;
 	land := 0;
-	mapr: Rect;
+	viewr: Rect;
 	panel: Rect;
+	minimap: Rect;
 	if(w >= h){
 		land = 1;
-		mw := w * 3 / 5;
-		mapr = rect(0, hh, mw, h - hh);
-		panel = rect(mw, hh, w - mw, h - hh);
+		vw := w * 2 / 3;
+		viewr = rect(0, hh, vw, h - hh);
+		panel = rect(vw, hh, w - vw, h - hh);
 	}else{
-		mh := (h - hh) * 2 / 3;
-		mapr = rect(0, hh, w, mh);
-		panel = rect(0, hh + mh, w, h - hh - mh);
+		vh := (h - hh) * 2 / 3;
+		viewr = rect(0, hh, w, vh);
+		panel = rect(0, hh + vh, w, h - hh - vh);
 	}
-	cw := mapr.w / cols;
-	ch := mapr.h / rows;
-	cell := min(cw, ch);
-	if(cell < 1)
-		cell = 1;
-	mx := mapr.x + (mapr.w - cell*cols)/2;
-	my := mapr.y + (mapr.h - cell*rows)/2;
 
-	bs := min(panel.w/5, panel.h/7);
-	bs = clamp(bs, 24, 56);
-	dx := panel.x + 16;
-	dy := panel.y + 44;
+	if(land)
+		minimap = rect(panel.x + g, panel.y + g,
+			min(panel.w - 2*g, panel.h / 3),
+			min(panel.w - 2*g, panel.h / 3));
+	else{
+		ms := min(viewr.w / 3, viewr.h / 3);
+		minimap = rect(viewr.x + viewr.w - ms - g, viewr.y + g,
+			ms, ms);
+	}
+
+	bs := min(panel.w / 5, panel.h / 8);
+	bs = clamp(bs, 20, 48);
+	dx := panel.x + 12;
+	dy := panel.y + g + 8;
+	if(land)
+		dy = panel.y + g + minimap.h + 10;
 	dpad := array[4] of Rect;
 	dpad[UP] = rect(dx + bs, dy, bs, bs);
 	dpad[RIGHT] = rect(dx + 2*bs, dy + bs, bs, bs);
 	dpad[DOWN] = rect(dx + bs, dy + 2*bs, bs, bs);
 	dpad[LEFT] = rect(dx, dy + bs, bs, bs);
 
-	g := 10;
 	bh := 34;
 	by := panel.y + panel.h - 12 - bh;
 	bw := (panel.w - 2*g - 3*8) / 4;
@@ -89,8 +105,8 @@ exploreLayout(w, h, cols, rows: int): ref Layout
 	log := rect(bag.x + bw + 8, by, bw, bh);
 	menu := rect(log.x + bw + 8, by, bw, bh);
 
-	return ref Layout(w, h, land, rect(0, 0, w, hh), mapr, panel,
-		cell, mx, my, dpad, party, bag, log, menu);
+	return ref Layout(w, h, land, rect(0, 0, w, hh), viewr, panel,
+		minimap, dpad, party, bag, log, menu);
 }
 
 titleLayout(w, h: int): ref Title
@@ -149,8 +165,7 @@ menuName(i: int): string
 
 drawMenu(b: ref d9->Batch, m: ref Menu, selected: int)
 {
-	if(d9 == nil)
-		d9 = load Draw9 Draw9->PATH;
+	inits();
 	if(b == nil || m == nil)
 		return;
 	d9->rect(b, 0, 0, m.w, m.h, BG);
@@ -180,8 +195,7 @@ drawButton(b: ref d9->Batch, r: Rect, label: string, scale: int)
 
 drawTitle(b: ref d9->Batch, t: ref Title)
 {
-	if(d9 == nil)
-		d9 = load Draw9 Draw9->PATH;
+	inits();
 	if(b == nil || t == nil)
 		return;
 	d9->rect(b, 0, 0, t.w, t.h, BG);
@@ -189,52 +203,49 @@ drawTitle(b: ref d9->Batch, t: ref Title)
 	tw := d9->textwidth("VAULTFALL", 3);
 	d9->text(b, t.title.x + (t.title.w - tw)/2,
 		t.title.y + (t.title.h - 21)/2, 3, FG, "VAULTFALL");
-	tw = d9->textwidth("a party crawler", 1);
+	tw = d9->textwidth("a first-person party crawler", 1);
 	d9->text(b, t.subtitle.x + (t.subtitle.w - tw)/2,
-		t.subtitle.y + 4, 1, DIM, "a party crawler");
+		t.subtitle.y + 4, 1, DIM, "a first-person party crawler");
 	drawButton(b, t.rows[0], "NEW RUN", 2);
 	drawButton(b, t.rows[1], "CONTINUE", 2);
 	drawButton(b, t.rows[2], "ABOUT", 2);
 }
 
-drawExplore(b: ref d9->Batch, l: ref Layout, w: ref Explore->Walk)
+facingname(f: int): string
 {
-	if(d9 == nil)
-		d9 = load Draw9 Draw9->PATH;
+	case f {
+	Explore->NORTH =>	return "N";
+	Explore->EAST =>	return "E";
+	Explore->SOUTH =>	return "S";
+	Explore->WEST =>	return "W";
+	}
+	return "?";
+}
+
+drawExplore(b: ref d9->Batch, l: ref Layout, w: ref Explore->Walk,
+	cat: ref Data->Catalog, ms: int)
+{
+	inits();
 	if(b == nil || l == nil || w == nil || w.f == nil)
 		return;
 	d9->rect(b, 0, 0, l.w, l.h, BG);
 	d9->rect(b, 0, 0, l.w, l.header.h, ACCENT);
 	d9->text(b, 10, 8, 2, FG, w.f.name);
 
-	d9->rect(b, l.map.x, l.map.y, l.map.w, l.map.h, FLOOR);
-	for(y := 0; y < len w.rows; y++)
-		for(x := 0; x < len w.rows[y]; x++){
-			c := w.state.seen[y][x];
-			if(c == ' ')
-				continue;
-			col := FLOOR;
-			case c {
-			'#' =>	col = WALL;
-			'+' =>	col = DIM;
-			'>' =>	col = ACCENT;
-			'B' =>	col = PLAYER;
-			'T' =>	col = DIM;
-			'!' =>	col = ACCENT;
-			'~' =>	col = WALL;
-			}
-			d9->rect(b, l.mx + x*l.cell, l.my + y*l.cell,
-				l.cell, l.cell, col);
-		}
-	d9->rect(b, l.mx + w.x*l.cell + 2, l.my + w.y*l.cell + 2,
-		max(1, l.cell - 4), max(1, l.cell - 4), PLAYER);
+	view->draw(b, l.view.x, l.view.y, l.view.w, l.view.h, w, cat, ms);
+	view->automap(b, l.minimap.x, l.minimap.y, l.minimap.w,
+		l.minimap.h, w);
 
-	d9->rect(b, l.panel.x, l.panel.y, l.panel.w, l.panel.h, CARD);
-	d9->text(b, l.panel.x + 16, l.panel.y + 12, 1, FG, "MOVE OR TAP A CELL");
-	drawButton(b, l.dpad[UP], "UP", 1);
-	drawButton(b, l.dpad[RIGHT], "RT", 1);
-	drawButton(b, l.dpad[DOWN], "DN", 1);
-	drawButton(b, l.dpad[LEFT], "LT", 1);
+	d9->rect(b, l.panel.x, l.panel.y, l.panel.w, l.panel.h, PANEL);
+	d9->text(b, l.panel.x + 12, l.panel.y + 12, 1, FG,
+		"FWD  TURN");
+	d9->text(b, l.panel.x + 12, l.panel.y + 28, 1, DIM,
+		"facing " + facingname(w.facing) + "  " + w.f.material);
+
+	drawButton(b, l.dpad[UP], "FWD", 1);
+	drawButton(b, l.dpad[DOWN], "BACK", 1);
+	drawButton(b, l.dpad[LEFT], "<", 1);
+	drawButton(b, l.dpad[RIGHT], ">", 1);
 	drawButton(b, l.party, "PARTY", 1);
 	drawButton(b, l.bag, "BAG", 1);
 	drawButton(b, l.log, "LOG", 1);
@@ -246,9 +257,9 @@ inrect(r: Rect, x, y: int): int
 	return x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h;
 }
 
-action(kind, dx, dy: int): ref Action
+action(kind: int): ref Action
 {
-	return ref Action(kind, dx, dy);
+	return ref Action(kind);
 }
 
 exploreTap(l: ref Layout, w: ref Explore->Walk, ev: ref Input->Event): ref Action
@@ -260,51 +271,45 @@ exploreTap(l: ref Layout, w: ref Explore->Walk, ev: ref Input->Event): ref Actio
 
 	for(d := 0; d < 4; d++)
 		if(inrect(l.dpad[d], ev.x, ev.y)){
-			dx := 0;
-			dy := 0;
 			case d {
-			UP =>	dy = -1;
-			RIGHT =>	dx = 1;
-			DOWN =>	dy = 1;
-			LEFT =>	dx = -1;
+			UP =>	return action(A_FORWARD);
+			RIGHT =>	return action(A_TURNRIGHT);
+			DOWN =>	return action(A_BACK);
+			LEFT =>	return action(A_TURNLEFT);
 			}
-			return action(A_MOVE, dx, dy);
 		}
 	if(inrect(l.party, ev.x, ev.y))
-		return action(A_PARTY, 0, 0);
+		return action(A_PARTY);
 	if(inrect(l.bag, ev.x, ev.y))
-		return action(A_BAG, 0, 0);
+		return action(A_BAG);
 	if(inrect(l.log, ev.x, ev.y))
-		return action(A_LOG, 0, 0);
+		return action(A_LOG);
 	if(inrect(l.menu, ev.x, ev.y))
-		return action(A_MENU, 0, 0);
+		return action(A_MENU);
 
-	if(inrect(l.map, ev.x, ev.y)){
-		x := (ev.x - l.mx) / l.cell;
-		y := (ev.y - l.my) / l.cell;
-		if(x < 0 || y < 0 || y >= len w.rows || x >= len w.rows[y])
+	# A hold on the viewport inspects (or talks at the entrance).
+	if(inrect(l.view, ev.x, ev.y) && ev.kind == Input->HOLD)
+		return action(A_INSPECT);
+
+	# Tapping the party's own cell on the automap does the same.
+	if(inrect(l.minimap, ev.x, ev.y) && ev.kind == Input->TAP){
+		cols := w.f.width;
+		rows := w.f.height;
+		if(cols < 1 || rows < 1)
 			return nil;
-		dx := x - w.x;
-		dy := y - w.y;
-		if(dx == 0 && dy == 0)
-			return action(A_INSPECT, 0, 0);
-		if(abs(dx) + abs(dy) != 1)
-			return nil;
-		return action(A_MOVE, dx, dy);
+		cell := l.minimap.w / cols;
+		if(cell > l.minimap.h / rows)
+			cell = l.minimap.h / rows;
+		if(cell < 2)
+			cell = 2;
+		mw := cell * cols;
+		mh := cell * rows;
+		mx := l.minimap.x + (l.minimap.w - mw) / 2;
+		my := l.minimap.y + (l.minimap.h - mh) / 2;
+		x := (ev.x - mx) / cell;
+		y := (ev.y - my) / cell;
+		if(x == w.x && y == w.y)
+			return action(A_INSPECT);
 	}
 	return nil;
-}
-
-abs(v: int): int
-{
-	if(v < 0)
-		return -v;
-	return v;
-}
-
-max(a, b: int): int
-{
-	if(a > b)
-		return a;
-	return b;
 }

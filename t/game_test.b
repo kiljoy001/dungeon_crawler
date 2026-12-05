@@ -203,6 +203,29 @@ init(nil: ref Draw->Context, nil: list of string)
 		}
 	}
 
+	# Stepped movement and turning go through Game and sync the run.
+	(gr, er) := game->newrun(cat, big 5);
+	t.assert(gr != nil && er == nil, "new run for movement");
+	if(gr != nil){
+		gr.walk.facing = Explore->EAST;
+		x0 := gr.walk.x;
+		step := game->movefwd(gr);
+		t.assert(step != nil && step.kind == Explore->MOVED,
+			"forward step");
+		t.asserteq(gr.walk.x, x0 + 1, "forward moved east");
+		t.asserteq(gr.walk.facing, Explore->EAST,
+			"forward keeps facing");
+		step = game->moveback(gr);
+		t.assert(step != nil && step.kind == Explore->MOVED,
+			"back step");
+		t.asserteq(gr.walk.x, x0, "back returned west");
+		f := game->turn(gr, 1);
+		t.asserteq(f, Explore->SOUTH, "turn right");
+		t.asserteq(gr.run.facing, Explore->SOUTH, "facing synced");
+		f = game->turn(gr, -1);
+		t.asserteq(f, Explore->EAST, "turn left");
+	}
+
 	(nilgame, e4) := game->loadrun(cat, "/tmp/vault-game-nope");
 	t.assert(nilgame == nil && e4 != nil, "missing save refused");
 

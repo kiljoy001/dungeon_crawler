@@ -44,6 +44,7 @@ stderr: ref Sys->FD;
 datadir: string;
 savepath: string;
 checkonly: int;
+bench: int;
 mode: int;
 screens: list of int;
 bagsel: int;
@@ -54,6 +55,7 @@ dlg: ref Dialog->Runner;
 cat: ref Data->Catalog;
 nextgame: ref Game->State;
 quitting: int;
+animms: int;
 runserial: int;
 confirmPrompt: string;
 confirmAction: int;
@@ -114,6 +116,8 @@ init(nil: ref Draw->Context, args: list of string)
 		a := hd l;
 		if(a == "-check")
 			checkonly = 1;
+		else if(a == "-bench")
+			bench = 1;
 		else if(len a > 6 && a[0:6] == "-data=")
 			datadir = a[6:];
 		else if(len a > 6 && a[0:6] == "-save=")
@@ -150,6 +154,10 @@ init(nil: ref Draw->Context, args: list of string)
 		sys->fprint(stderr, "vaultfall: data ok\n");
 		return;
 	}
+	if(bench){
+		benchmode();
+		return;
+	}
 	(g, err2) := game->loadrun(cat, savepath);
 	mode = TITLE;
 	screens = nil;
@@ -164,6 +172,40 @@ init(nil: ref Draw->Context, args: list of string)
 	if(g == nil && err2 != nil)
 		logmsg("load: "+err2);
 	run(g);
+}
+
+benchmode()
+{
+	sizes := array[2] of (int, int);
+	sizes[0] = (1024, 600);
+	sizes[1] = (600, 1024);
+	for(i := 0; i < len sizes; i++){
+		(w, h) := sizes[i];
+		(g, err) := game->newrun(cat, big 12345);
+		if(g == nil){
+			sys->fprint(stderr, "bench: %s\n", err);
+			return;
+		}
+		b := draw9->new(w, h);
+		l := uimod->exploreLayout(w, h, g.walk.f.width,
+			g.walk.f.height);
+		uimod->drawExplore(b, l, g.walk, g.cat, 0);
+		nframes := 30;
+		t0 := sys->millisec();
+		for(f := 0; f < nframes; f++){
+			draw9->reset(b);
+			uimod->drawExplore(b, l, g.walk, g.cat, f*100);
+		}
+		t1 := sys->millisec();
+		bytes := len draw9->bytes(b);
+		ms := t1 - t0;
+		per := 0;
+		if(nframes > 0)
+			per = ms * 1000 / nframes;
+		sys->fprint(stderr,
+			"bench %dx%d frames=%d ms=%d us_per_frame=%d bytes=%d\n",
+			w, h, nframes, ms, per, bytes);
+	}
 }
 
 bagTap(g: ref Game->State, kind, index, member: int): string
@@ -716,64 +758,85 @@ run(g: ref Game->State)
 		sys->fprint(stderr, "vaultfall: device: %r\n");
 		return;
 	}
-	p := input->new();
 	batch := draw9->new(w, h);
 	redraw(datafd, batch, g, w, h);
-	line := "";
-	mbuf := array[1024] of byte;
+	evc := chan of ref Input->Event;
+	tick := chan of int;
+	spawn readmouse(mouse, evc);
+	spawn ticker(tick);
 	for(; !quitting; ){
-		n = sys->read(mouse, mbuf, len mbuf);
-		if(n <= 0)
-			break;
-		line += string mbuf[0:n];
-		for(;;){
-			i := indexof(line, '\n');
-			if(i < 0)
-				break;
-			ev := input->feed(p, line[0:i]);
-			line = line[i+1:];
-			if(ev == nil)
-				continue;
+		drawnow := 0;
+		alt {
+		ev := <-evc =>
 			if(ev.kind == Input->SCREEN){
 				if(ev.w > 0 && ev.h > 0){
 					w = ev.w;
 					h = ev.h;
 					batch = draw9->new(w, h);
 				}
-				redraw(datafd, batch, g, w, h);
-				continue;
-			}
-			if(ev.kind == Input->KEY && (ev.key == "back" || ev.key == "menu")){
-				if(mode == CREATE || mode == TITLE){
-					redraw(datafd, batch, g, w, h);
-					continue;
-				}
+				drawnow = 1;
+			}else if(ev.kind == Input->KEY &&
+				(ev.key == "back" || ev.key == "menu")){
 				if(ev.key == "back" && mode == BATTLE){
-					if(g.flow != nil && flowmod->modeof(g.flow) != Flow->OVER)
+					if(g.flow != nil &&
+						flowmod->modeof(g.flow) != Flow->OVER)
 						flowmod->cancel(g.flow);
 					else
 						finishbattle(g);
-				}else if(ev.key == "back" && mode != EXPLORE)
+				}else if(ev.key == "back" && mode != EXPLORE &&
+					mode != CREATE && mode != TITLE)
 					popscreen();
-				else if(ev.key == "menu"){
-					if(mode == EXPLORE || mode == BAG || mode == LOG ||
-						mode == PARTY)
-						pushscreen(MENU);
-				}
-				redraw(datafd, batch, g, w, h);
-				continue;
-			}
-			if(ev.kind == Input->TAP || ev.kind == Input->HOLD){
+				else if(ev.key == "menu" &&
+					(mode == EXPLORE || mode == BAG ||
+					mode == LOG || mode == PARTY))
+					pushscreen(MENU);
+				drawnow = 1;
+			}else if(ev.kind == Input->TAP ||
+				ev.kind == Input->HOLD){
 				tap(g, ev, w, h);
 				if(nextgame != nil){
 					g = nextgame;
 					nextgame = nil;
 				}
-				redraw(datafd, batch, g, w, h);
-				if(quitting)
-					break;
+				drawnow = 1;
 			}
+		<-tick =>
+			animms += 100;
+			if(mode == EXPLORE && g != nil && g.walk != nil)
+				drawnow = 1;
 		}
+		if(drawnow)
+			redraw(datafd, batch, g, w, h);
+	}
+}
+
+readmouse(fd: ref Sys->FD, evc: chan of ref Input->Event)
+{
+	p := input->new();
+	line := "";
+	buf := array[1024] of byte;
+	for(;;){
+		n := sys->read(fd, buf, len buf);
+		if(n <= 0)
+			return;
+		line += string buf[0:n];
+		for(;;){
+			i := indexof(line, '\n');
+			if(i < 0)
+				break;
+			ev := input->feed(p, line[0:i]);
+			line = line[i+1:];
+			if(ev != nil)
+				evc <-= ev;
+		}
+	}
+}
+
+ticker(tick: chan of int)
+{
+	for(;;){
+		sys->sleep(100);
+		tick <-= 1;
 	}
 }
 
@@ -791,6 +854,23 @@ popscreen()
 		mode = hd screens;
 		screens = tl screens;
 	}
+}
+
+handlestep(g: ref Game->State, step: ref Explore->Step)
+{
+	if(step == nil)
+		return;
+	logmsg("move " + string step.kind);
+	if(step.kind == Explore->ENCOUNTER ||
+		step.kind == Explore->FIXED ||
+		step.kind == Explore->BOSS){
+		e := game->startbattle(g, step);
+		if(e == nil)
+			pushscreen(BATTLE);
+		else
+			logmsg(e);
+	}else if(step.kind == Explore->STAIRS)
+		startdialog("stair-warning");
 }
 
 tap(g: ref Game->State, ev: ref Input->Event, w, h: int)
@@ -817,21 +897,14 @@ tap(g: ref Game->State, ev: ref Input->Event, w, h: int)
 		if(a == nil)
 			return;
 		case a.kind {
-		Ui->A_MOVE =>
-			step := game->move(g, a.dx, a.dy);
-			if(step != nil){
-				logmsg("move " + string step.kind);
-				if(step.kind == Explore->ENCOUNTER ||
-					step.kind == Explore->FIXED ||
-					step.kind == Explore->BOSS){
-					e := game->startbattle(g, step);
-					if(e == nil)
-						pushscreen(BATTLE);
-					else
-						logmsg(e);
-				}else if(step.kind == Explore->STAIRS)
-					startdialog("stair-warning");
-			}
+		Ui->A_FORWARD =>
+			handlestep(g, game->movefwd(g));
+		Ui->A_BACK =>
+			handlestep(g, game->moveback(g));
+		Ui->A_TURNLEFT =>
+			game->turn(g, -1);
+		Ui->A_TURNRIGHT =>
+			game->turn(g, 1);
 		Ui->A_PARTY =>
 			pushscreen(PARTY);
 		Ui->A_BAG =>
@@ -946,7 +1019,7 @@ redraw(fd: ref Sys->FD, b: ref Draw9->Batch, g: ref Game->State, w, h: int)
 			cat, picks, pnames, partysz);
 	else if(mode == EXPLORE){
 		l := uimod->exploreLayout(w, h, g.walk.f.width, g.walk.f.height);
-		uimod->drawExplore(b, l, g.walk);
+		uimod->drawExplore(b, l, g.walk, g.cat, animms);
 	}else if(mode == BAG){
 		party := screenparty(g);
 		l := screenmod->bagLayout(w, h, listlen(g.run.bag));

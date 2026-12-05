@@ -83,6 +83,17 @@ init(nil: ref Draw->Context, nil: list of string)
 	t.asserteq(len cat.encounters, 2, "two fixed encounters");
 	t.asserteq(len cat.callings, 4, "four callings");
 	t.assert(len cat.names >= 4, "at least four names");
+	t.asserteq(len cat.materials, 5, "five materials");
+	t.assert(data->findmaterial(cat, "stone") != nil, "find stone");
+	t.assert(data->findmaterial(cat, "plank") != nil, "find plank");
+	t.assert(data->findmaterial(cat, "metal") != nil, "find metal");
+	fl0 := data->findfloor(cat, "upper-stair");
+	t.assert(fl0 != nil, "find upper-stair");
+	if(fl0 != nil){
+		t.assertseq(fl0.material, "stone", "floor material");
+		t.asserteq(fl0.lightrange, 5, "floor light range");
+		t.assert(fl0.roomseed > 0, "floor room seed");
+	}
 	t.assert(data->check(cat) == nil, "shipped data validates");
 
 	warden := data->findcalling(cat, "warden");

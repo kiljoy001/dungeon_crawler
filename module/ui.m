@@ -1,8 +1,10 @@
+# Include Draw9, Input, Explore and Data before this file.
+
 Ui: module
 {
 	PATH: con "/dis/lib/vault/ui.dis";
 
-	# Direction indices for the D-pad and map deltas.
+	# Direction indices for the D-pad.
 	UP, RIGHT, DOWN, LEFT: con iota;
 
 	Rect: adt
@@ -10,19 +12,20 @@ Ui: module
 		x, y, w, h: int;
 	};
 
-	A_NONE, A_MOVE, A_PARTY, A_BAG, A_LOG, A_MENU, A_INSPECT: con iota;
+	A_FORWARD, A_BACK, A_TURNLEFT, A_TURNRIGHT,
+	A_PARTY, A_BAG, A_LOG, A_MENU, A_INSPECT: con iota;
+
 	M_SAVE, M_LOAD, M_NEW, M_QUIT: con iota;
 
 	Action: adt
 	{
-		kind, dx, dy: int;
+		kind: int;
 	};
 
 	Layout: adt
 	{
 		w, h, landscape: int;
-		header, map, panel: Rect;
-		cell, mx, my: int;	# map cell size and origin
+		header, view, panel, minimap: Rect;
 		dpad: array of Rect;	# UP, RIGHT, DOWN, LEFT
 		party, bag, log, menu: Rect;
 	};
@@ -49,7 +52,8 @@ Ui: module
 
 	drawTitle:	fn(b: ref Draw9->Batch, t: ref Title);
 	drawMenu:	fn(b: ref Draw9->Batch, m: ref Menu, selected: int);
-	drawExplore:	fn(b: ref Draw9->Batch, l: ref Layout, w: ref Explore->Walk);
+	drawExplore:	fn(b: ref Draw9->Batch, l: ref Layout, w: ref Explore->Walk,
+			cat: ref Data->Catalog, ms: int);
 	# Hit-test only; the caller applies the action (Game owns movement).
 	exploreTap:	fn(l: ref Layout, w: ref Explore->Walk,
 			ev: ref Input->Event): ref Action;

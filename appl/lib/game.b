@@ -493,3 +493,39 @@ move(g: ref State, dx, dy: int): ref Explore->Step
 	sync(g);
 	return step;
 }
+
+movefwd(g: ref State): ref Explore->Step
+{
+	inits();
+	if(g == nil || g.walk == nil || g.rng == nil)
+		return nil;
+	step := exploremod->forward(g.walk,
+		rngmod->range(g.rng, 1000000));
+	sync(g);
+	return step;
+}
+
+moveback(g: ref State): ref Explore->Step
+{
+	inits();
+	if(g == nil || g.walk == nil || g.rng == nil)
+		return nil;
+	step := exploremod->back(g.walk,
+		rngmod->range(g.rng, 1000000));
+	sync(g);
+	return step;
+}
+
+turn(g: ref State, d: int): int
+{
+	inits();
+	if(g == nil || g.walk == nil)
+		return -1;
+	facing: int;
+	if(d < 0)
+		facing = exploremod->turnleft(g.walk);
+	else
+		facing = exploremod->turnright(g.walk);
+	sync(g);
+	return facing;
+}

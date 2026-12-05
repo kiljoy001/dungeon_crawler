@@ -17,15 +17,15 @@ include "input.m";
 include "explore.m";
 	explore: Explore;
 
-include "ui.m";
-	ui: Ui;
-
 include "data.m";
 	data: Data;
 
+include "ui.m";
+	ui: Ui;
+
 	Layout: import ui;
 	Action: import ui;
-	A_MOVE, A_PARTY, A_BAG, A_LOG, A_MENU, A_INSPECT: import ui;
+	A_FORWARD, A_BACK, A_TURNLEFT, A_TURNRIGHT, A_PARTY, A_BAG, A_LOG, A_MENU, A_INSPECT: import ui;
 	Title: import ui;
 	Menu: import ui;
 	M_SAVE, M_LOAD, M_NEW, M_QUIT: import ui;
@@ -89,29 +89,51 @@ init(nil: ref Draw->Context, nil: list of string)
 	ev := ref Input->Event(Input->TAP,
 		right.x + right.w/2, right.y + right.h/2, 0, 0, 0, 0, "");
 	act := ui->exploreTap(l, walk, ev);
-	t.assert(act != nil && act.kind == A_MOVE, "dpad action");
-	t.asserteq(act.dx, 1, "dpad right dx");
-	t.asserteq(act.dy, 0, "dpad right dy");
-	t.asserteq(walk.x, 1, "dpad does not move");
-
-	# A map tap on an adjacent cell reports that delta.
-	walk = explore->new(fl);
-	mx := l.mx + 2*l.cell + l.cell/2;
-	my := l.my + 1*l.cell + l.cell/2;
-	ev = ref Input->Event(Input->TAP, mx, my, 0, 0, 0, 0, "");
-	act = ui->exploreTap(l, walk, ev);
-	t.assert(act != nil && act.kind == A_MOVE, "map action");
-	t.asserteq(act.dx, 1, "map dx");
-	t.asserteq(act.dy, 0, "map dy");
-	t.asserteq(walk.x, 1, "map does not move");
-
-	# Non-adjacent map taps and the panel buttons.
-	walk = explore->new(fl);
+	t.assert(act != nil && act.kind == A_TURNRIGHT, "dpad turn right");
+	t.asserteq(walk.facing, Explore->NORTH, "dpad does not turn");
 	ev = ref Input->Event(Input->TAP,
-		l.mx + 5*l.cell + l.cell/2, l.my + 1*l.cell + l.cell/2,
+		l.dpad[0].x + l.dpad[0].w/2, l.dpad[0].y + l.dpad[0].h/2,
 		0, 0, 0, 0, "");
 	act = ui->exploreTap(l, walk, ev);
-	t.assert(act == nil, "non-adjacent tap ignored");
+	t.assert(act != nil && act.kind == A_FORWARD, "dpad forward");
+	ev = ref Input->Event(Input->TAP,
+		l.dpad[2].x + l.dpad[2].w/2, l.dpad[2].y + l.dpad[2].h/2,
+		0, 0, 0, 0, "");
+	act = ui->exploreTap(l, walk, ev);
+	t.assert(act != nil && act.kind == A_BACK, "dpad back");
+	ev = ref Input->Event(Input->TAP,
+		l.dpad[3].x + l.dpad[3].w/2, l.dpad[3].y + l.dpad[3].h/2,
+		0, 0, 0, 0, "");
+	act = ui->exploreTap(l, walk, ev);
+	t.assert(act != nil && act.kind == A_TURNLEFT, "dpad turn left");
+
+	# A hold on the viewport inspects; a tap does nothing.
+	ev = ref Input->Event(Input->HOLD,
+		l.view.x + l.view.w/2, l.view.y + l.view.h/2, 0, 0, 0, 0, "");
+	act = ui->exploreTap(l, walk, ev);
+	t.assert(act != nil && act.kind == A_INSPECT, "view hold inspects");
+	ev = ref Input->Event(Input->TAP,
+		l.view.x + l.view.w/2, l.view.y + l.view.h/2, 0, 0, 0, 0, "");
+	act = ui->exploreTap(l, walk, ev);
+	t.assert(act == nil, "view tap is inert");
+
+	# Tapping the party's own cell on the automap talks/inspects.
+	cell := l.minimap.w / 11;
+	if(cell > l.minimap.h / 7)
+		cell = l.minimap.h / 7;
+	if(cell < 2)
+		cell = 2;
+	mw := cell * 11;
+	mh := cell * 7;
+	mx := l.minimap.x + (l.minimap.w - mw) / 2;
+	my := l.minimap.y + (l.minimap.h - mh) / 2;
+	ev = ref Input->Event(Input->TAP,
+		mx + walk.x*cell + cell/2, my + walk.y*cell + cell/2,
+		0, 0, 0, 0, "");
+	act = ui->exploreTap(l, walk, ev);
+	t.assert(act != nil && act.kind == A_INSPECT, "automap own cell inspects");
+
+	# Panel buttons.
 	ev = ref Input->Event(Input->TAP,
 		l.party.x + l.party.w/2, l.party.y + l.party.h/2,
 		0, 0, 0, 0, "");
@@ -133,13 +155,6 @@ init(nil: ref Draw->Context, nil: list of string)
 	act = ui->exploreTap(l, walk, ev);
 	t.assert(act != nil && act.kind == A_MENU, "menu button");
 
-	# Holding the player's cell inspects instead of moving.
-	ev = ref Input->Event(Input->HOLD,
-		l.mx + walk.x*l.cell + l.cell/2, l.my + walk.y*l.cell + l.cell/2,
-		0, 0, 0, 0, "");
-	act = ui->exploreTap(l, walk, ev);
-	t.assert(act != nil && act.kind == A_INSPECT, "inspect action");
-
 	# Menu layout, hit testing and drawing.
 	checkMenu(t, 1024, 600);
 	checkMenu(t, 600, 1024);
@@ -156,7 +171,7 @@ init(nil: ref Draw->Context, nil: list of string)
 	# Both screens produce draw9 batches.
 	b = draw9->new(1024, 600);
 	l = ui->exploreLayout(1024, 600, 11, 7);
-	ui->drawExplore(b, l, walk);
+	ui->drawExplore(b, l, walk, nil, 0);
 	t.assert(len draw9->bytes(b) > 0, "explore draws");
 	b = draw9->new(600, 1024);
 	title := ui->titleLayout(600, 1024);
@@ -175,10 +190,10 @@ checkExplore(t: ref T, w, h, cols, rows: int)
 	t.asserteq(l.w, w, "layout width");
 	t.asserteq(l.h, h, "layout height");
 	t.asserteq(inrect(l.header, w, h), 1, "header inside");
-	t.asserteq(inrect(l.map, w, h), 1, "map inside");
+	t.asserteq(inrect(l.view, w, h), 1, "view inside");
+	t.asserteq(inrect(l.minimap, w, h), 1, "minimap inside");
 	t.asserteq(inrect(l.panel, w, h), 1, "panel inside");
-	t.asserteq(overlap(l.map, l.panel), 0, "map/panel separate");
-	t.asserteq(l.cell > 0, 1, "cell size");
+	t.asserteq(overlap(l.view, l.panel), 0, "view/panel separate");
 	t.asserteq(inrect(l.dpad[0], w, h), 1, "dpad up inside");
 	t.asserteq(inrect(l.dpad[1], w, h), 1, "dpad right inside");
 	t.asserteq(inrect(l.dpad[2], w, h), 1, "dpad down inside");
