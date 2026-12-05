@@ -530,6 +530,17 @@ turn(g: ref State, d: int): int
 	return facing;
 }
 
+chest(g: ref State, item: string): string
+{
+	inits();
+	if(g == nil || g.run == nil)
+		return "game: no run";
+	if(item == "")
+		return "game: empty chest";
+	g.run.bag = bagadd(g.run.bag, item, 1);
+	return nil;
+}
+
 level(g: ref State, member, stat: int): int
 {
 	inits();

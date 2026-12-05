@@ -245,6 +245,30 @@ init(nil: ref Draw->Context, nil: list of string)
 		t.assert(game->level(gr, 0, 9) == 0, "bad stat refused");
 	}
 
+	# A chest adds its item to the bag exactly once.
+	(gc, ec) := game->newrun(cat, big 6);
+	t.assert(gc != nil && ec == nil, "new run for chest");
+	if(gc != nil){
+		before := 0;
+		for(bl := gc.run.bag; bl != nil; bl = tl bl)
+			if((hd bl).t0 == "salve")
+				before += (hd bl).t1;
+		gc.walk.x = 6;
+		gc.walk.y = 3;
+		gc.walk.facing = Explore->SOUTH;
+		step := game->movefwd(gc);
+		t.assert(step != nil && step.kind == Explore->CHEST,
+			"chest step");
+		t.assertseq(step.item, "salve", "chest item");
+		t.assert(game->chest(gc, step.item) == nil, "take chest");
+		after := 0;
+		for(bl = gc.run.bag; bl != nil; bl = tl bl)
+			if((hd bl).t0 == "salve")
+				after += (hd bl).t1;
+		t.asserteq(after, before + 1, "salve added");
+		t.assert(game->chest(gc, "") != nil, "empty chest refused");
+	}
+
 	(nilgame, e4) := game->loadrun(cat, "/tmp/vault-game-nope");
 	t.assert(nilgame == nil && e4 != nil, "missing save refused");
 

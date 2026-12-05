@@ -985,6 +985,17 @@ handlestep(g: ref Game->State, step: ref Explore->Step)
 			pushscreen(BATTLE);
 		else
 			logmsg(e);
+	}else if(step.kind == Explore->CHEST){
+		e := game->chest(g, step.item);
+		if(e != nil){
+			logmsg(e);
+		}else{
+			it := data->finditem(cat, step.item);
+			name := step.item;
+			if(it != nil)
+				name = it.name;
+			logmsg("found "+name);
+		}
 	}else if(step.kind == Explore->STAIRS)
 		askconfirm("The stair breathes cold air.  Descend?", CA_DESCEND);
 }

@@ -28,6 +28,7 @@ Game: module
 	turn:	fn(g: ref State, d: int): int;
 	descend:	fn(g: ref State): string;
 	level:	fn(g: ref State, member, stat: int): int;
+	chest:	fn(g: ref State, item: string): string;
 	menu:	fn(g: ref State, action, dir: string): (ref State, string);
 	equip:	fn(g: ref State, member: int, item: string): string;
 	use:	fn(g: ref State, member: int, item: string): string;
