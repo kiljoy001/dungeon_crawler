@@ -232,7 +232,9 @@ tofloor(f: ref Data->Floor): ref Explore->Floor
 	if(f == nil)
 		return nil;
 	return ref Explore->Floor(f.id, f.name, f.depth, f.width, f.height,
-		f.rate, f.calm, f.encounters, f.fixedgroup, f.chests, f.boss, f.map);
+		f.rate, f.calm, f.encounters, f.fixedgroup, f.chests, f.boss, f.map,
+		f.material, f.lightcolor, f.lightpower, f.lightrange, f.ambient,
+		f.fog, f.roomseed);
 }
 
 inrect(r: Rect, w, h: int): int

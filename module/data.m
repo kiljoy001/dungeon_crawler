@@ -1,4 +1,5 @@
 include "rules.m";
+include "material.m";
 
 Data: module
 {
@@ -58,6 +59,8 @@ Data: module
 		chests: list of (int, string);		# cell index, item id
 		boss: string;				# enemy or encounter id or ""
 		map: string;				# rows separated by newline
+		material: string;			# material id
+		lightcolor, lightpower, lightrange, ambient, fog, roomseed: int;
 	};
 
 	Catalog: adt
@@ -72,12 +75,15 @@ Data: module
 		names: list of ref Name;
 		npcs: list of ref NPC;
 		rumors: list of ref RumorTemplate;
+		materials: list of ref Material->M;
 	};
 
 	loadtext:	fn(abilities, effects, items, enemies: string): (ref Catalog, string);
 	loadtextfull:	fn(abilities, effects, items, enemies, floors, encounters,
 			callings, names: string): (ref Catalog, string);
 	loadnpctext:	fn(cat: ref Catalog, npctext, rumorText: string):
+			(ref Catalog, string);
+	loadmaterialtext:	fn(cat: ref Catalog, materialtext: string):
 			(ref Catalog, string);
 	loaddir:	fn(dir: string): (ref Catalog, string);
 	check:	fn(cat: ref Catalog): string;
@@ -92,6 +98,7 @@ Data: module
 	findname:	fn(cat: ref Catalog, id: string): ref Name;
 	findnpc:	fn(cat: ref Catalog, id: string): ref NPC;
 	npcfor:	fn(cat: ref Catalog, floor: string): ref NPC;
+	findmaterial:	fn(cat: ref Catalog, id: string): ref Material->M;
 
 	callingcount:	fn(cat: ref Catalog): int;
 	callingat:	fn(cat: ref Catalog, i: int): ref Calling;

@@ -8,6 +8,8 @@ include "vtab.m";
 
 include "data.m";
 
+materialimpl: Material;
+
 appendability(l: list of ref Rules->Ability, a: ref Rules->Ability): list of ref Rules->Ability
 {
 	if(l == nil)
@@ -78,6 +80,31 @@ hasprefix(s, p: string): int
 	return len s >= len p && s[0:len p] == p;
 }
 
+hexval(c: int): int
+{
+	if(c >= '0' && c <= '9')
+		return c - '0';
+	if(c >= 'a' && c <= 'f')
+		return c - 'a' + 10;
+	if(c >= 'A' && c <= 'F')
+		return c - 'A' + 10;
+	return -1;
+}
+
+parsehex(s: string, def: int): int
+{
+	if(len s != 8)
+		return def;
+	v := 0;
+	for(i := 0; i < 8; i++){
+		h := hexval(int s[i]);
+		if(h < 0)
+			return def;
+		v = (v << 8) | h;
+	}
+	return v;
+}
+
 parseint(s: string, def: int): int
 {
 	if(len s == 0)
@@ -128,6 +155,8 @@ inits()
 		sys = load Sys Sys->PATH;
 	if(vtab == nil)
 		vtab = load Vtab Vtab->PATH;
+	if(materialimpl == nil)
+		materialimpl = load Material Material->PATH;
 }
 
 statok(s: string): int
@@ -323,6 +352,12 @@ reachable(rows: list of string, width, height, start: int): array of int
 
 parsefloor(e: ref Vtab->Entry): ref Floor
 {
+	material := vtab->get(e, "material");
+	if(material == "")
+		material = "stone";
+	lightcolor := parsehex(vtab->get(e, "lightcolor"), 0);
+	if(lightcolor == 0)
+		lightcolor = int 16rFFB46AFF;
 	return ref Floor(vtab->get(e, "id"), vtab->get(e, "name"),
 		parseint(vtab->get(e, "depth"), 0),
 		parseint(vtab->get(e, "width"), 0),
@@ -333,7 +368,14 @@ parsefloor(e: ref Vtab->Entry): ref Floor
 		vtab->get(e, "fixed"),
 		parsechests(vtab->get(e, "chests")),
 		vtab->get(e, "boss"),
-		vtab->get(e, "map"));
+		vtab->get(e, "map"),
+		material,
+		lightcolor,
+		parseint(vtab->get(e, "lightpower"), 170),
+		parseint(vtab->get(e, "lightrange"), 5),
+		parseint(vtab->get(e, "ambient"), 36),
+		parseint(vtab->get(e, "fog"), 64),
+		parseint(vtab->get(e, "roomseed"), 1));
 }
 
 parseencounter(e: ref Vtab->Entry): ref Encounter
@@ -595,6 +637,29 @@ loadnpctext(cat: ref Catalog, npctext, rumorText: string): (ref Catalog, string)
 	return (cat, nil);
 }
 
+loadmaterialtext(cat: ref Catalog, materialtext: string):
+	(ref Catalog, string)
+{
+	inits();
+	if(cat == nil)
+		return (nil, "nil catalog");
+	if(len materialtext == 0){
+		if(cat.floors != nil)
+			return (nil, "materials: no table");
+		return (cat, nil);
+	}
+	if(materialimpl == nil)
+		return (nil, "materials: cannot load Material module");
+	(l, err) := materialimpl->parse(materialtext);
+	if(err != nil)
+		return (nil, err);
+	cat.materials = l;
+	err = check(cat);
+	if(err != nil)
+		return (nil, err);
+	return (cat, nil);
+}
+
 loadtext(abilitytext, effecttext, itemtext, enemytext: string): (ref Catalog, string)
 {
 	inits();
@@ -612,7 +677,8 @@ loadtextfull(abilitytext, effecttext, itemtext, enemytext, floortext,
 	if(sys == nil || vtab == nil)
 		return (nil, "cannot load Sys or Vtab");
 
-	cat := ref Catalog(nil, nil, nil, nil, nil, nil, nil, nil, nil, nil);
+	cat := ref Catalog(nil, nil, nil, nil, nil, nil, nil, nil, nil, nil,
+		nil);
 	at := vtab->parse(abilitytext);
 	et := vtab->parse(effecttext);
 	it := vtab->parse(itemtext);
@@ -753,10 +819,16 @@ loaddir(dir: string): (ref Catalog, string)
 	if(npce != nil) return (nil, npce);
 	(rum, rume) := readfile(d+"rumors.tab");
 	if(rume != nil) return (nil, rume);
+	(mat, mate) := readfile(d+"materials.tab");
+	if(mate != nil) return (nil, mate);
 	(cat, err) := loadtextfull(ab, ef, it, en, fl, xc, cl, nm);
 	if(err != nil)
 		return (nil, err);
-	return loadnpctext(cat, npc, rum);
+	cat2: ref Catalog;
+	(cat2, err) = loadnpctext(cat, npc, rum);
+	if(err != nil)
+		return (nil, err);
+	return loadmaterialtext(cat2, mat);
 }
 
 dupcheck(seen: list of string, id, kind: string): string
@@ -911,6 +983,13 @@ check(cat: ref Catalog): string
 			return "floor "+f.id+": bad size";
 		if(f.rate < 0 || f.rate > 100 || f.calm < 0)
 			return "floor "+f.id+": bad rate/calm";
+		if(f.lightpower < 0 || f.lightpower > 255 ||
+			f.lightrange < 1 || f.lightrange > 12 ||
+			f.ambient < 0 || f.ambient > 255 ||
+			f.fog < 0 || f.fog > 255)
+			return "floor "+f.id+": bad light/fog";
+		if(cat.materials != nil && findmaterial(cat, f.material) == nil)
+			return "floor "+f.id+": unknown material "+f.material;
 		(nr, rows) := sys->tokenize(f.map, "\n");
 		if(nr != f.height)
 			return "floor "+f.id+": row count";
@@ -1097,6 +1176,15 @@ npcfor(cat: ref Catalog, floor: string): ref NPC
 		if((hd l).where == "any")
 			return hd l;
 	return nil;
+}
+
+findmaterial(cat: ref Catalog, id: string): ref Material->M
+{
+	if(cat == nil)
+		return nil;
+	if(materialimpl == nil)
+		inits();
+	return materialimpl->find(cat.materials, id);
 }
 
 callingcount(cat: ref Catalog): int

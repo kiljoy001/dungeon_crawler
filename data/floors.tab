@@ -11,6 +11,13 @@ schema=floor
 	col=chests
 	col=boss
 	col=map
+	col=material
+	col=lightcolor
+	col=lightpower
+	col=lightrange
+	col=ambient
+	col=fog
+	col=roomseed
 
 id=upper-stair
 	name=The upper stair
@@ -23,6 +30,13 @@ id=upper-stair
 	fixed=stair-ambush
 	chests=50:salve
 	boss=
+	material=stone
+	lightcolor=FFB46AFF
+	lightpower=170
+	lightrange=5
+	ambient=36
+	fog=64
+	roomseed=101
 	map="###########&#10;#E...#....#&#10;#.##.#.##.#&#10;#.#..#!.#.#&#10;#.#.##T.#.#&#10;#......>..#&#10;###########"
 
 id=cistern
@@ -36,6 +50,13 @@ id=cistern
 	fixed=cistern-ambush
 	chests=70:ash-tonic
 	boss=
+	material=plank
+	lightcolor=6AA0FFFF
+	lightpower=150
+	lightrange=4
+	ambient=28
+	fog=80
+	roomseed=202
 	map="#############&#10;#E..#...#...#&#10;#.#.#.#.#.#.#&#10;#...#...#...#&#10;#.#####.###.#&#10;#....T....>.#&#10;#############"
 
 id=ash-vault
@@ -49,6 +70,13 @@ id=ash-vault
 	fixed=
 	chests=
 	boss=ash-warden
+	material=metal
+	lightcolor=FF6040FF
+	lightpower=190
+	lightrange=6
+	ambient=24
+	fog=72
+	roomseed=303
 	map="###########&#10;#E..#.....#&#10;#.#.#.###.#&#10;#.#...#B#.#&#10;#.#####.#.#&#10;#.......#.#&#10;###########"
 
 # end

@@ -13,6 +13,8 @@ Explore: module
 		fixedgroup: string;
 		chests: list of (int, string);
 		boss, map: string;
+		material: string;
+		lightcolor, lightpower, lightrange, ambient, fog, roomseed: int;
 	};
 
 	FloorState: adt

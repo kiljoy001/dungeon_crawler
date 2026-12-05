@@ -228,7 +228,8 @@ mkfloor(map, boss: string): ref Explore->Floor
 		}
 	}
 	return ref Explore->Floor("test", "Test", 1, width, rows,
-		0, 0, nil, "", nil, boss, map);
+		0, 0, nil, "", nil, boss, map, "stone",
+		int 16rFFB46AFF, 170, 5, 36, 64, 42);
 }
 
 finish(t: ref T)
