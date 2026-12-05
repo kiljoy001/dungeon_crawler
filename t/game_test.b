@@ -269,6 +269,21 @@ init(nil: ref Draw->Context, nil: list of string)
 		t.assert(game->chest(gc, "") != nil, "empty chest refused");
 	}
 
+	# A boss victory completes the run.
+	(gb, eb) := game->newrun(cat, big 8);
+	t.assert(gb != nil && eb == nil, "new run for boss");
+	if(gb != nil){
+		bs := ref Explore->Step(Explore->BOSS, 0, 1, "",
+			"ash-warden");
+		t.assert(game->startbattle(gb, bs) == nil, "boss starts");
+		if(gb.battle != nil){
+			gb.battle.result = Battle->VICTORY;
+			t.asserteq(game->endbattle(gb), Battle->VICTORY,
+				"boss ends");
+			t.asserteq(gb.run.complete, 1, "run complete");
+		}
+	}
+
 	(nilgame, e4) := game->loadrun(cat, "/tmp/vault-game-nope");
 	t.assert(nilgame == nil && e4 != nil, "missing save refused");
 

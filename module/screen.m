@@ -83,6 +83,13 @@ Screen: module
 		kind, index: int;
 	};
 
+	EndLayout: adt
+	{
+		w, h: int;
+		header, title, body, prompt: Rect;
+		rows: array of Rect;
+	};
+
 	BattleLayout: adt
 	{
 		w, h: int;
@@ -127,6 +134,11 @@ Screen: module
 	drawLevel:	fn(b: ref Draw9->Batch, l: ref LevelLayout,
 			c: ref Rules->Character);
 	tapLevel:	fn(l: ref LevelLayout, x, y: int): ref LevelAction;
+
+	endLayout:	fn(w, h, lines: int): ref EndLayout;
+	drawEnd:	fn(b: ref Draw9->Batch, l: ref EndLayout,
+			title: string, lines: list of string);
+	tapEnd:		fn(l: ref EndLayout, x, y: int): int;
 
 	battleLayout:	fn(w, h: int): ref BattleLayout;
 	drawBattle:	fn(b: ref Draw9->Batch, l: ref BattleLayout,

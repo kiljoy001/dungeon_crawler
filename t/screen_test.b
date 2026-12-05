@@ -26,6 +26,7 @@ include "screen.m";
 	CreateLayout: import screen;
 	CreateAction: import screen;
 	C_CALLING, C_NAME, C_SIZE, C_START: import screen;
+	EndLayout: import screen;
 	LevelLayout: import screen;
 	LevelAction: import screen;
 	L_PLUS, L_MINUS, L_DONE: import screen;
@@ -254,6 +255,22 @@ init(nil: ref Draw->Context, nil: list of string)
 	la = screen->tapLevel(ll, ll.done.x+2, ll.done.y+2);
 	t.assert(la != nil && la.kind == L_DONE, "level done hit");
 	t.assert(screen->tapLevel(ll, 0, 0) == nil, "level miss");
+
+	# End-of-run screen.
+	el := screen->endLayout(1024, 600, 4);
+	t.assert(el != nil, "end layout");
+	if(el != nil){
+		t.asserteq(inrect(el.header, 1024, 600), 1, "end header");
+		t.asserteq(inrect(el.title, 1024, 600), 1, "end title");
+		t.asserteq(inrect(el.body, 1024, 600), 1, "end body");
+		t.asserteq(inrect(el.prompt, 1024, 600), 1, "end prompt");
+		b = draw9->new(1024, 600);
+		screen->drawEnd(b, el, "THE VAULT IS SILENT",
+			"Bram" :: "gold 40" :: nil);
+		t.assert(len draw9->bytes(b) > 0, "end draws");
+		t.asserteq(screen->tapEnd(el, el.prompt.x+2,
+			el.prompt.y+2), 1, "end prompt hit");
+	}
 
 	finish(t);
 }

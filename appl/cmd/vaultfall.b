@@ -64,6 +64,8 @@ runserial: int;
 confirmPrompt: string;
 confirmAction: int;
 levelmember: int;
+endtitle: string;
+endlines: list of string;
 picks: array of int;
 pnames: array of int;
 partysz: int;
@@ -82,7 +84,7 @@ rumor: Rumor;
 rumor9p: Rumor9P;
 rumoraddr: string;
 
-EXPLORE, BAG, LOG, BATTLE, DIALOG, PARTY, CREATE, TITLE, MENU, CONFIRM, LEVELUP: con iota;
+EXPLORE, BAG, LOG, BATTLE, DIALOG, PARTY, CREATE, TITLE, MENU, CONFIRM, LEVELUP, RUNEND: con iota;
 CA_SAVE, CA_LOAD, CA_DESCEND: con iota;
 
 BG:	con int 16r101018FF;
@@ -896,6 +898,9 @@ run(g: ref Game->State)
 						flowmod->cancel(g.flow);
 					else
 						finishbattle(g);
+				}else if(ev.key == "back" && mode == RUNEND){
+					mode = TITLE;
+					screens = nil;
 				}else if(ev.key == "back" && mode == LEVELUP)
 					nextlevel(g);
 				else if(ev.key == "back" && mode != EXPLORE &&
@@ -1012,6 +1017,14 @@ tap(g: ref Game->State, ev: ref Input->Event, w, h: int)
 	}
 	if(mode == CONFIRM){
 		confirmTap(g, ev.x, ev.y, w, h);
+		return;
+	}
+	if(mode == RUNEND){
+		l := screenmod->endLayout(w, h, listlenstr(endlines));
+		if(screenmod->tapEnd(l, ev.x, ev.y)){
+			mode = TITLE;
+			screens = nil;
+		}
 		return;
 	}
 	if(mode == CREATE){
@@ -1150,9 +1163,35 @@ levelTap(g: ref Game->State, x, y, w, h: int)
 	}
 }
 
+showend(g: ref Game->State)
+{
+	endtitle = "THE VAULT IS SILENT";
+	endlines = "The ash warden is down." :: nil;
+	if(g != nil && g.run != nil){
+		for(i := 0; i < len g.run.party; i++){
+			m := g.run.party[i];
+			if(m != nil && m.c != nil)
+				endlines = appendstr(endlines,
+					m.c.name+"  level "+string m.c.level);
+		}
+		endlines = appendstr(endlines,
+			"gold "+string g.run.gold);
+	}
+	mode = RUNEND;
+	screens = nil;
+}
+
 finishbattle(g: ref Game->State)
 {
 	res := game->endbattle(g);
+	if(res == Battle->VICTORY && g != nil && g.run != nil &&
+		g.run.complete){
+		e := game->save(g, savepath);
+		if(e != nil)
+			logmsg("autosave: "+e);
+		showend(g);
+		return;
+	}
 	if(res == Battle->VICTORY && startlevelup(g))
 		return;
 	if(res == Battle->VICTORY || res == Battle->FLED){
@@ -1227,7 +1266,11 @@ redraw(fd: ref Sys->FD, b: ref Draw9->Batch, g: ref Game->State, w, h: int)
 	else if(mode == EXPLORE){
 		l := uimod->exploreLayout(w, h, g.walk.f.width, g.walk.f.height);
 		uimod->drawExplore(b, l, g.walk, g.cat, animms);
-	}else if(mode == LEVELUP){
+	}else if(mode == RUNEND)
+		screenmod->drawEnd(b,
+			screenmod->endLayout(w, h, listlenstr(endlines)),
+			endtitle, endlines);
+	else if(mode == LEVELUP){
 		if(levelmember >= 0 && levelmember < len g.run.party &&
 			g.run.party[levelmember] != nil &&
 			g.run.party[levelmember].c != nil)

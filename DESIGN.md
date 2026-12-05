@@ -1279,7 +1279,8 @@ budget check.
 | Level up | Two points to allocate across the five stats | tap +; Done |
 | Battle | Procedural enemy silhouettes with HP, party row, order strip, command bar, log line | tap command → tap target; back cancels; hold enemy inspects |
 | Menu | Save, Load, New run, Quit | tap row; confirm destructive choices |
-| Victory / defeat | Run summary; continue or quit | tap |
+| Victory | Run summary; tap returns to the title | tap |
+| Defeat | No screen: the last save is reloaded | — |
 
 Layout responds to the window: landscape puts the first-person
 viewport left and the panel right (automap, party strip, D-pad,
@@ -1723,6 +1724,7 @@ deviations from the sections above, for review:
   broken battle module cannot hang the UI.  Item targeting opens downed
   allies only for `use=revive` items; heal and restore items require a
   living ally.
+- **The run ends on the boss.**  A boss victory sets `Save.Run.complete`, autosaves, and opens the run-end screen; tapping it returns to Title.  A defeat reloads the last save instead.
 - **Battle silhouettes are procedural.**  `enemies.tab` carries a
   `shape` family; `Creature.draw` builds the silhouette from integer
   rectangles and lines, with a time-driven bob or wing flap.  The

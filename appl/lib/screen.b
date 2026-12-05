@@ -532,6 +532,62 @@ tapLevel(l: ref LevelLayout, x, y: int): ref LevelAction
 	return nil;
 }
 
+endLayout(w, h, lines: int): ref EndLayout
+{
+	if(w < 1) w = 1;
+	if(h < 1) h = 1;
+	if(lines < 1) lines = 1;
+	if(lines > 8) lines = 8;
+	hh := clamp(h/14, 28, 44);
+	header := rect(0, 0, w, hh);
+	title := rect(w/8, h/5, w*3/4, clamp(h/8, 30, 56));
+	body := rect(w/8, title.y + title.h + 16, w*3/4,
+		clamp(lines*26 + 16, 60, h/2));
+	rows := array[lines] of Rect;
+	for(i := 0; i < lines; i++)
+		rows[i] = rect(body.x + 8, body.y + 8 + i*26,
+			body.w - 16, 24);
+	prompt := rect(w/3, h - 80, w/3, 44);
+	return ref EndLayout(w, h, header, title, body, prompt, rows);
+}
+
+drawEnd(b: ref Draw9->Batch, l: ref EndLayout, title: string,
+	lines: list of string)
+{
+	inits();
+	if(b == nil || l == nil)
+		return;
+	d9->rect(b, 0, 0, l.w, l.h, BG);
+	d9->rect(b, 0, 0, l.w, l.header.h, ACCENT);
+	d9->text(b, 10, 8, 2, FG, "VAULTFALL");
+	tw := d9->textwidth(title, 3);
+	scale := 3;
+	if(tw > l.title.w){
+		tw = d9->textwidth(title, 2);
+		scale = 2;
+	}
+	if(tw > l.title.w){
+		tw = d9->textwidth(title, 1);
+		scale = 1;
+	}
+	d9->text(b, l.title.x + (l.title.w - tw)/2,
+		l.title.y + (l.title.h - 7*scale)/2, scale, ACCENT, title);
+	d9->rect(b, l.body.x, l.body.y, l.body.w, l.body.h, CARD);
+	i := 0;
+	for(; lines != nil && i < len l.rows; lines = tl lines){
+		d9->text(b, l.rows[i].x, l.rows[i].y, 1, FG, hd lines);
+		i++;
+	}
+	drawButton(b, l.prompt, "TITLE");
+}
+
+tapEnd(l: ref EndLayout, x, y: int): int
+{
+	if(l == nil)
+		return 0;
+	return inrect(l.prompt, x, y) || inrect(l.body, x, y);
+}
+
 callingkit(c: ref Data->Calling): string
 {
 	if(c == nil)

@@ -475,8 +475,10 @@ endbattle(g: ref State): int
 	if(res == Battle->VICTORY && g.bst != nil){
 		if(g.bst.kind == Explore->FIXED)
 			exploremod->markbattle(g.walk, g.bst.index, 1);
-		if(g.bst.kind == Explore->BOSS)
+		if(g.bst.kind == Explore->BOSS){
 			exploremod->markboss(g.walk, 1);
+			g.run.complete = 1;
+		}
 	}
 	g.battle = nil;
 	g.flow = nil;
