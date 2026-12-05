@@ -1062,12 +1062,35 @@ battleTap(g: ref Game->State, x, y, w, h: int)
 finishbattle(g: ref Game->State)
 {
 	res := game->endbattle(g);
-	if(res == Battle->VICTORY)
-		logmsg("battle won");
-	else if(res == Battle->FLED)
-		logmsg("battle fled");
-	else if(res == Battle->DEFEAT)
+	if(res == Battle->VICTORY || res == Battle->FLED){
+		if(res == Battle->VICTORY)
+			logmsg("battle won");
+		else
+			logmsg("battle fled");
+		e := game->save(g, savepath);
+		if(e != nil)
+			logmsg("autosave: "+e);
+		popscreen();
+		return;
+	}
+	if(res == Battle->DEFEAT){
 		logmsg("party defeated");
+		(ng, e) := game->loadrun(cat, savepath);
+		if(ng != nil){
+			nextgame = ng;
+			mode = EXPLORE;
+			screens = nil;
+			logmsg("reloaded the last save");
+		}else{
+			mode = TITLE;
+			screens = nil;
+			if(e == nil)
+				logmsg("no save to reload");
+			else
+				logmsg("no save to reload: "+e);
+		}
+		return;
+	}
 	popscreen();
 }
 
