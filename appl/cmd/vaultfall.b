@@ -1208,8 +1208,6 @@ finishbattle(g: ref Game->State)
 		showend(g);
 		return;
 	}
-	if(res == Battle->VICTORY && startlevelup(g))
-		return;
 	if(res == Battle->VICTORY || res == Battle->FLED){
 		if(res == Battle->VICTORY)
 			logmsg("battle won");
@@ -1218,6 +1216,8 @@ finishbattle(g: ref Game->State)
 		e := game->save(g, savepath);
 		if(e != nil)
 			logmsg("autosave: "+e);
+		if(res == Battle->VICTORY && startlevelup(g))
+			return;
 		popscreen();
 		return;
 	}

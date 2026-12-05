@@ -506,6 +506,9 @@ draw(b: ref Draw9->Batch, x, y, w, h: int, walk: ref Explore->Walk,
 	if(mat == nil)
 		mat = defaultmat();
 	dec := roomimpl->generate(f, f.roomseed);
+	doormat := datamod->findmaterial(cat, "plank");
+	if(doormat == nil)
+		doormat = mat;
 	s := scene(w, h, MAXDEPTH);
 	tint0 := tintfor(f, 0);
 	# Depth bands, not screen bands: near tiles are taller.
@@ -587,6 +590,7 @@ draw(b: ref Draw9->Batch, x, y, w, h: int, walk: ref Explore->Walk,
 	shs := array[cols] of int;
 	rws := array[cols] of int;
 	tints := array[cols] of int;
+	rcells := array[cols] of int;
 	for(col := 0; col < cols; col++){
 		ray := cast(walk, col, s);
 		dist := ray.dist;
@@ -618,6 +622,7 @@ draw(b: ref Draw9->Batch, x, y, w, h: int, walk: ref Explore->Walk,
 		shs[col] = sh;
 		rws[col] = rr;
 		tints[col] = tint;
+		rcells[col] = ray.cell;
 	}
 	maxrows := mat.scale;
 	if(maxrows < 1)
@@ -649,7 +654,10 @@ draw(b: ref Draw9->Batch, x, y, w, h: int, walk: ref Explore->Walk,
 			if(y1 <= y0)
 				continue;
 			v := (r * S + S / 2) / rows;
-			colr := materialimpl->color(mat, us[col], v,
+			dm := mat;
+			if(rcells[col] == '+')
+				dm = doormat;
+			colr := materialimpl->color(dm, us[col], v,
 				f.roomseed, lums[col]);
 			colr = tintcolor(colr, tints[col]);
 			x0 := x0s[col];

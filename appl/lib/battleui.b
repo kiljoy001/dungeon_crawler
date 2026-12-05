@@ -109,6 +109,21 @@ draw(b: ref Draw9->Batch, l: ref Layout, g: ref Game->State, ms: int)
 	d9->rect(b, 0, 0, l.w, l.h, BG);
 	d9->rect(b, 0, 0, l.w, 40, ACCENT);
 	d9->text(b, 8, 8, 2, FG, "BATTLE  round " + string st.round);
+	# Turn order strip in the header's right half.
+	ox := l.w / 2;
+	for(oi := 0; oi < len st.order && ox < l.w - 8; oi++){
+		u := st.units[st.order[oi]];
+		if(u == nil || u.c == nil)
+			continue;
+		label := u.c.name;
+		if(len label > 9)
+			label = label[0:9];
+		col := FG;
+		if(oi == st.turn)
+			col = int 16rFFE0A0FF;
+		d9->text(b, ox, 28, 1, col, label);
+		ox += d9->textwidth(label, 1) + 8;
+	}
 	for(i := 0; i < len st.units; i++){
 		u := st.units[i];
 		if(u == nil || u.c == nil)
