@@ -121,6 +121,10 @@ abilities(f: ref State): list of string
 		ab := datamod->findability(f.st.cat, hd l);
 		if(ab == nil)
 			continue;
+		if(ab.scope == "explore")
+			continue;
+		if(ab.owner != "" && ab.owner != u.c.calling)
+			continue;
 		if(f.cmd == Battle->MAGIC && ab.class != "magic")
 			continue;
 		if(f.cmd == Battle->PSYCHO && ab.class != "psycho")
@@ -137,6 +141,10 @@ abilities(f: ref State): list of string
 	for(al := f.st.cat.abilities; al != nil; al = tl al){
 		ab := hd al;
 		if(ab == nil || hasstr(seen, ab.id))
+			continue;
+		if(ab.scope == "explore")
+			continue;
+		if(ab.owner != "" && ab.owner != u.c.calling)
 			continue;
 		# No requirement and no innate link means enemy-only (bite).
 		if(ab.requires == nil && u.c.innate != ab.id)

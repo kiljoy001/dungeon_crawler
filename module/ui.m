@@ -13,7 +13,7 @@ Ui: module
 	};
 
 	A_FORWARD, A_BACK, A_TURNLEFT, A_TURNRIGHT,
-	A_PARTY, A_BAG, A_LOG, A_MENU, A_INSPECT: con iota;
+	A_PARTY, A_BAG, A_LOG, A_RECALL, A_MENU, A_INSPECT: con iota;
 
 	M_SAVE, M_LOAD, M_NEW, M_QUIT: con iota;
 
@@ -27,7 +27,7 @@ Ui: module
 		w, h, landscape: int;
 		header, view, panel, minimap: Rect;
 		dpad: array of Rect;	# UP, RIGHT, DOWN, LEFT
-		party, bag, log, menu: Rect;
+		party, bag, log, recall, menu: Rect;
 	};
 
 	Title: adt
@@ -46,7 +46,7 @@ Ui: module
 
 	Member: adt
 	{
-		name: string;
+		name, calling: string;
 		hp, maxhp, magic, maxmagic, psycho, maxpsycho: int;
 	};
 

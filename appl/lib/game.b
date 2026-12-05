@@ -655,6 +655,29 @@ descend(g: ref State): string
 	return nil;
 }
 
+recallskill(g: ref State): string
+{
+	inits();
+	if(g == nil || g.run == nil || g.cat == nil)
+		return "game: no run";
+	for(i := 0; i < len g.run.party; i++){
+		m := g.run.party[i];
+		if(m == nil || m.c == nil || m.c.calling != "Bellringer" ||
+			m.c.hp <= 0)
+			continue;
+		ab := datamod->findability(g.cat, "recall-chant");
+		if(ab == nil)
+			return "game: no recall chant";
+		if(m.c.psycho < ab.cost)
+			return "not enough psycho";
+		if(!rulesmod->canuse(m.c, ab))
+			return "recall chant is locked";
+		m.c.psycho -= ab.cost;
+		return "recall";
+	}
+	return "no bellringer to sing the recall";
+}
+
 buy(g: ref State, item: string): string
 {
 	inits();

@@ -25,7 +25,7 @@ include "ui.m";
 
 	Layout: import ui;
 	Action: import ui;
-	A_FORWARD, A_BACK, A_TURNLEFT, A_TURNRIGHT, A_PARTY, A_BAG, A_LOG, A_MENU, A_INSPECT: import ui;
+	A_FORWARD, A_BACK, A_TURNLEFT, A_TURNRIGHT, A_PARTY, A_BAG, A_LOG, A_RECALL, A_MENU, A_INSPECT: import ui;
 	Title: import ui;
 	Menu: import ui;
 	M_SAVE, M_LOAD, M_NEW, M_QUIT: import ui;
@@ -150,6 +150,11 @@ init(nil: ref Draw->Context, nil: list of string)
 	act = ui->exploreTap(l, walk, ev);
 	t.assert(act != nil && act.kind == A_LOG, "log button");
 	ev = ref Input->Event(Input->TAP,
+		l.recall.x + l.recall.w/2, l.recall.y + l.recall.h/2,
+		0, 0, 0, 0, "");
+	act = ui->exploreTap(l, walk, ev);
+	t.assert(act != nil && act.kind == A_RECALL, "recall button");
+	ev = ref Input->Event(Input->TAP,
 		l.menu.x + l.menu.w/2, l.menu.y + l.menu.h/2,
 		0, 0, 0, 0, "");
 	act = ui->exploreTap(l, walk, ev);
@@ -201,6 +206,7 @@ checkExplore(t: ref T, w, h, cols, rows: int)
 	t.asserteq(inrect(l.party, w, h), 1, "party inside");
 	t.asserteq(inrect(l.bag, w, h), 1, "bag inside");
 	t.asserteq(inrect(l.log, w, h), 1, "log inside");
+	t.asserteq(inrect(l.recall, w, h), 1, "recall inside");
 	t.asserteq(inrect(l.menu, w, h), 1, "menu inside");
 	t.asserteq(overlap(l.dpad[0], l.dpad[1]), 0, "dpad up/right");
 	t.asserteq(overlap(l.dpad[1], l.dpad[2]), 0, "dpad right/down");
@@ -209,7 +215,8 @@ checkExplore(t: ref T, w, h, cols, rows: int)
 	t.asserteq(overlap(l.dpad[0], l.party), 0, "dpad/buttons");
 	t.asserteq(overlap(l.party, l.bag), 0, "party/bag");
 	t.asserteq(overlap(l.bag, l.log), 0, "bag/log");
-	t.asserteq(overlap(l.log, l.menu), 0, "log/menu");
+	t.asserteq(overlap(l.log, l.recall), 0, "log/recall");
+	t.asserteq(overlap(l.recall, l.menu), 0, "recall/menu");
 }
 
 checkMenu(t: ref T, w, h: int)

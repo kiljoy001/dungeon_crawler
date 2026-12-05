@@ -316,6 +316,19 @@ init(nil: ref Draw->Context, nil: list of string)
 		t.asserteq(gt.run.complete, 1, "return trail keeps completion");
 	}
 
+	# Bellringer-only psycho recall.
+	(gk, ek) := game->newrunwith(cat, big 11,
+		"bellringer" :: "warden" :: "wayfarer" :: nil,
+		"Maud" :: "Bram" :: "Sennet" :: nil);
+	t.assert(gk != nil && ek == nil, "new run for recall");
+	if(gk != nil){
+		pp := gk.run.party[0].c.psycho;
+		t.assertseq(game->recallskill(gk), "recall",
+			"recall chant");
+		t.asserteq(gk.run.party[0].c.psycho, pp - 15,
+			"recall cost");
+	}
+
 	# A save taken on the generated trail regenerates the same map.
 	(gtr, etr) := game->newrun(cat, big 10);
 	t.assert(gtr != nil && etr == nil, "new run for trail save");

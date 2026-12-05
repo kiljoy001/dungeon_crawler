@@ -309,8 +309,14 @@ drawParty(b: ref d9->Batch, l: ref PartyLayout,
 			continue;
 		s := ab.name + "  " + ab.class + " " + string ab.cost;
 		col := FG;
-		if(!rulesmod->canuse(c, ab)){
-			s += "  needs " + reqtext(ab);
+		locked := !rulesmod->canuse(c, ab);
+		if(ab.owner != "" && ab.owner != c.calling){
+			s += "  (" + ab.owner + " only)";
+			locked = 1;
+		}
+		if(locked){
+			if(!rulesmod->canuse(c, ab))
+				s += "  needs " + reqtext(ab);
 			col = DIM;
 		}
 		d9->text(b, l.abilities.x, y, 1, col, s);

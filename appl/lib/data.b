@@ -222,7 +222,8 @@ parseability(e: ref Vtab->Entry): ref Rules->Ability
 		parseint(vtab->get(e, "scale"), 0),
 		parseint(vtab->get(e, "cost"), 0),
 		parseint(vtab->get(e, "accuracy"), 90),
-		parsereq(vtab->get(e, "requires")));
+		parsereq(vtab->get(e, "requires")),
+		vtab->get(e, "owner"), vtab->get(e, "scope"));
 }
 
 parseitem(e: ref Vtab->Entry): ref Rules->Item
@@ -868,6 +869,18 @@ check(cat: ref Catalog): string
 		seenids = a.id :: seenids;
 		if(a.effect != "" && findeffect(cat, a.effect) == nil)
 			return "ability "+a.id+": unknown effect "+a.effect;
+		if(a.scope != "" && a.scope != "battle" &&
+			a.scope != "explore" && a.scope != "both")
+			return "ability "+a.id+": unknown scope "+a.scope;
+		if(a.owner != ""){
+			found := 0;
+			for(cl := cat.callings; cl != nil; cl = tl cl)
+				if((hd cl).id == a.owner ||
+					(hd cl).name == a.owner)
+					found = 1;
+			if(!found)
+				return "ability "+a.id+": unknown owner "+a.owner;
+		}
 		for(rl := a.requires; rl != nil; rl = tl rl){
 			(s, v) := hd rl;
 			if(!statok(s))

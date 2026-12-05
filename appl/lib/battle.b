@@ -507,9 +507,9 @@ basicability(st: ref State, c: ref Rules->Character): ref Rules->Ability
 	it := datamod->finditem(st.cat, c.weapon);
 	if(it != nil && it.power > 0)
 		return ref Rules->Ability("", it.name, "physical", it.stat, "one",
-			"", "", it.power, it.scale, 0, 90, nil);
+			"", "", it.power, it.scale, 0, 90, nil, "", "battle");
 	return ref Rules->Ability("", "fists", "physical", "physical", "one",
-		"", "", 1, 40, 0, 90, nil);
+		"", "", 1, 40, 0, 90, nil, "", "battle");
 }
 
 applyeffect(st: ref State, actor: int, target: int, ab: ref Rules->Ability): list of ref Event

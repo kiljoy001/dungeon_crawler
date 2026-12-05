@@ -513,8 +513,11 @@ trail -> town**.
   no stairs), puts the party at the far end and saves.  Walking back to
   `H` opens town with the loot; recall works too.  The town marks the
   expedition complete until Set out resets it.
-- A psycho recall skill remains a possible second route; v1 ships the
-  waystone and the walk-out trail.
+- The **Bellringer-only recall chant** is the character route: a
+  psycho ability (`scope=explore`, `owner=Bellringer`) costing 15 PP.
+  The Explore panel has a RECALL button; a bellringer with enough
+  psycho returns the party to town.  The waystone remains the route
+  for any character.
 
 ---
 
@@ -716,6 +719,8 @@ schema=ability
 	col=target
 	col=effect
 	col=requires
+	col=owner
+	col=scope
 	col=text
 
 id=ash-ward
@@ -982,7 +987,10 @@ id=ash-warden
 # end
 ```
 
-`shape` chooses a procedural battle silhouette: `beast`, `flyer`, `eel`, `pilgrim`, `sentinel` or `warden`.  It is a few parameters, not a model; the battle renderer derives the shape and its idle motion from it.  `health=0` means "derive from stats".  A `random:[a,b]` field rolls
+`owner` restricts an ability to one calling (matched by id or display
+name); empty means any.  `scope` is `battle`, `explore` or `both`;
+empty means battle.  The explore-only `recall-chant` is the Bellringer
+return skill.  `shape` chooses a procedural battle silhouette: `beast`, `flyer`, `eel`, `pilgrim`, `sentinel` or `warden`.  It is a few parameters, not a model; the battle renderer derives the shape and its idle motion from it.  `health=0` means "derive from stats".  A `random:[a,b]` field rolls
 when a non-stackable instance is created: enemy health at encounter
 start, an item at drop or grant, gold at victory.  Stackable items must
 have fixed numbers; the loader rejects a random stackable.  `loot=`
@@ -1301,8 +1309,8 @@ than failing.
 
 Measured with the in-app benchmark (`vaultfall -bench`, host emu,
 composition only, no device write): 30 frames at 1024x600 take about
-210 ms (7.0 ms per frame, about 120 KB of draw9 batch per frame); at
-600x1024 about 204 ms (6.8 ms per frame, about 127 KB).  The batch is
+209 ms (7.0 ms per frame, about 121 KB of draw9 batch per frame); at
+600x1024 about 205 ms (6.8 ms per frame, about 128 KB).  The batch is
 one screen of fills with merged material runs; there is one ray per
 three output pixels and the material band count is capped at four.
 These are desktop numbers; the goyave tablet remains the real frame
@@ -1314,7 +1322,7 @@ budget check.
 |---|---|---|
 | Title | New run, Continue, About | tap rows |
 | Create | Four calling cards; party size 3 (default) or 4; name cycling | tap card to toggle, tap name to cycle, Begin |
-| Explore | First-person viewport, floor name, corner automap, party HUD (HP/MP/PP), D-pad, Party/Bag/Log/Menu buttons | tap D-pad (forward/back/turn); hold the viewport to inspect ahead or talk at the entrance; tap the automap's own cell to talk |
+| Explore | First-person viewport, floor name, corner automap, party HUD (HP/MP/PP), D-pad, Party/Bag/Log/Recall/Menu buttons | tap D-pad (forward/back/turn); hold the viewport to inspect ahead or talk at the entrance; tap the automap's own cell to talk |
 | Party | Level, XP, five stats, derived values, equipment, abilities (locked shown with requirement) | tap member tabs; back closes |
 | Bag | Item list with counts and descriptions; equip/use | tap row; back closes |
 | Level up | Two points to allocate across the five stats | tap +; Done |
@@ -1691,9 +1699,7 @@ Remaining risks, not blocking the current headless work:
   parameter space must be narrow enough to read as stone/wood/metal
   and wide enough that the three floors do not look the same.  This is
   iterative, like art direction, but it is all numbers and code.
-- **Psycho recall.**  The town loop ships the waystone and the walk-out
-  trail; the character-only psycho recall skill is still a design
-  option, not implemented.
+
 - **Trail variety.**  The outdoor trail is one generated screen with no
   encounter rolls; a longer trail and outdoor encounters are content
   work.
@@ -1904,6 +1910,10 @@ deviations from the sections above, for review:
   save determinism are unchanged; the view and animation are
   presentation layers over the same `Explore.Walk` state.  No pixel
   art or model data is stored or shipped.
+- **The recall chant is wired.**  `recall-chant` is a psycho ability
+  with `scope=explore` and `owner=Bellringer`; the battle menu filters
+  it out, the Party screen marks it owner-locked, and the Explore panel
+  spends 15 PP to open town.  The waystone is the general item route.
 - **Town, trail and recall are wired.**  A new run opens in town; Set
   out generates an outdoor `trail` and resets the expedition while
   keeping party, bag and gold.  `H` returns to town, and `waystone`

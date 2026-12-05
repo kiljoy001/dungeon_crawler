@@ -50,6 +50,7 @@ Rules: module
 		id, name, class, stat, target, effect, text: string;
 		power, scale, cost, accuracy: int;
 		requires: list of (string, int);
+		owner, scope: string;	# calling restriction; battle/explore/both
 	};
 
 	Character: adt

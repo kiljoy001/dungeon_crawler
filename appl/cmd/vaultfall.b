@@ -1103,6 +1103,12 @@ tap(g: ref Game->State, ev: ref Input->Event, w, h: int)
 			pushscreen(BAG);
 		Ui->A_LOG =>
 			pushscreen(LOG);
+		Ui->A_RECALL =>
+			e := game->recallskill(g);
+			if(e == "recall")
+				gototown(g);
+			else
+				logmsg(e);
 		Ui->A_MENU =>
 			pushscreen(MENU);
 		Ui->A_INSPECT =>
@@ -1429,7 +1435,8 @@ uistrip(g: ref Game->State): array of ref Ui->Member
 		if(m == nil || m.c == nil)
 			continue;
 		c := m.c;
-		a[i] = ref Ui->Member(c.name, c.hp, rules->charmaxhp(c),
+		a[i] = ref Ui->Member(c.name, c.calling, c.hp,
+			rules->charmaxhp(c),
 			c.magic, rules->charmaxmagic(c), c.psycho,
 			rules->charmaxpsycho(c));
 	}

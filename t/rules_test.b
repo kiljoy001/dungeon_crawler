@@ -30,7 +30,7 @@ stderr: ref Sys->FD;
 abil(id, class, stat: string, power, scale, cost, accuracy: int): ref Ability
 {
 	return ref Ability(id, id, class, stat, "one", "", "",
-		power, scale, cost, accuracy, nil);
+		power, scale, cost, accuracy, nil, "", "battle");
 }
 
 init(nil: ref Draw->Context, nil: list of string)
@@ -162,7 +162,7 @@ init(nil: ref Draw->Context, nil: list of string)
 	# Requirements use permanent stats and the innate is a bypass handled
 	# by the caller; this function is the threshold check.
 	cleave := ref Ability("cleave", "Cleave", "physical", "physical", "one",
-		"", "", 7, 60, 0, 88, ("physical", 20) :: nil);
+		"", "", 7, 60, 0, 88, ("physical", 20) :: nil, "", "battle");
 	t.asserteq(rules->requirementmet(c, cleave.requires), 1, "cleave requirement met");
 	weak := rules->newcharacter("Weak", "none", Stats(10, 10, 10, 10, 10), "");
 	t.asserteq(rules->requirementmet(weak, cleave.requires), 0, "cleave requirement missed");

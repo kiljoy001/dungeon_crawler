@@ -97,16 +97,17 @@ exploreLayout(w, h, cols, rows: int): ref Layout
 
 	bh := 34;
 	by := panel.y + panel.h - 12 - bh;
-	bw := (panel.w - 2*g - 3*8) / 4;
+	bw := (panel.w - 2*g - 4*8) / 5;
 	if(bw < 12)
 		bw = 12;
 	party := rect(panel.x + g, by, bw, bh);
 	bag := rect(party.x + bw + 8, by, bw, bh);
 	log := rect(bag.x + bw + 8, by, bw, bh);
-	menu := rect(log.x + bw + 8, by, bw, bh);
+	recall := rect(log.x + bw + 8, by, bw, bh);
+	menu := rect(recall.x + bw + 8, by, bw, bh);
 
 	return ref Layout(w, h, land, rect(0, 0, w, hh), viewr, panel,
-		minimap, dpad, party, bag, log, menu);
+		minimap, dpad, party, bag, log, recall, menu);
 }
 
 titleLayout(w, h: int): ref Title
@@ -248,6 +249,7 @@ drawExplore(b: ref d9->Batch, l: ref Layout, w: ref Explore->Walk,
 	drawButton(b, l.party, "PARTY", 1);
 	drawButton(b, l.bag, "BAG", 1);
 	drawButton(b, l.log, "LOG", 1);
+	drawButton(b, l.recall, "RECALL", 1);
 	drawButton(b, l.menu, "MENU", 1);
 
 	# Party HUD along the bottom of the viewport.
@@ -320,6 +322,8 @@ exploreTap(l: ref Layout, w: ref Explore->Walk, ev: ref Input->Event): ref Actio
 		return action(A_BAG);
 	if(inrect(l.log, ev.x, ev.y))
 		return action(A_LOG);
+	if(inrect(l.recall, ev.x, ev.y))
+		return action(A_RECALL);
 	if(inrect(l.menu, ev.x, ev.y))
 		return action(A_MENU);
 
