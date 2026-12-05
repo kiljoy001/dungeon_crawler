@@ -66,7 +66,7 @@ init(nil: ref Draw->Context, nil: list of string)
 	l := bui->layout(1024, 600, g.battle);
 	t.assert(l != nil, "battle layout");
 	b := draw9->new(1024, 600);
-	bui->draw(b, l, g);
+	bui->draw(b, l, g, 0);
 	t.assert(len draw9->bytes(b) > 0, "battle draws");
 	t.asserteq(bui->tap(l, g, l.commands[0].x+2, l.commands[0].y+2), 1,
 		"attack command");
@@ -85,7 +85,7 @@ init(nil: ref Draw->Context, nil: list of string)
 	bui->tap(l, g, l.commands[1].x+2, l.commands[1].y+2);
 	t.asserteq(flow->modeof(g.flow), Flow->ABILITY, "magic list");
 	b = draw9->new(1024, 600);
-	bui->draw(b, l, g);
+	bui->draw(b, l, g, 0);
 	t.assert(len draw9->bytes(b) > 0, "ability overlay draws");
 	bui->tap(l, g, l.overlayrows[0].x+2, l.overlayrows[0].y+2);
 	t.asserteq(flow->modeof(g.flow), Flow->TARGET, "magic target");

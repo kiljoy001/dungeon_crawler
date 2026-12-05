@@ -166,7 +166,7 @@ start(party: array of ref Member, enemies: array of ref Data->Enemy,
 		if(m == nil || m.c == nil)
 			continue;
 		units[k] = ref Combatant(PARTY, i, m.c, m.abilities,
-			"", "", "", 0, 0, 0, 0);
+			"", "", "", 0, 0, 0, 0, "");
 		k++;
 	}
 	for(i = 0; i < len enemies; i++){
@@ -187,7 +187,8 @@ start(party: array of ref Member, enemies: array of ref Data->Enemy,
 		c.magic = rulesmod->charmaxmagic(c);
 		c.psycho = rulesmod->charmaxpsycho(c);
 		units[k] = ref Combatant(ENEMY, i, c, e.abilities,
-			e.ai, e.target, e.loot, e.xp, e.gmin, e.gmax, e.boss);
+			e.ai, e.target, e.loot, e.xp, e.gmin, e.gmax, e.boss,
+			e.shape);
 		k++;
 	}
 	if(k != n){

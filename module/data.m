@@ -15,6 +15,7 @@ Data: module
 		abilities: list of string;
 		ai, target, loot, text: string;
 		xp, gmin, gmax, boss: int;
+		shape: string;		# procedural creature family
 	};
 
 	Encounter: adt

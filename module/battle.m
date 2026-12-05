@@ -28,6 +28,7 @@ Battle: module
 		abilities: list of string;
 		ai, target, loot: string;
 		xp, gmin, gmax, boss: int;
+		shape: string;
 	};
 
 	Action: adt

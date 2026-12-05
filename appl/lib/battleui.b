@@ -2,11 +2,12 @@ implement BattleUI;
 
 include "game.m";
 
-include "draw9.m";
+include "creature.m";
 
 include "battleui.m";
 
 d9: Draw9;
+creaturemod: Creature;
 flowmod: Flow;
 datamod: Data;
 rulesmod: Rules;
@@ -30,6 +31,8 @@ inits()
 		datamod = load Data Data->PATH;
 	if(rulesmod == nil)
 		rulesmod = load Rules Rules->PATH;
+	if(creaturemod == nil)
+		creaturemod = load Creature Creature->PATH;
 }
 
 rect(x, y, w, h: int): Rect
@@ -96,7 +99,7 @@ drawBar(b: ref Draw9->Batch, r: Rect, cur, maxv: int, col: int)
 		d9->rect(b, r.x, r.y, r.w*max(0,cur)/maxv, r.h, col);
 }
 
-draw(b: ref Draw9->Batch, l: ref Layout, g: ref Game->State)
+draw(b: ref Draw9->Batch, l: ref Layout, g: ref Game->State, ms: int)
 {
 	inits();
 	if(b == nil || l == nil || g == nil || g.battle == nil || g.flow == nil)
@@ -127,6 +130,34 @@ draw(b: ref Draw9->Batch, l: ref Layout, g: ref Game->State)
 		}else
 			drawBar(b, rect(r.x, r.y+12, r.w, 7), u.c.hp,
 				rulesmod->charmaxhp(u.c), HPCOL);
+	}
+
+	# Procedural enemy silhouettes on the right of the enemy area.
+	ne := 0;
+	for(i = 0; i < len st.units; i++){
+		u := st.units[i];
+		if(u != nil && u.side == Battle->ENEMY && u.c != nil &&
+			u.c.hp > 0)
+			ne++;
+	}
+	if(ne > 0){
+		ax := l.enemy.x + l.enemy.w * 45 / 100;
+		aw := l.enemy.w - (ax - l.enemy.x) - 8;
+		sw := aw / ne;
+		ey := l.enemy.y + 6;
+		eh := l.enemy.h - 12;
+		k := 0;
+		for(i = 0; i < len st.units; i++){
+			u := st.units[i];
+			if(u == nil || u.side != Battle->ENEMY || u.c == nil ||
+				u.c.hp <= 0)
+				continue;
+			sx := ax + k*sw;
+			seed := i*131 + len u.c.name;
+			creaturemod->draw(b, sx, ey, sw, eh, u.shape,
+				seed, ms);
+			k++;
+		}
 	}
 	labels := array[6] of string;
 	labels[0] = "ATTACK"; labels[1] = "MAGIC"; labels[2] = "PSYCHO";

@@ -498,6 +498,7 @@ module/                 interfaces (public types only)
   explore.m             floor model, facing, movement, encounters, chests
   material.m            procedural patterns, height field, derived normal
   room.m                room decor: torches, beams, dust, room seed
+  creature.m            procedural battle silhouettes and idle motion
   save.m                run <-> libtab snapshot
   draw9.m               draw batch encoder, font, image upload/blit
   input.m               wm9 line protocol -> logical input events
@@ -506,7 +507,7 @@ module/                 interfaces (public types only)
 
 appl/lib/               implementations
   rng.b vtab.b rules.b data.b battle.b explore.b material.b room.b
-  save.b draw9.b input.b view.b ui.b
+  creature.b save.b draw9.b input.b view.b ui.b
 
 appl/cmd/
   vaultfall.b           main program, flags, run loop, animation ticker
@@ -524,8 +525,8 @@ data/                   game tables (checked in)
 
 t/                      limbtest programs
   rng_test.b vtab_test.b rules_test.b data_test.b battle_test.b
-  explore_test.b material_test.b room_test.b view_test.b save_test.b
-  input_test.b ui_test.b
+  explore_test.b material_test.b room_test.b view_test.b creature_test.b
+  save_test.b input_test.b ui_test.b
   golden/               golden event logs and, later, drawrec stills
 
 build/                  gitignored: copied emu root + .dis outputs
@@ -884,6 +885,7 @@ schema=enemy
 	col=gold
 	col=boss
 	col=text
+	col=shape
 
 id=grout-rat
 	name=Grout rat
@@ -901,6 +903,7 @@ id=grout-rat
 	gold=random:[2,6]
 	boss=0
 	text="Small, wet and persistent."
+	shape=beast
 
 id=glowmoth
 	name=Glowmoth
@@ -918,6 +921,7 @@ id=glowmoth
 	gold=random:[1,4]
 	boss=0
 	text="Its wings throw a pale light that makes the dark worse."
+	shape=flyer
 
 id=ash-warden
 	name=The ash warden
@@ -935,11 +939,12 @@ id=ash-warden
 	gold=random:[40,60]
 	boss=1
 	text="It keeps the last door and counts the keys."
+	shape=warden
 
 # end
 ```
 
-`health=0` means "derive from stats".  A `random:[a,b]` field rolls
+`shape` chooses a procedural battle silhouette: `beast`, `flyer`, `eel`, `pilgrim`, `sentinel` or `warden`.  It is a few parameters, not a model; the battle renderer derives the shape and its idle motion from it.  `health=0` means "derive from stats".  A `random:[a,b]` field rolls
 when a non-stackable instance is created: enemy health at encounter
 start, an item at drop or grant, gold at victory.  Stackable items must
 have fixed numbers; the loader rejects a random stackable.  `loot=`
@@ -1272,7 +1277,7 @@ budget check.
 | Party | Level, XP, five stats, derived values, equipment, abilities (locked shown with requirement) | tap member tabs; back closes |
 | Bag | Item list with counts and descriptions; equip/use | tap row; back closes |
 | Level up | Two points to allocate across the five stats | tap +; Done |
-| Battle | Enemy row with HP, party row, order strip, command bar, log line | tap command → tap target; back cancels; hold enemy inspects |
+| Battle | Procedural enemy silhouettes with HP, party row, order strip, command bar, log line | tap command → tap target; back cancels; hold enemy inspects |
 | Menu | Save, Load, New run, Quit | tap row; confirm destructive choices |
 | Victory / defeat | Run summary; continue or quit | tap |
 
@@ -1515,6 +1520,7 @@ the step's report.
 | `view` | Centre ray at an adjacent wall; open corridor depth; four-facing rotation; side shading; strip coverage; billboard projection order and floor anchor; no strip outside the viewport; blocked cell leaves the view unchanged |
 | `material` | Each pattern's height field is deterministic per seed; mortar/seam/rivet placement; height and normal bounds; derived normal sign; wear/seed variation; bad pattern, colour and range rejection; shipped table loads |
 | `room` | Torches only on wall faces next to floor; same seed same decor; different seed differs; torch/beam/dust counts bounded; every floor material and light parameter resolves; dust and flicker stay on screen and in range |
+| `creature` | Every shape draws; same shape/seed/time is deterministic; time changes the silhouette; different shapes differ; a tiny box is inert |
 | `save` | Full run round-trip equality including `facing`, `calmsteps` and `seen`; two-slot fallback when the newest is truncated or `save.cur` is missing; version refusal; migration fixture per old version (v1 defaults facing north); invalid id/stat/floor rejected; RNG state resumes the same sequence; save after battle cannot reroll |
 | `input` | `down/up` = tap; `hold` suppresses tap; `down/move/up` = drag; `key menu/back`; out-of-order records ignored; 49-byte record adapter; coordinates preserved |
 | `ui` layout | All rects inside window at 1024x600, 600x1024 and 800x500; no overlapping hit boxes; every action reachable; text elides; no draw op outside the clip |
@@ -1557,8 +1563,8 @@ The design is approved; steps 3 and 4 may interleave.
 7. **Procedural rooms and materials.**  `materials.tab`, room
    parameters on each floor, the room generator (torches, beams, dust),
    material patterns and derived normals in the view, lighting and fog,
-   procedural flame and dust, and the animation ticker.  No image or
-   model assets.
+   procedural flame and dust, the procedural battle silhouettes and
+   the animation ticker.  No image or model assets.
 8. **Content and balance.**  Three floors, enemy and item set, XP and
    drop tuning, full playthrough, packaging as a Wada registry entry
    with its `.dis` and data tree.
@@ -1633,9 +1639,10 @@ Remaining risks, not blocking the current headless work:
   parameter space must be narrow enough to read as stone/wood/metal
   and wide enough that the three floors do not look the same.  This is
   iterative, like art direction, but it is all numbers and code.
-- **Procedural silhouettes.**  Battle creatures and the entrance NPC
-  are still text/abstract in this pass.  Parameterised procedural
-  silhouettes can replace them later without adding assets.
+- **Silhouette variety.**  Six families cover the current six enemies;
+  adding a family is a `shapeok` case and a `Creature.draw` branch.
+  The entrance NPC uses the view's cloak silhouette, not a battle
+  family.
 
 ---
 
@@ -1716,6 +1723,11 @@ deviations from the sections above, for review:
   broken battle module cannot hang the UI.  Item targeting opens downed
   allies only for `use=revive` items; heal and restore items require a
   living ally.
+- **Battle silhouettes are procedural.**  `enemies.tab` carries a
+  `shape` family; `Creature.draw` builds the silhouette from integer
+  rectangles and lines, with a time-driven bob or wing flap.  The
+  battle screen reserves the right side of the enemy area for the
+  silhouettes; nothing is loaded from an image.
 - **Level-up is live.**  After a victory, every member with unspent
   points gets `Screen.levelLayout`; `+` calls `Game.level` →
   `Rules.spendpoint`, Done advances to the next member, and the run is

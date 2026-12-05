@@ -159,6 +159,15 @@ inits()
 		materialimpl = load Material Material->PATH;
 }
 
+shapeok(s: string): int
+{
+	case s {
+	"beast" or "flyer" or "eel" or "pilgrim" or "sentinel" or "warden" =>
+		return 1;
+	}
+	return 0;
+}
+
 statok(s: string): int
 {
 	case s {
@@ -251,6 +260,9 @@ parseenemy(e: ref Vtab->Entry): ref Enemy
 	(gmin, gmax, gf) := parserange(vtab->get(e, "gold"));
 	if(gf)
 		gmin = gmax = gf;
+	shape := vtab->get(e, "shape");
+	if(shape == "")
+		shape = "beast";
 	return ref Enemy(vtab->get(e, "id"), vtab->get(e, "name"),
 		Rules->Stats(parseint(vtab->get(e, "physical"), 0),
 			parseint(vtab->get(e, "agility"), 0),
@@ -262,7 +274,7 @@ parseenemy(e: ref Vtab->Entry): ref Enemy
 		vtab->get(e, "ai"), vtab->get(e, "target"),
 		vtab->get(e, "loot"), vtab->get(e, "text"),
 		parseint(vtab->get(e, "xp"), 0), gmin, gmax,
-		parseint(vtab->get(e, "boss"), 0));
+		parseint(vtab->get(e, "boss"), 0), shape);
 }
 
 
@@ -891,6 +903,8 @@ check(cat: ref Catalog): string
 		if(duperr != nil)
 			return duperr;
 		seenids = e.id :: seenids;
+		if(!shapeok(e.shape))
+			return "enemy "+e.id+": unknown shape "+e.shape;
 		for(bl := e.abilities; bl != nil; bl = tl bl)
 			if(findability(cat, hd bl) == nil)
 				return "enemy "+e.id+": unknown ability "+hd bl;

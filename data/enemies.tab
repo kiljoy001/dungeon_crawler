@@ -15,6 +15,7 @@ schema=enemy
 	col=gold
 	col=boss
 	col=text
+	col=shape
 
 id=grout-rat
 	name=Grout rat
@@ -33,6 +34,7 @@ id=grout-rat
 	boss=0
 	text="Small, wet and persistent."
 
+	shape=beast
 id=glowmoth
 	name=Glowmoth
 	physical=8
@@ -50,6 +52,7 @@ id=glowmoth
 	boss=0
 	text="Its wings throw a pale light that makes the dark worse."
 
+	shape=flyer
 id=ash-warden
 	name=The ash warden
 	physical=30
@@ -67,6 +70,7 @@ id=ash-warden
 	boss=1
 	text="It keeps the last door and counts the keys."
 
+	shape=warden
 id=cistern-eel
 	name=Cistern eel
 	physical=16
@@ -84,6 +88,7 @@ id=cistern-eel
 	boss=0
 	text="A wet rope that bites."
 
+	shape=eel
 id=hollow-pilgrim
 	name=Hollow pilgrim
 	physical=12
@@ -101,6 +106,7 @@ id=hollow-pilgrim
 	boss=0
 	text="It carries a lantern with no flame."
 
+	shape=pilgrim
 id=vault-sentinel
 	name=Vault sentinel
 	physical=24
@@ -118,4 +124,5 @@ id=vault-sentinel
 	boss=0
 	text="A door that learned to close on people."
 
+	shape=sentinel
 # end

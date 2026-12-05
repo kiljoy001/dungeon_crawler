@@ -48,6 +48,7 @@ bench: int;
 stillpath: string;
 stillfloor: string;
 stillfacing: int;
+stillbattle: int;
 mode: int;
 screens: list of int;
 bagsel: int;
@@ -129,6 +130,8 @@ init(nil: ref Draw->Context, args: list of string)
 			stillpath = a[7:];
 		else if(len a > 7 && a[0:7] == "-floor=")
 			stillfloor = a[7:];
+		else if(a == "-battle")
+			stillbattle = 1;
 		else if(len a > 8 && a[0:8] == "-facing=")
 			stillfacing = facecode(a[8:]);
 		else if(len a > 6 && a[0:6] == "-data=")
@@ -239,9 +242,25 @@ stillmode()
 	if(stillfacing >= 0)
 		walk.facing = stillfacing;
 	b := draw9->new(1024, 600);
-	l := uimod->exploreLayout(1024, 600, walk.f.width,
-		walk.f.height);
-	uimod->drawExplore(b, l, walk, cat, 0);
+	if(stillbattle){
+		(g, err) := game->newrun(cat, big 12345);
+		if(g == nil){
+			sys->fprint(stderr, "still: %s\n", err);
+			return;
+		}
+		step := ref Explore->Step(Explore->FIXED, 0, 1, "",
+			"stair-ambush");
+		e := game->startbattle(g, step);
+		if(e != nil){
+			sys->fprint(stderr, "still: battle: %s\n", e);
+			return;
+		}
+		bui->draw(b, bui->layout(1024, 600, g.battle), g, 0);
+	}else{
+		l := uimod->exploreLayout(1024, 600, walk.f.width,
+			walk.f.height);
+		uimod->drawExplore(b, l, walk, cat, 0);
+	}
 	by := draw9->bytes(b);
 	fd := sys->create(stillpath, Sys->OWRITE, 8r666);
 	if(fd == nil){
@@ -898,7 +917,8 @@ run(g: ref Game->State)
 			}
 		<-tick =>
 			animms += 100;
-			if(mode == EXPLORE && g != nil && g.walk != nil)
+			if((mode == EXPLORE && g != nil && g.walk != nil) ||
+				mode == BATTLE)
 				drawnow = 1;
 		}
 		if(drawnow)
@@ -1160,7 +1180,7 @@ drawBattle(b: ref Draw9->Batch, g: ref Game->State, w, h: int)
 {
 	if(g == nil || g.battle == nil || g.flow == nil)
 		return;
-	bui->draw(b, bui->layout(w, h, g.battle), g);
+	bui->draw(b, bui->layout(w, h, g.battle), g, animms);
 }
 
 screenparty(g: ref Game->State): array of ref Screen->PartyMember
