@@ -171,7 +171,7 @@ init(nil: ref Draw->Context, nil: list of string)
 	# Both screens produce draw9 batches.
 	b = draw9->new(1024, 600);
 	l = ui->exploreLayout(1024, 600, 11, 7);
-	ui->drawExplore(b, l, walk, nil, 0);
+	ui->drawExplore(b, l, walk, nil, 0, nil);
 	t.assert(len draw9->bytes(b) > 0, "explore draws");
 	b = draw9->new(600, 1024);
 	title := ui->titleLayout(600, 1024);

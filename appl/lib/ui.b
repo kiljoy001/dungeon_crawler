@@ -223,7 +223,7 @@ facingname(f: int): string
 }
 
 drawExplore(b: ref d9->Batch, l: ref Layout, w: ref Explore->Walk,
-	cat: ref Data->Catalog, ms: int)
+	cat: ref Data->Catalog, ms: int, party: array of ref Member)
 {
 	inits();
 	if(b == nil || l == nil || w == nil || w.f == nil)
@@ -249,6 +249,43 @@ drawExplore(b: ref d9->Batch, l: ref Layout, w: ref Explore->Walk,
 	drawButton(b, l.bag, "BAG", 1);
 	drawButton(b, l.log, "LOG", 1);
 	drawButton(b, l.menu, "MENU", 1);
+
+	# Party HUD along the bottom of the viewport.
+	if(party != nil && len party > 0){
+		n := len party;
+		if(n > 4)
+			n = 4;
+		hh := n*14 + 4;
+		y0 := l.view.y + l.view.h - hh - 4;
+		d9->rect(b, l.view.x + 4, y0, l.view.w - 8, hh,
+			int 16r101018FF);
+		for(i := 0; i < n; i++){
+			m := party[i];
+			if(m == nil)
+				continue;
+			y := y0 + 2 + i*14;
+			d9->text(b, l.view.x + 8, y + 3, 1, FG, m.name);
+			bx := l.view.x + 8 + 78;
+			bw := (l.view.w - 100) / 3;
+			if(bw < 18)
+				bw = 18;
+			drawStripBar(b, rect(bx, y+3, bw, 6), m.hp, m.maxhp,
+				int 16rC05050FF);
+			drawStripBar(b, rect(bx+bw+4, y+3, bw, 6), m.magic,
+				m.maxmagic, int 16r5070C0FF);
+			drawStripBar(b, rect(bx+2*(bw+4), y+3, bw, 6),
+				m.psycho, m.maxpsycho, int 16rA060B0FF);
+		}
+	}
+}
+
+drawStripBar(b: ref d9->Batch, r: Rect, cur, maxv, col: int)
+{
+	d9->rect(b, r.x, r.y, r.w, r.h, DIM);
+	if(maxv > 0 && cur > 0){
+		fill := r.w * clamp(cur, 0, maxv) / maxv;
+		d9->rect(b, r.x, r.y, fill, r.h, col);
+	}
 }
 
 inrect(r: Rect, x, y: int): int

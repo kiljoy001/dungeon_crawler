@@ -1260,8 +1260,8 @@ than failing.
 
 Measured with the in-app benchmark (`vaultfall -bench`, host emu,
 composition only, no device write): 30 frames at 1024x600 take about
-192 ms (6.4 ms per frame, about 115 KB of draw9 batch per frame); at
-600x1024 about 186 ms (6.2 ms per frame, about 122 KB).  The batch is
+195 ms (6.5 ms per frame, about 117 KB of draw9 batch per frame); at
+600x1024 about 192 ms (6.4 ms per frame, about 124 KB).  The batch is
 one screen of fills with merged material runs; there is one ray per
 three output pixels and the material band count is capped at four.
 These are desktop numbers; the goyave tablet remains the real frame
@@ -1273,7 +1273,7 @@ budget check.
 |---|---|---|
 | Title | New run, Continue, About | tap rows |
 | Create | Four calling cards; party size 3 (default) or 4; name cycling | tap card to toggle, tap name to cycle, Begin |
-| Explore | First-person viewport, floor name, corner automap, D-pad, Party/Bag/Log/Menu buttons | tap D-pad (forward/back/turn); hold the viewport to inspect ahead or talk at the entrance; tap the automap's own cell to talk |
+| Explore | First-person viewport, floor name, corner automap, party HUD (HP/MP/PP), D-pad, Party/Bag/Log/Menu buttons | tap D-pad (forward/back/turn); hold the viewport to inspect ahead or talk at the entrance; tap the automap's own cell to talk |
 | Party | Level, XP, five stats, derived values, equipment, abilities (locked shown with requirement) | tap member tabs; back closes |
 | Bag | Item list with counts and descriptions; equip/use | tap row; back closes |
 | Level up | Two points to allocate across the five stats | tap +; Done |
@@ -1869,9 +1869,6 @@ deviations from the sections above, for review:
 - **Material tuning.**  The stone, wood and metal formulas need a
   review pass at both tablet sizes; the first playtest decides whether
   the band count and pattern scale read at 1x.
-- **Explore party strip.**  The panel currently has the Party button but
-  no inline HP/MP/PP strip.  The Party screen carries the detail; the
-  strip is a remaining layout task.
 - **Wall-face renderer.**  The raycaster draws merged per-band fills.
   A projected wall-quad pass (one fill plus perspective-correct course
   lines per face) would cut the batch further and make the brick courses

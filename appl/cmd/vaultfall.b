@@ -72,6 +72,7 @@ partysz: int;
 data: Data;
 game: Game;
 exploremod: Explore;
+rules: Rules;
 draw9: Draw9;
 input: Input;
 uimod: Ui;
@@ -146,6 +147,7 @@ init(nil: ref Draw->Context, args: list of string)
 	data = load Data Data->PATH;
 	game = load Game Game->PATH;
 	exploremod = load Explore Explore->PATH;
+	rules = load Rules Rules->PATH;
 	draw9 = load Draw9 Draw9->PATH;
 	input = load Input Input->PATH;
 	flowmod = load Flow Flow->PATH;
@@ -157,7 +159,7 @@ init(nil: ref Draw->Context, args: list of string)
 	rumor9p = load Rumor9P Rumor9P->PATH;
 	if(rumoraddr == "")
 		rumoraddr = getenv("VAULT_RUMOR9P");
-	if(data == nil || game == nil || exploremod == nil ||
+	if(data == nil || game == nil || exploremod == nil || rules == nil ||
 		draw9 == nil || input == nil ||
 		flowmod == nil || battlemod == nil || bui == nil ||
 		uimod == nil || screenmod == nil){
@@ -261,7 +263,7 @@ stillmode()
 	}else{
 		l := uimod->exploreLayout(1024, 600, walk.f.width,
 			walk.f.height);
-		uimod->drawExplore(b, l, walk, cat, 0);
+		uimod->drawExplore(b, l, walk, cat, 0, nil);
 	}
 	by := draw9->bytes(b);
 	fd := sys->create(stillpath, Sys->OWRITE, 8r666);
@@ -290,12 +292,13 @@ benchmode()
 		b := draw9->new(w, h);
 		l := uimod->exploreLayout(w, h, g.walk.f.width,
 			g.walk.f.height);
-		uimod->drawExplore(b, l, g.walk, g.cat, 0);
+		ps := uistrip(g);
+		uimod->drawExplore(b, l, g.walk, g.cat, 0, ps);
 		nframes := 30;
 		t0 := sys->millisec();
 		for(f := 0; f < nframes; f++){
 			draw9->reset(b);
-			uimod->drawExplore(b, l, g.walk, g.cat, f*100);
+			uimod->drawExplore(b, l, g.walk, g.cat, f*100, ps);
 		}
 		t1 := sys->millisec();
 		bytes := len draw9->bytes(b);
@@ -902,7 +905,7 @@ run(g: ref Game->State)
 					mode = TITLE;
 					screens = nil;
 				}else if(ev.key == "back" && mode == LEVELUP)
-					nextlevel(g);
+					levelDone(g);
 				else if(ev.key == "back" && mode != EXPLORE &&
 					mode != CREATE && mode != TITLE)
 					popscreen();
@@ -1129,6 +1132,19 @@ startlevelup(g: ref Game->State): int
 	return 0;
 }
 
+levelDone(g: ref Game->State)
+{
+	if(g != nil && g.run != nil && levelmember >= 0 &&
+		levelmember < len g.run.party){
+		m := g.run.party[levelmember];
+		if(m != nil && m.c != nil && m.c.points > 0){
+			logmsg("spend all points first");
+			return;
+		}
+	}
+	nextlevel(g);
+}
+
 nextlevel(g: ref Game->State)
 {
 	if(g == nil || g.run == nil)
@@ -1159,7 +1175,7 @@ levelTap(g: ref Game->State, x, y, w, h: int)
 		if(!game->level(g, levelmember, a.index))
 			logmsg("cannot raise that stat");
 	Screen->L_DONE =>
-		nextlevel(g);
+		levelDone(g);
 	}
 }
 
@@ -1247,6 +1263,23 @@ screenparty(g: ref Game->State): array of ref Screen->PartyMember
 	return a;
 }
 
+uistrip(g: ref Game->State): array of ref Ui->Member
+{
+	if(g == nil || g.run == nil || rules == nil)
+		return nil;
+	a := array[len g.run.party] of ref Ui->Member;
+	for(i := 0; i < len a; i++){
+		m := g.run.party[i];
+		if(m == nil || m.c == nil)
+			continue;
+		c := m.c;
+		a[i] = ref Ui->Member(c.name, c.hp, rules->charmaxhp(c),
+			c.magic, rules->charmaxmagic(c), c.psycho,
+			rules->charmaxpsycho(c));
+	}
+	return a;
+}
+
 redraw(fd: ref Sys->FD, b: ref Draw9->Batch, g: ref Game->State, w, h: int)
 {
 	if(b == nil || b.w != w || b.h != h)
@@ -1265,7 +1298,7 @@ redraw(fd: ref Sys->FD, b: ref Draw9->Batch, g: ref Game->State, w, h: int)
 			cat, picks, pnames, partysz);
 	else if(mode == EXPLORE){
 		l := uimod->exploreLayout(w, h, g.walk.f.width, g.walk.f.height);
-		uimod->drawExplore(b, l, g.walk, g.cat, animms);
+		uimod->drawExplore(b, l, g.walk, g.cat, animms, uistrip(g));
 	}else if(mode == RUNEND)
 		screenmod->drawEnd(b,
 			screenmod->endLayout(w, h, listlenstr(endlines)),

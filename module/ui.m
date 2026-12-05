@@ -44,6 +44,12 @@ Ui: module
 		rows: array of Rect;	# Save, Load, New run, Quit
 	};
 
+	Member: adt
+	{
+		name: string;
+		hp, maxhp, magic, maxmagic, psycho, maxpsycho: int;
+	};
+
 	exploreLayout:	fn(w, h, cols, rows: int): ref Layout;
 	titleLayout:	fn(w, h: int): ref Title;
 	menuLayout:	fn(w, h: int): ref Menu;
@@ -53,7 +59,8 @@ Ui: module
 	drawTitle:	fn(b: ref Draw9->Batch, t: ref Title);
 	drawMenu:	fn(b: ref Draw9->Batch, m: ref Menu, selected: int);
 	drawExplore:	fn(b: ref Draw9->Batch, l: ref Layout, w: ref Explore->Walk,
-			cat: ref Data->Catalog, ms: int);
+			cat: ref Data->Catalog, ms: int,
+			party: array of ref Member);
 	# Hit-test only; the caller applies the action (Game owns movement).
 	exploreTap:	fn(l: ref Layout, w: ref Explore->Walk,
 			ev: ref Input->Event): ref Action;
