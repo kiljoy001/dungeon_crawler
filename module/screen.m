@@ -67,6 +67,22 @@ Screen: module
 		header, body, yes, no: Rect;
 	};
 
+	LevelLayout: adt
+	{
+		w, h: int;
+		header, body: Rect;
+		rows: array of Rect;	# five stats
+		plus, minus: array of Rect;
+		done: Rect;
+	};
+
+	L_PLUS, L_MINUS, L_DONE: con iota;
+
+	LevelAction: adt
+	{
+		kind, index: int;
+	};
+
 	BattleLayout: adt
 	{
 		w, h: int;
@@ -106,6 +122,11 @@ Screen: module
 	tapConfirm:	fn(l: ref ConfirmLayout, x, y: int): int;
 
 	callingkit:	fn(c: ref Data->Calling): string;
+
+	levelLayout:	fn(w, h: int): ref LevelLayout;
+	drawLevel:	fn(b: ref Draw9->Batch, l: ref LevelLayout,
+			c: ref Rules->Character);
+	tapLevel:	fn(l: ref LevelLayout, x, y: int): ref LevelAction;
 
 	battleLayout:	fn(w, h: int): ref BattleLayout;
 	drawBattle:	fn(b: ref Draw9->Batch, l: ref BattleLayout,

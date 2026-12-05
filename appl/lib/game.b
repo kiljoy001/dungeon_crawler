@@ -530,6 +530,16 @@ turn(g: ref State, d: int): int
 	return facing;
 }
 
+level(g: ref State, member, stat: int): int
+{
+	inits();
+	if(g == nil || g.run == nil || member < 0 ||
+		member >= len g.run.party || g.run.party[member] == nil ||
+		g.run.party[member].c == nil)
+		return 0;
+	return rulesmod->spendpoint(g.run.party[member].c, stat);
+}
+
 descend(g: ref State): string
 {
 	inits();

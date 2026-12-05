@@ -26,6 +26,9 @@ include "screen.m";
 	CreateLayout: import screen;
 	CreateAction: import screen;
 	C_CALLING, C_NAME, C_SIZE, C_START: import screen;
+	LevelLayout: import screen;
+	LevelAction: import screen;
+	L_PLUS, L_MINUS, L_DONE: import screen;
 	Rect: import screen;
 
 ScreenTest: module {
@@ -237,6 +240,21 @@ init(nil: ref Draw->Context, nil: list of string)
 		t.asserteq(screen->tapConfirm(cf, 0, 0), -1, "confirm miss");
 	}
 
+	# Level-up layout, draw and hit test.
+	checkLevel(t, 1024, 600);
+	checkLevel(t, 600, 1024);
+	checkLevel(t, 800, 500);
+	ll := screen->levelLayout(1024, 600);
+	party[0].c.points = 2;
+	b = draw9->new(1024, 600);
+	screen->drawLevel(b, ll, party[0].c);
+	t.assert(len draw9->bytes(b) > 0, "level draws");
+	la := screen->tapLevel(ll, ll.plus[2].x+2, ll.plus[2].y+2);
+	t.assert(la != nil && la.kind == L_PLUS && la.index == 2, "level plus hit");
+	la = screen->tapLevel(ll, ll.done.x+2, ll.done.y+2);
+	t.assert(la != nil && la.kind == L_DONE, "level done hit");
+	t.assert(screen->tapLevel(ll, 0, 0) == nil, "level miss");
+
 	finish(t);
 }
 
@@ -341,6 +359,21 @@ checkCreate(t: ref T, l: ref CreateLayout, w, h, n: int)
 	t.asserteq(inrect(l.size, w, h), 1, "size inside");
 	t.asserteq(inrect(l.start, w, h), 1, "start inside");
 	t.asserteq(overlap(l.size, l.start), 0, "size/start separate");
+}
+
+checkLevel(t: ref T, w, h: int)
+{
+	l := screen->levelLayout(w, h);
+	t.assert(l != nil, "level layout");
+	if(l == nil)
+		return;
+	t.asserteq(inrect(l.header, w, h), 1, "level header");
+	t.asserteq(inrect(l.body, w, h), 1, "level body");
+	for(i := 0; i < 5; i++){
+		t.asserteq(inrect(l.rows[i], w, h), 1, "level row");
+		t.asserteq(inrect(l.plus[i], w, h), 1, "level plus");
+	}
+	t.asserteq(inrect(l.done, w, h), 1, "level done");
 }
 
 inrect(r: Rect, w, h: int): int

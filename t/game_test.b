@@ -234,6 +234,15 @@ init(nil: ref Draw->Context, nil: list of string)
 		t.assertseq(gr.walk.f.id, "ash-vault", "ash vault floor");
 		e = game->descend(gr);
 		t.assert(e != nil, "no floor below the vault");
+
+		c := gr.run.party[0].c;
+		c.points = 2;
+		old := rules->getstat(c.stats, Rules->PHY);
+		t.assert(game->level(gr, 0, Rules->PHY) == 1, "spend a point");
+		t.asserteq(rules->getstat(c.stats, Rules->PHY), old + 1,
+			"stat raised");
+		t.asserteq(c.points, 1, "point consumed");
+		t.assert(game->level(gr, 0, 9) == 0, "bad stat refused");
 	}
 
 	(nilgame, e4) := game->loadrun(cat, "/tmp/vault-game-nope");

@@ -27,6 +27,7 @@ Game: module
 	moveback:	fn(g: ref State): ref Explore->Step;
 	turn:	fn(g: ref State, d: int): int;
 	descend:	fn(g: ref State): string;
+	level:	fn(g: ref State, member, stat: int): int;
 	menu:	fn(g: ref State, action, dir: string): (ref State, string);
 	equip:	fn(g: ref State, member: int, item: string): string;
 	use:	fn(g: ref State, member: int, item: string): string;

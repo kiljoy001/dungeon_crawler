@@ -464,6 +464,74 @@ tapConfirm(l: ref ConfirmLayout, x, y: int): int
 	return -1;
 }
 
+levelLayout(w, h: int): ref LevelLayout
+{
+	if(w < 1) w = 1;
+	if(h < 1) h = 1;
+	hh := clamp(h/14, 28, 44);
+	g := 10;
+	header := rect(0, 0, w, hh);
+	body := rect(g, hh + 8, w - 2*g, h - hh - 16);
+	rows := array[5] of Rect;
+	plus := array[5] of Rect;
+	minus := array[5] of Rect;
+	rh := 42;
+	y := body.y + 54;
+	bw := 34;
+	for(i := 0; i < 5; i++){
+		rows[i] = rect(body.x, y + i*rh, body.w, rh - 4);
+		plus[i] = rect(body.x + body.w - bw - 6, rows[i].y + 2,
+			bw, rh - 8);
+		minus[i] = rect(plus[i].x - bw - 6, rows[i].y + 2,
+			bw, rh - 8);
+	}
+	done := rect(body.x + body.w/2 - 60,
+		body.y + body.h - 44, 120, 36);
+	return ref LevelLayout(w, h, header, body, rows, plus, minus,
+		done);
+}
+
+drawLevel(b: ref d9->Batch, l: ref LevelLayout, c: ref Rules->Character)
+{
+	inits();
+	if(b == nil || l == nil || c == nil)
+		return;
+	d9->rect(b, 0, 0, l.w, l.h, BG);
+	d9->rect(b, 0, 0, l.w, l.header.h, ACCENT);
+	d9->text(b, 10, 8, 2, FG, "LEVEL UP");
+	d9->text(b, l.body.x + 6, l.body.y + 6, 2, FG, c.name);
+	d9->text(b, l.body.x + 6, l.body.y + 28, 1, DIM,
+		c.calling + "  level " + string c.level +
+		"  points " + string c.points);
+	labels := array[5] of string;
+	labels[0] = "PHY";
+	labels[1] = "AGI";
+	labels[2] = "WIL";
+	labels[3] = "CHA";
+	labels[4] = "INT";
+	for(i := 0; i < 5; i++){
+		d9->rect(b, l.rows[i].x, l.rows[i].y, l.rows[i].w,
+			l.rows[i].h, CARD);
+		d9->text(b, l.rows[i].x + 8, l.rows[i].y + 10, 2, FG,
+			labels[i] + " " + string rulesmod->getstat(c.stats, i));
+		drawButton(b, l.plus[i], "+");
+	}
+	drawButton(b, l.done, "DONE");
+}
+
+tapLevel(l: ref LevelLayout, x, y: int): ref LevelAction
+{
+	if(l == nil)
+		return nil;
+	if(inrect(l.done, x, y))
+		return ref LevelAction(L_DONE, 0);
+	for(i := 0; i < 5; i++){
+		if(inrect(l.plus[i], x, y))
+			return ref LevelAction(L_PLUS, i);
+	}
+	return nil;
+}
+
 callingkit(c: ref Data->Calling): string
 {
 	if(c == nil)

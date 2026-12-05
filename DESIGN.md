@@ -1271,7 +1271,7 @@ budget check.
 | Explore | First-person viewport, floor name, corner automap, D-pad, Party/Bag/Log/Menu buttons | tap D-pad (forward/back/turn); hold the viewport to inspect ahead or talk at the entrance; tap the automap's own cell to talk |
 | Party | Level, XP, five stats, derived values, equipment, abilities (locked shown with requirement) | tap member tabs; back closes |
 | Bag | Item list with counts and descriptions; equip/use | tap row; back closes |
-| Level up | Two points to allocate across the five stats | tap +/−; confirm |
+| Level up | Two points to allocate across the five stats | tap +; Done |
 | Battle | Enemy row with HP, party row, order strip, command bar, log line | tap command → tap target; back cancels; hold enemy inspects |
 | Menu | Save, Load, New run, Quit | tap row; confirm destructive choices |
 | Victory / defeat | Run summary; continue or quit | tap |
@@ -1675,11 +1675,10 @@ deviations from the sections above, for review:
   atlas optimisation and the actual wm9 pixel check remain for the live
   UI step.  `line` uses the draw9 `L` command; its bytes are tested but
   have not yet been rendered by draw9d/drawrec.
-- **Layout currently covers Title and Explore.**  The other screen
-  layouts in §5.3 (Create, Party, Bag, Level up, Battle, Menu, result)
-  and the screen stack are not implemented yet.  Layout metrics are
-  proportional to the window; the 1024x600, 600x1024 and 800x500
-  invariants are tested headlessly.
+- **Layout covers the live screens.**  Title, Explore, Create, Party,
+  Bag, Log, Level up, Battle, Menu and Confirm have layouts and hit
+  tests; the 1024x600, 600x1024 and 800x500 invariants are tested
+  headlessly.  The result screens remain text-only.
 - **Explore taps are wired, the app loop is not.**  `Ui.exploreTap`
   turns a map or D-pad tap into `Explore.move` and a MOVE action;
   Party, Bag and Menu return actions without state changes, and a
@@ -1717,6 +1716,11 @@ deviations from the sections above, for review:
   broken battle module cannot hang the UI.  Item targeting opens downed
   allies only for `use=revive` items; heal and restore items require a
   living ally.
+- **Level-up is live.**  After a victory, every member with unspent
+  points gets `Screen.levelLayout`; `+` calls `Game.level` →
+  `Rules.spendpoint`, Done advances to the next member, and the run is
+  autosaved after the last one.  There is no refund button; a point
+  cannot be un-spent.
 - **Battle screen taps drive `Flow`.**  Command buttons select Attack,
   Magic, Psycho, Item, Guard or Flee; the ability/item overlay lists
   select entries; unit rows select targets.  `BattleUI` owns that in the

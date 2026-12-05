@@ -62,6 +62,7 @@ animms: int;
 runserial: int;
 confirmPrompt: string;
 confirmAction: int;
+levelmember: int;
 picks: array of int;
 pnames: array of int;
 partysz: int;
@@ -80,7 +81,7 @@ rumor: Rumor;
 rumor9p: Rumor9P;
 rumoraddr: string;
 
-EXPLORE, BAG, LOG, BATTLE, DIALOG, PARTY, CREATE, TITLE, MENU, CONFIRM: con iota;
+EXPLORE, BAG, LOG, BATTLE, DIALOG, PARTY, CREATE, TITLE, MENU, CONFIRM, LEVELUP: con iota;
 CA_SAVE, CA_LOAD, CA_DESCEND: con iota;
 
 BG:	con int 16r101018FF;
@@ -117,6 +118,7 @@ init(nil: ref Draw->Context, args: list of string)
 	savepath = "/n/private/vaultfall";
 	checkonly = 0;
 	stillfacing = -1;
+	levelmember = -1;
 	for(l := tl args; l != nil; l = tl l){
 		a := hd l;
 		if(a == "-check")
@@ -333,6 +335,7 @@ beginrun()
 	nextgame = ng;
 	mode = EXPLORE;
 	screens = nil;
+	levelmember = -1;
 	bagsel = 0;
 	partysel = 0;
 }
@@ -874,7 +877,9 @@ run(g: ref Game->State)
 						flowmod->cancel(g.flow);
 					else
 						finishbattle(g);
-				}else if(ev.key == "back" && mode != EXPLORE &&
+				}else if(ev.key == "back" && mode == LEVELUP)
+					nextlevel(g);
+				else if(ev.key == "back" && mode != EXPLORE &&
 					mode != CREATE && mode != TITLE)
 					popscreen();
 				else if(ev.key == "menu" &&
@@ -982,6 +987,10 @@ tap(g: ref Game->State, ev: ref Input->Event, w, h: int)
 		createTap(ev.x, ev.y, w, h);
 		return;
 	}
+	if(mode == LEVELUP){
+		levelTap(g, ev.x, ev.y, w, h);
+		return;
+	}
 	if(mode == EXPLORE){
 		l := uimod->exploreLayout(w, h, g.walk.f.width, g.walk.f.height);
 		a := uimod->exploreTap(l, g.walk, ev);
@@ -1059,9 +1068,62 @@ battleTap(g: ref Game->State, x, y, w, h: int)
 		finishbattle(g);
 }
 
+startlevelup(g: ref Game->State): int
+{
+	if(g == nil || g.run == nil)
+		return 0;
+	for(i := 0; i < len g.run.party; i++){
+		m := g.run.party[i];
+		if(m != nil && m.c != nil && m.c.points > 0){
+			popscreen();
+			levelmember = i;
+			pushscreen(LEVELUP);
+			logmsg("level up: "+m.c.name);
+			return 1;
+		}
+	}
+	return 0;
+}
+
+nextlevel(g: ref Game->State)
+{
+	if(g == nil || g.run == nil)
+		return;
+	for(i := levelmember + 1; i < len g.run.party; i++){
+		m := g.run.party[i];
+		if(m != nil && m.c != nil && m.c.points > 0){
+			levelmember = i;
+			return;
+		}
+	}
+	e := game->save(g, savepath);
+	if(e != nil)
+		logmsg("autosave: "+e);
+	popscreen();
+}
+
+levelTap(g: ref Game->State, x, y, w, h: int)
+{
+	if(g == nil || levelmember < 0 || levelmember >= len g.run.party)
+		return;
+	l := screenmod->levelLayout(w, h);
+	a := screenmod->tapLevel(l, x, y);
+	if(a == nil)
+		return;
+	case a.kind {
+	Screen->L_PLUS =>
+		if(!game->level(g, levelmember, a.index))
+			logmsg("cannot raise that stat");
+	Screen->L_DONE =>
+		nextlevel(g);
+	}
+}
+
 finishbattle(g: ref Game->State)
 {
 	res := game->endbattle(g);
+	if(res == Battle->VICTORY && startlevelup(g))
+		return;
 	if(res == Battle->VICTORY || res == Battle->FLED){
 		if(res == Battle->VICTORY)
 			logmsg("battle won");
@@ -1134,6 +1196,13 @@ redraw(fd: ref Sys->FD, b: ref Draw9->Batch, g: ref Game->State, w, h: int)
 	else if(mode == EXPLORE){
 		l := uimod->exploreLayout(w, h, g.walk.f.width, g.walk.f.height);
 		uimod->drawExplore(b, l, g.walk, g.cat, animms);
+	}else if(mode == LEVELUP){
+		if(levelmember >= 0 && levelmember < len g.run.party &&
+			g.run.party[levelmember] != nil &&
+			g.run.party[levelmember].c != nil)
+			screenmod->drawLevel(b,
+				screenmod->levelLayout(w, h),
+				g.run.party[levelmember].c);
 	}else if(mode == BAG){
 		party := screenparty(g);
 		l := screenmod->bagLayout(w, h, listlen(g.run.bag));
