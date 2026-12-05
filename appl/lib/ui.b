@@ -233,10 +233,9 @@ drawExplore(b: ref d9->Batch, l: ref Layout, w: ref Explore->Walk,
 	d9->text(b, 10, 8, 2, FG, w.f.name);
 
 	view->draw(b, l.view.x, l.view.y, l.view.w, l.view.h, w, cat, ms);
+	d9->rect(b, l.panel.x, l.panel.y, l.panel.w, l.panel.h, PANEL);
 	view->automap(b, l.minimap.x, l.minimap.y, l.minimap.w,
 		l.minimap.h, w);
-
-	d9->rect(b, l.panel.x, l.panel.y, l.panel.w, l.panel.h, PANEL);
 	d9->text(b, l.panel.x + 12, l.panel.y + 12, 1, FG,
 		"FWD  TURN");
 	d9->text(b, l.panel.x + 12, l.panel.y + 28, 1, DIM,

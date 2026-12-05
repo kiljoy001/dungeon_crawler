@@ -64,6 +64,14 @@ reveal(w: ref Walk)
 		}
 }
 
+walkable(rows: array of string, x, y: int): int
+{
+	if(y < 0 || y >= len rows || x < 0 || x >= len rows[y])
+		return 0;
+	c := int rows[y][x];
+	return c != '#' && c != '~';
+}
+
 new(f: ref Floor): ref Walk
 {
 	if(f == nil)
@@ -72,7 +80,27 @@ new(f: ref Floor): ref Walk
 	(x, y) := findentrance(rows);
 	if(x < 0)
 		return nil;
-	return newat(f, x, y);
+	w := newat(f, x, y);
+	if(w == nil)
+		return nil;
+	# Face the first open direction so a new run looks down a
+	# corridor rather than into the entrance wall.
+	for(d := 0; d < 4; d++){
+		facing := d;
+		# Preference order is east, south, west, north.
+		case d {
+		0 =>	facing = EAST;
+		1 =>	facing = SOUTH;
+		2 =>	facing = WEST;
+		3 =>	facing = NORTH;
+		}
+		(dx, dy) := deltas(facing);
+		if(walkable(rows, w.x + dx, w.y + dy)){
+			w.facing = facing;
+			break;
+		}
+	}
+	return w;
 }
 
 newat(f: ref Floor, x, y: int): ref Walk

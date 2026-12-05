@@ -91,8 +91,18 @@ init(nil: ref Draw->Context, nil: list of string)
 	t.assert(fl0 != nil, "find upper-stair");
 	if(fl0 != nil){
 		t.assertseq(fl0.material, "stone", "floor material");
-		t.asserteq(fl0.lightrange, 5, "floor light range");
+		t.asserteq(fl0.lightrange, 6, "floor light range");
 		t.assert(fl0.roomseed > 0, "floor room seed");
+	}
+	f1 := data->findfloor(cat, "cistern");
+	f2 := data->findfloor(cat, "ash-vault");
+	t.assert(f1 != nil && f2 != nil, "other floors");
+	if(f1 != nil && f2 != nil){
+		t.assertseq(f1.material, "plank", "cistern material");
+		t.assertseq(f2.material, "metal", "ash vault material");
+		t.assert(f1.lightcolor != f2.lightcolor,
+			"floors use different light colours");
+		t.assert(f1.roomseed != f2.roomseed, "floors use different seeds");
 	}
 	t.assert(data->check(cat) == nil, "shipped data validates");
 

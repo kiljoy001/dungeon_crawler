@@ -1252,13 +1252,22 @@ channel and the main loop draws, so a batch is never interleaved.  If
 the ticker cannot be started, the game runs with a static room rather
 than failing.
 
+Measured with the in-app benchmark (`vaultfall -bench`, host emu,
+composition only, no device write): 30 frames at 1024x600 take about
+189 ms (6.3 ms per frame, about 115 KB of draw9 batch per frame); at
+600x1024 about 178 ms (5.9 ms per frame, about 122 KB).  The batch is
+one screen of fills with merged material runs; there is one ray per
+three output pixels and the material band count is capped at four.
+These are desktop numbers; the goyave tablet remains the real frame
+budget check.
+
 ### 5.3 Screens
 
 | Screen | Contents | Controls |
 |---|---|---|
 | Title | New run, Continue, About | tap rows |
 | Create | Four calling cards; party size 3 (default) or 4; name cycling | tap card to toggle, tap name to cycle, Begin |
-| Explore | First-person viewport, floor name, corner automap, party strip (HP/MP/PP), D-pad, Party/Bag/Log/Menu buttons | tap D-pad (forward/back/turn); hold the viewport to inspect ahead or talk at the entrance; tap the automap's own cell to talk |
+| Explore | First-person viewport, floor name, corner automap, D-pad, Party/Bag/Log/Menu buttons | tap D-pad (forward/back/turn); hold the viewport to inspect ahead or talk at the entrance; tap the automap's own cell to talk |
 | Party | Level, XP, five stats, derived values, equipment, abilities (locked shown with requirement) | tap member tabs; back closes |
 | Bag | Item list with counts and descriptions; equip/use | tap row; back closes |
 | Level up | Two points to allocate across the five stats | tap +/−; confirm |
@@ -1809,6 +1818,16 @@ deviations from the sections above, for review:
   save determinism are unchanged; the view and animation are
   presentation layers over the same `Explore.Walk` state.  No pixel
   art or model data is stored or shipped.
+- **The view is wired into the live app.**  Explore draws the
+  first-person viewport and automap, the D-pad sends forward/back/turn
+  intents to `Game`, and the ticker posts to the main loop so torch
+  flicker and dust animate at about 10 fps.  `-still=<path>` dumps one
+  draw9 batch for inspection; `-bench` reports composition time and
+  bytes for 1024x600 and 600x1024.  Text labels are drawn by the app;
+  the headless still rasteriser used during review skips them.
+- **Colour parsing is per nibble.**  A colour is eight hex digits; the
+  parser shifts by four bits per digit.  An earlier port shifted by
+  eight and lost the first half of every colour.
 
 ### 12.1 Still open
 
@@ -1829,6 +1848,13 @@ deviations from the sections above, for review:
 - **Material tuning.**  The stone, wood and metal formulas need a
   review pass at both tablet sizes; the first playtest decides whether
   the band count and pattern scale read at 1x.
+- **Explore party strip.**  The panel currently has the Party button but
+  no inline HP/MP/PP strip.  The Party screen carries the detail; the
+  strip is a remaining layout task.
+- **Wall-face renderer.**  The raycaster draws merged per-band fills.
+  A projected wall-quad pass (one fill plus perspective-correct course
+  lines per face) would cut the batch further and make the brick courses
+  read more clearly; the current renderer is the cheaper first cut.
 - **Automap gestures.**  The automap is display-only except for the
   party's own cell (talk at the entrance).  Walking by tapping the
   automap is deliberately absent; it can be added later if the D-pad
@@ -1888,7 +1914,8 @@ NPC.
 
 The smallest option that fits the current explore model is a stranger
 at the floor entrance.  The entrance is the one guaranteed safe cell;
-the player starts there facing north, and the NPC is drawn as a
+the player starts there facing the first open direction (east, south,
+west, north), and the NPC is drawn as a
 billboard on that cell.  Holding the viewport inspects the cell ahead;
 when the party is on the entrance, the same hold talks to the NPC.
 Tapping the party's own cell on the automap does the same, so the

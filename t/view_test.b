@@ -52,13 +52,13 @@ init(nil: ref Draw->Context, nil: list of string)
 
 	t := testing->newT("view");
 	fl := mkfloor("#######\n#E.T..#\n#.#.#.#\n#.#!#.#\n#.#B#.#\n#.....#\n#######", "boss");
-	w := explore->new(fl);
+	w := explore->newat(fl, 1, 1);
 	t.assert(w != nil, "walk");
 	if(w == nil){ finish(t); return; }
 
 	s := view->scene(600, 400, 6);
 	t.assert(s != nil, "scene");
-	t.asserteq(s.cols, 300, "scene columns");
+	t.asserteq(s.cols, 200, "scene columns");
 	t.asserteq(s.focal, 461, "scene focal");
 	t.asserteq(s.horizon, 200, "scene horizon");
 
@@ -205,6 +205,11 @@ init(nil: ref Draw->Context, nil: list of string)
 	b := draw9->new(200, 150);
 	view->draw(b, 0, 0, 200, 150, w, nil, 0);
 	t.assert(len draw9->bytes(b) > 0, "view draws strips");
+	c0 := checksum(draw9->bytes(b));
+	draw9->reset(b);
+	view->draw(b, 0, 0, 200, 150, w, nil, 500);
+	c1 := checksum(draw9->bytes(b));
+	t.assert(c0 != c1, "torch/dust animation changes the frame");
 	draw9->reset(b);
 	view->automap(b, 0, 0, 80, 80, w);
 	t.assert(len draw9->bytes(b) > 0, "automap draws");
@@ -230,6 +235,14 @@ mkfloor(map, boss: string): ref Explore->Floor
 	return ref Explore->Floor("test", "Test", 1, width, rows,
 		0, 0, nil, "", nil, boss, map, "stone",
 		int 16rFFB46AFF, 170, 5, 36, 64, 42);
+}
+
+checksum(b: array of byte): int
+{
+	h := 0;
+	for(i := 0; i < len b; i++)
+		h = (h * 31 + int b[i]) & 16r7FFFFFFF;
+	return h;
 }
 
 finish(t: ref T)

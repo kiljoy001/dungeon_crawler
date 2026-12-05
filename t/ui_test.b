@@ -90,7 +90,7 @@ init(nil: ref Draw->Context, nil: list of string)
 		right.x + right.w/2, right.y + right.h/2, 0, 0, 0, 0, "");
 	act := ui->exploreTap(l, walk, ev);
 	t.assert(act != nil && act.kind == A_TURNRIGHT, "dpad turn right");
-	t.asserteq(walk.facing, Explore->NORTH, "dpad does not turn");
+	t.asserteq(walk.facing, Explore->EAST, "dpad does not turn");
 	ev = ref Input->Event(Input->TAP,
 		l.dpad[0].x + l.dpad[0].w/2, l.dpad[0].y + l.dpad[0].h/2,
 		0, 0, 0, 0, "");

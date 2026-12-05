@@ -94,7 +94,7 @@ generate(f: ref Explore->Floor, seed: int): ref Decor
 					if(!isopen(cellat(rows, nx, ny)))
 						continue;
 					h := hash(x, y, face, seed);
-					if(h % 7 == 0 && count < 8){
+					if(h % 3 == 0 && count < 10){
 						torches = appendtorch(torches,
 							ref Torch(x, y, face, h));
 						count++;

@@ -49,8 +49,10 @@ new(w, h: int): ref Batch
 reset(b: ref Batch)
 {
 	if(b != nil){
+		# Images and font atlases live on the draw server across
+		# batches; only the byte batch is discarded.  A new Batch
+		# (a new connection or resize) starts with fontready = 0.
 		b.n = 0;
-		b.fontready = 0;
 	}
 }
 

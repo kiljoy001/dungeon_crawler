@@ -203,8 +203,9 @@ checkatlas(t: ref T, scale: int)
 	}
 	t.asserteq(bad, 0, "atlas pixels match glyphs scale "+string scale);
 
-	# Unknown bytes map to the '?' cell.
-	draw9->reset(b);
+	# Unknown bytes map to the '?' cell.  A new batch is needed
+	# because reset keeps the uploaded atlas on the server.
+	b = draw9->new(800, 600);
 	draw9->text(b, 0, 0, scale, int 16rFFFFFFFF, "\u0001");
 	bytes = draw9->bytes(b);
 	atlas = bytes[72:72+alen];

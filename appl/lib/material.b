@@ -60,7 +60,7 @@ parsecolor(s: string): (int, int)
 		h := hexval(int s[i]);
 		if(h < 0)
 			return (0, 0);
-		v = (v << 8) | h;
+		v = (v << 4) | h;
 	}
 	return (v, 1);
 }
@@ -185,7 +185,8 @@ height(m: ref M, u, v, seed: int): int
 		vv := (v * s) % S;
 		if(uu < S / 32 || vv < S / 24)
 			return 32 + hash(row, uu, sd) % 20;
-		return 148 + hash(row, uu / (S / 8), sd + m.wear*7) % 72;
+		return 148 + hash(row, ((u + off) * cols) / S,
+			sd + m.wear*7) % 72;
 	"stone" =>
 		cu := (u * s) / S;
 		cv := (v * s) / S;
@@ -263,7 +264,7 @@ color(m: ref M, u, v, seed, lum: int): int
 	h := height(m, u, v, seed);
 	(nx, ny, nz) := normal(m, u, v, seed);
 	dot := (nx * (-160) + ny * (-160) + nz * 512) / S;
-	f := clamp(lum + dot / 8 + 24, 24, 255);
+	f := clamp(lum + dot / 8 + 84, 48, 255);
 	src := m.base;
 	if(h < 96)
 		src = m.dark;

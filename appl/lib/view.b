@@ -8,8 +8,8 @@ roomimpl: Room;
 datamod: Data;
 
 BG:		con int 16r101018FF;
-CEIL:		con int 16r16161FFF;
-FLOOR:		con int 16r1E1E26FF;
+CEIL:		con int 16r242434FF;
+FLOOR:		con int 16r303040FF;
 FOG:		con int 16r101018FF;
 MAPBG:		con int 16r181820FF;
 MAPWALL:	con int 16r3A3444FF;
@@ -55,7 +55,7 @@ scene(vw, vh, maxdepth: int): ref Scene
 		maxdepth = 1;
 	if(maxdepth > 12)
 		maxdepth = 12;
-	cols := vw / 2;
+	cols := vw / 3;
 	if(cols < 1)
 		cols = 1;
 	focal := (vw / 2) * S / K;
@@ -275,6 +275,17 @@ isqrt(n: int): int
 	return x;
 }
 
+masonry(m: ref Material->M): int
+{
+	if(m == nil)
+		return 0;
+	case m.pattern {
+	"brick" or "stone" or "rivet" =>
+		return 1;
+	}
+	return 0;
+}
+
 defaultmat(): ref Material->M
 {
 	return ref Material->M("fallback", "Fallback", "brick",
@@ -462,13 +473,19 @@ draw(b: ref Draw9->Batch, x, y, w, h: int, walk: ref Explore->Walk,
 	s := scene(w, h, MAXDEPTH);
 	d9->rect(b, x, y, w, s.horizon, CEIL);
 	d9->rect(b, x, y + s.horizon, w, h - s.horizon, FLOOR);
-	for(col := 0; col < s.cols; col++){
+	cols := s.cols;
+	us := array[cols] of int;
+	lums := array[cols] of int;
+	x0s := array[cols] of int;
+	sws := array[cols] of int;
+	tops := array[cols] of int;
+	shs := array[cols] of int;
+	rws := array[cols] of int;
+	for(col := 0; col < cols; col++){
 		ray := cast(walk, col, s);
 		dist := ray.dist;
-		if(ray.cell == 0 || dist <= 0){
+		if(ray.cell == 0 || dist <= 0)
 			dist = s.maxdepth * S;
-			ray.cell = '#';
-		}
 		hx := ray.mx * S + S / 2;
 		hy := ray.my * S + S / 2;
 		lum := lightat(f, dec, hx, hy);
@@ -479,27 +496,83 @@ draw(b: ref Draw9->Batch, x, y, w, h: int, walk: ref Explore->Walk,
 			fogf = 230;
 		lum = lum * (255 - fogf) / 255;
 		(x0, top, sw, sh) := strip(s, dist, col);
-		if(sw <= 0 || sh <= 0)
-			continue;
-		rows := mat.scale;
-		if(rows < 1)
-			rows = 1;
-		if(sh < rows * 2)
-			rows = 1;
-		bh := sh / rows;
-		if(bh < 1)
-			bh = 1;
-		for(r := 0; r < rows; r++){
-			y0 := top + r * bh;
+		rr := mat.scale;
+		if(rr < 1)
+			rr = 1;
+		if(rr > 4)
+			rr = 4;
+		if(sh < rr * 2)
+			rr = 1;
+		us[col] = ray.u;
+		lums[col] = lum;
+		x0s[col] = x0;
+		sws[col] = sw;
+		tops[col] = top;
+		shs[col] = sh;
+		rws[col] = rr;
+	}
+	maxrows := mat.scale;
+	if(maxrows < 1)
+		maxrows = 1;
+	if(maxrows > 4)
+		maxrows = 4;
+	for(r := 0; r < maxrows; r++){
+		runx := -1;
+		runw := 0;
+		runy := 0;
+		runh := 0;
+		runcol := 0;
+		runu := 0;
+		runlum := 0;
+		for(col = 0; col < cols; col++){
+			rows := rws[col];
+			sw := sws[col];
+			sh := shs[col];
+			if(rows < 1 || sw <= 0 || sh <= 0 || r >= rows)
+				continue;
+			bh := sh / rows;
+			if(bh < 1)
+				bh = 1;
+			y0 := tops[col] + r * bh;
 			y1 := y0 + bh;
 			if(r == rows - 1)
-				y1 = top + sh;
+				y1 = tops[col] + sh;
 			if(y1 <= y0)
 				continue;
 			v := (r * S + S / 2) / rows;
-			colr := materialimpl->color(mat, ray.u, v,
-				f.roomseed, lum);
-			d9->rect(b, x + x0, y + y0, sw, y1 - y0, colr);
+			colr := materialimpl->color(mat, us[col], v,
+				f.roomseed, lums[col]);
+			x0 := x0s[col];
+			if(runx >= 0 && colr == runcol && y0 == runy &&
+				y1 - y0 == runh && x0 == runx + runw){
+				runw += sw;
+				continue;
+			}
+			if(runx >= 0){
+				d9->rect(b, x + runx, y + runy, runw, runh,
+					runcol);
+				if(r > 0 && runw > 2 && masonry(mat)){
+					mc := materialimpl->color(mat, runu, 0,
+						f.roomseed, runlum);
+					d9->rect(b, x + runx, y + runy, runw,
+						1, mc);
+				}
+			}
+			runx = x0;
+			runw = sw;
+			runy = y0;
+			runh = y1 - y0;
+			runcol = colr;
+			runu = us[col];
+			runlum = lums[col];
+		}
+		if(runx >= 0){
+			d9->rect(b, x + runx, y + runy, runw, runh, runcol);
+			if(r > 0 && runw > 2 && masonry(mat)){
+				mc := materialimpl->color(mat, runu, 0,
+					f.roomseed, runlum);
+				d9->rect(b, x + runx, y + runy, runw, 1, mc);
+			}
 		}
 	}
 	d9->rect(b, x, y + s.horizon, w, 1, BG);

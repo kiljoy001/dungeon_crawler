@@ -52,7 +52,7 @@ init(nil: ref Draw->Context, nil: list of string)
 	nt := 0;
 	for(tt := d.torches; tt != nil; tt = tl tt)
 		nt++;
-	t.assert(nt >= 1 && nt <= 8, "torch count bounded");
+	t.assert(nt >= 1 && nt <= 10, "torch count bounded");
 	nb := 0;
 	for(bl := d.beams; bl != nil; bl = tl bl)
 		nb++;

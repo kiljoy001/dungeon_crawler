@@ -69,7 +69,8 @@ init(nil: ref Draw->Context, nil: list of string)
 	t.assert(w != nil, "new walk");
 	t.asserteq(w.x, 1, "entrance x");
 	t.asserteq(w.y, 1, "entrance y");
-	t.asserteq(w.facing, NORTH, "entrance faces north");
+	t.asserteq(w.facing, EAST, "entrance faces open east");
+	w.facing = NORTH;
 	t.assertseq(w.state.id, "upper-stair", "floor state id");
 	t.assert(w.state.seen[1][1] != ' ', "entrance seen");
 	t.assert(w.state.seen[1][9] == ' ', "distance is fogged");

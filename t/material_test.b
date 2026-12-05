@@ -100,6 +100,16 @@ init(nil: ref Draw->Context, nil: list of string)
 	t.assert(nz > 0, "normal points out");
 	t.assert(nlen > 900 && nlen < 1100, "normal length");
 
+	br := (stone.base >> 24) & 16rFF;
+	bg := (stone.base >> 16) & 16rFF;
+	bb := (stone.base >> 8) & 16rFF;
+	t.assert(br > bg && bg > bb, "stone is warm");
+	col := material->color(stone, 42, 85, 1, 60);
+	cr := (col >> 24) & 16rFF;
+	cg := (col >> 16) & 16rFF;
+	cb := (col >> 8) & 16rFF;
+	t.assert(cr > cg && cg > cb, "shaded stone stays warm");
+	t.assert(cr > 10, "shaded stone is not black");
 	# Light response is monotonic for the same sample.
 	low := material->color(stone, 42, 85, 1, 30);
 	high := material->color(stone, 42, 85, 1, 220);

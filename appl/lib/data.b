@@ -100,7 +100,7 @@ parsehex(s: string, def: int): int
 		h := hexval(int s[i]);
 		if(h < 0)
 			return def;
-		v = (v << 8) | h;
+		v = (v << 4) | h;
 	}
 	return v;
 }

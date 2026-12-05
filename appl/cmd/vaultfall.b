@@ -45,6 +45,7 @@ datadir: string;
 savepath: string;
 checkonly: int;
 bench: int;
+stillpath: string;
 mode: int;
 screens: list of int;
 bagsel: int;
@@ -118,6 +119,8 @@ init(nil: ref Draw->Context, args: list of string)
 			checkonly = 1;
 		else if(a == "-bench")
 			bench = 1;
+		else if(len a > 7 && a[0:7] == "-still=")
+			stillpath = a[7:];
 		else if(len a > 6 && a[0:6] == "-data=")
 			datadir = a[6:];
 		else if(len a > 6 && a[0:6] == "-save=")
@@ -158,6 +161,10 @@ init(nil: ref Draw->Context, args: list of string)
 		benchmode();
 		return;
 	}
+	if(stillpath != ""){
+		stillmode();
+		return;
+	}
 	(g, err2) := game->loadrun(cat, savepath);
 	mode = TITLE;
 	screens = nil;
@@ -172,6 +179,30 @@ init(nil: ref Draw->Context, args: list of string)
 	if(g == nil && err2 != nil)
 		logmsg("load: "+err2);
 	run(g);
+}
+
+stillmode()
+{
+	(g, err) := game->newrun(cat, big 12345);
+	if(g == nil){
+		sys->fprint(stderr, "still: %s\n", err);
+		return;
+	}
+	g.walk.facing = Explore->EAST;
+	b := draw9->new(1024, 600);
+	l := uimod->exploreLayout(1024, 600, g.walk.f.width,
+		g.walk.f.height);
+	uimod->drawExplore(b, l, g.walk, g.cat, 0);
+	by := draw9->bytes(b);
+	fd := sys->create(stillpath, Sys->OWRITE, 8r666);
+	if(fd == nil){
+		sys->fprint(stderr, "still: %s: %r\n", stillpath);
+		return;
+	}
+	if(sys->write(fd, by, len by) != len by)
+		sys->fprint(stderr, "still: short write\n");
+	else
+		sys->fprint(stderr, "still: %d bytes\n", len by);
 }
 
 benchmode()
