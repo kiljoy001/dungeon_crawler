@@ -660,6 +660,12 @@ draw(b: ref Draw9->Batch, x, y, w, h: int, walk: ref Explore->Walk,
 			colr := materialimpl->color(dm, us[col], v,
 				f.roomseed, lums[col]);
 			colr = tintcolor(colr, tints[col]);
+			if(rcells[col] == '+' && (r == 0 ||
+				us[col] < S / 14 || us[col] > S - S / 14)){
+				colr = materialimpl->colorflat(dm, us[col], 0,
+					f.roomseed, lums[col] / 2);
+				colr = tintcolor(colr, tints[col]);
+			}
 			x0 := x0s[col];
 			if(runx >= 0 && colr == runcol && y0 == runy &&
 				y1 - y0 == runh && x0 == runx + runw){
