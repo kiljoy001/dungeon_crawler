@@ -1856,6 +1856,12 @@ deviations from the sections above, for review:
   A projected wall-quad pass (one fill plus perspective-correct course
   lines per face) would cut the batch further and make the brick courses
   read more clearly; the current renderer is the cheaper first cut.
+- **Floor and ceiling materials.**  They are still flat bands.  The
+  same material sampler can drive a perspective floor/ceiling pass, but
+  the wall pass is the first cut.
+- **Live wm9 still.**  The view was reviewed by dumping a draw9 batch
+  with `-still` and rasterising that batch on the host.  A drawrec
+  capture from the real wm9 window remains.
 - **Automap gestures.**  The automap is display-only except for the
   party's own cell (talk at the entrance).  Walking by tapping the
   automap is deliberately absent; it can be added later if the D-pad
