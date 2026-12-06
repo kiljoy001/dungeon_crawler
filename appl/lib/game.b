@@ -581,7 +581,7 @@ trailfloor(seed, mode: int): (ref Explore->Floor, int, int, int, int)
 	if(mode == 0){
 		rate = 8;
 		calm = 5;
-		encs = ("grout-rat", 60) :: ("glowmoth", 40) :: nil;
+		encs = ("briar-hound", 50) :: ("carrion-crow", 50) :: nil;
 	}
 	f := ref Explore->Floor(id, "The outside path", 0, 15, 9,
 		rate, calm, encs, "", nil, "", map, "grass",

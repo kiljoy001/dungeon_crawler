@@ -991,7 +991,7 @@ id=ash-warden
 `owner` restricts an ability to one calling (matched by id or display
 name); empty means any.  `scope` is `battle`, `explore` or `both`;
 empty means battle.  The explore-only `recall-chant` is the Bellringer
-return skill.  `shape` chooses a procedural battle silhouette: `beast`, `flyer`, `eel`, `pilgrim`, `sentinel` or `warden`.  It is a few parameters, not a model; the battle renderer derives the shape and its idle motion from it.  `health=0` means "derive from stats".  A `random:[a,b]` field rolls
+return skill.  `shape` chooses a procedural battle silhouette: `beast`, `flyer`, `eel`, `pilgrim`, `sentinel` or `warden`.  The outdoor trail uses `briar-hound` (`beast`) and `carrion-crow` (`flyer`) as its own encounter set.  It is a few parameters, not a model; the battle renderer derives the shape and its idle motion from it.  `health=0` means "derive from stats".  A `random:[a,b]` field rolls
 when a non-stackable instance is created: enemy health at encounter
 start, an item at drop or grant, gold at victory.  Stackable items must
 have fixed numbers; the loader rejects a random stackable.  `loot=`
@@ -1702,9 +1702,9 @@ Remaining risks, not blocking the current headless work:
   iterative, like art direction, but it is all numbers and code.
 
 - **Trail variety.**  The outdoor trail is one generated screen; it
-  rolls the two vault starter enemies on the way in and is safe on the
-  way back.  More trail lengths and outdoor-specific enemies are
-  content work.
+  rolls the two outdoor enemies (`briar-hound`, `carrion-crow`) on the
+  way in and is safe on the way back.  More trail lengths and branches
+  are content work.
 - **Shop balance.**  Stock is every priced item, prices are static and
   sell value is half price; playtesting will tune the waystone and
   consumable prices.
