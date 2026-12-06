@@ -646,13 +646,29 @@ titleTap(g: ref Game->State, x, y, w, h: int)
 		screens = nil;
 	1 =>
 		if(g != nil){
-			mode = EXPLORE;
-			screens = nil;
+			if(atgate(g))
+				gototown(g);
+			else{
+				mode = EXPLORE;
+				screens = nil;
+			}
 		}else
 			logmsg("no save");
 	2 =>
 		showabout();
 	}
+}
+
+atgate(g: ref Game->State): int
+{
+	if(g == nil || g.walk == nil)
+		return 0;
+	y := g.walk.y;
+	x := g.walk.x;
+	if(y < 0 || y >= len g.walk.rows || x < 0 ||
+		x >= len g.walk.rows[y])
+		return 0;
+	return g.walk.rows[y][x] == 'H';
 }
 
 showabout()
