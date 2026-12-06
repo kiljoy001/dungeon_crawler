@@ -252,33 +252,82 @@ drawExplore(b: ref d9->Batch, l: ref Layout, w: ref Explore->Walk,
 	drawButton(b, l.recall, "RECALL", 1);
 	drawButton(b, l.menu, "MENU", 1);
 
-	# Party HUD along the bottom of the viewport.
+	# Party status.  Landscape uses the panel like Vermilion's travel
+	# HUD; portrait keeps the overlay on the viewport floor.
 	if(party != nil && len party > 0){
 		n := len party;
 		if(n > 4)
 			n = 4;
-		hh := n*14 + 4;
-		y0 := l.view.y + l.view.h - hh - 4;
-		d9->rect(b, l.view.x + 4, y0, l.view.w - 8, hh,
-			int 16r101018FF);
-		for(i := 0; i < n; i++){
-			m := party[i];
-			if(m == nil)
-				continue;
-			y := y0 + 2 + i*14;
-			d9->text(b, l.view.x + 8, y + 3, 1, FG, m.name);
-			bx := l.view.x + 8 + 78;
-			bw := (l.view.w - 100) / 3;
-			if(bw < 18)
-				bw = 18;
-			drawStripBar(b, rect(bx, y+3, bw, 6), m.hp, m.maxhp,
-				int 16rC05050FF);
-			drawStripBar(b, rect(bx+bw+4, y+3, bw, 6), m.magic,
-				m.maxmagic, int 16r5070C0FF);
-			drawStripBar(b, rect(bx+2*(bw+4), y+3, bw, 6),
-				m.psycho, m.maxpsycho, int 16rA060B0FF);
+		if(l.landscape){
+			y0 := l.dpad[DOWN].y + l.dpad[DOWN].h + 10;
+			for(i := 0; i < n; i++){
+				m := party[i];
+				if(m == nil)
+					continue;
+				y := y0 + i*34;
+				if(y + 30 > l.panel.y + l.panel.h - 54)
+					break;
+				portrait(b, l.panel.x + 12, y, m.calling);
+				tx := l.panel.x + 40;
+				d9->text(b, tx, y + 1, 1, FG,
+					m.name + "  L" + string m.level);
+				d9->text(b, tx, y + 11, 1, DIM,
+					"EXP " + string m.xp);
+				bw := (l.panel.w - 52) / 3;
+				if(bw < 10)
+					bw = 10;
+				drawStripBar(b, rect(tx, y+21, bw, 6), m.hp,
+					m.maxhp, int 16rC05050FF);
+				drawStripBar(b, rect(tx+bw+4, y+21, bw, 6),
+					m.magic, m.maxmagic,
+					int 16r5070C0FF);
+				drawStripBar(b, rect(tx+2*(bw+4), y+21, bw, 6),
+					m.psycho, m.maxpsycho,
+					int 16rA060B0FF);
+			}
+		}else{
+			hh := n*14 + 4;
+			y0 := l.view.y + l.view.h - hh - 4;
+			d9->rect(b, l.view.x + 4, y0, l.view.w - 8, hh,
+				int 16r101018FF);
+			for(i := 0; i < n; i++){
+				m := party[i];
+				if(m == nil)
+					continue;
+				y := y0 + 2 + i*14;
+				d9->text(b, l.view.x + 8, y + 3, 1, FG, m.name);
+				bx := l.view.x + 8 + 78;
+				bw := (l.view.w - 100) / 3;
+				if(bw < 18)
+					bw = 18;
+				drawStripBar(b, rect(bx, y+3, bw, 6), m.hp,
+					m.maxhp, int 16rC05050FF);
+				drawStripBar(b, rect(bx+bw+4, y+3, bw, 6),
+					m.magic, m.maxmagic,
+					int 16r5070C0FF);
+				drawStripBar(b, rect(bx+2*(bw+4), y+3, bw, 6),
+					m.psycho, m.maxpsycho,
+					int 16rA060B0FF);
+			}
 		}
 	}
+}
+
+portrait(b: ref d9->Batch, x, y: int, calling: string)
+{
+	d9->rect(b, x, y, 24, 24, int 16r101018FF);
+	skin := int 16rC0A080FF;
+	coat := int 16r5A4A3AFF;
+	case calling {
+	"Warden" =>	coat = int 16r6A4A28FF;
+	"Wayfarer" =>	coat = int 16r3A5A30FF;
+	"Emberwright" =>	coat = int 16r8A4A28FF;
+	"Bellringer" =>	coat = int 16r5A3A6AFF;
+	}
+	d9->rect(b, x + 7, y + 3, 10, 9, skin);
+	d9->rect(b, x + 4, y + 12, 16, 9, coat);
+	d9->rect(b, x + 8, y + 5, 2, 2, int 16r202020FF);
+	d9->rect(b, x + 14, y + 5, 2, 2, int 16r202020FF);
 }
 
 drawStripBar(b: ref d9->Batch, r: Rect, cur, maxv, col: int)

@@ -47,7 +47,7 @@ Ui: module
 	Member: adt
 	{
 		name, calling: string;
-		hp, maxhp, magic, maxmagic, psycho, maxpsycho: int;
+		level, xp, hp, maxhp, magic, maxmagic, psycho, maxpsycho: int;
 	};
 
 	exploreLayout:	fn(w, h, cols, rows: int): ref Layout;

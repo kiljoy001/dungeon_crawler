@@ -232,6 +232,7 @@ apptofloor(f: ref Data->Floor): ref Explore->Floor
 stillmode()
 {
 	walk: ref Explore->Walk;
+	sg: ref Game->State;
 	if(stillfloor != ""){
 		f := data->findfloor(cat, stillfloor);
 		if(f == nil){
@@ -250,6 +251,7 @@ stillmode()
 			return;
 		}
 		walk = g.walk;
+		sg = g;
 	}
 	if(stillfacing >= 0)
 		walk.facing = stillfacing;
@@ -266,6 +268,7 @@ stillmode()
 			return;
 		}
 		walk = g.walk;
+		sg = g;
 	}
 	if(stillbattle || stilltown){
 		(g, err) := game->newrun(cat, big 12345);
@@ -291,7 +294,10 @@ stillmode()
 	}else{
 		l := uimod->exploreLayout(1024, 600, walk.f.width,
 			walk.f.height);
-		uimod->drawExplore(b, l, walk, cat, 0, nil);
+		ps: array of ref Ui->Member;
+		if(sg != nil)
+			ps = uistrip(sg);
+		uimod->drawExplore(b, l, walk, cat, 0, ps);
 	}
 	by := draw9->bytes(b);
 	fd := sys->create(stillpath, Sys->OWRITE, 8r666);
@@ -1454,7 +1460,7 @@ uistrip(g: ref Game->State): array of ref Ui->Member
 		if(m == nil || m.c == nil)
 			continue;
 		c := m.c;
-		a[i] = ref Ui->Member(c.name, c.calling, c.hp,
+		a[i] = ref Ui->Member(c.name, c.calling, c.level, c.xp, c.hp,
 			rules->charmaxhp(c),
 			c.magic, rules->charmaxmagic(c), c.psycho,
 			rules->charmaxpsycho(c));
