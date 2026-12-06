@@ -1708,7 +1708,7 @@ Remaining risks, not blocking the current headless work:
 - **Shop balance.**  Stock is every priced item, prices are static and
   sell value is half price; playtesting will tune the waystone and
   consumable prices.
-- **Silhouette variety.**  Six families cover the current six enemies;
+- **Silhouette variety.**  Six families cover the current eight enemies;
   adding a family is a `shapeok` case and a `Creature.draw` branch.
   The entrance NPC uses the view's cloak silhouette, not a battle
   family.
@@ -1825,7 +1825,7 @@ deviations from the sections above, for review:
   every cell pixel against `Draw9.glyphmask`, including the `?`
   fallback; drawrec stills under wm9 are still pending.
 - **Step 7 content expanded.**  The libtab tables now carry nine
-  abilities, four effects, six enemies, three floors and two fixed
+  abilities, four effects, eight enemies, three floors and two fixed
   encounter groups.  `content_test` checks class/target/cost/effect
   coherence, positive enemy XP/health, floor encounter references,
   group sizes and the final boss, on top of the geometry validator.
