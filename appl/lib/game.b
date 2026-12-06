@@ -670,7 +670,7 @@ townfloor(cat: ref Data->Catalog): ref Explore->Floor
 	return ref Explore->Floor("town", t.name, 0, t.width, t.height,
 		t.rate, t.calm, ("townsfolk", 1) :: nil, "", nil, "",
 		t.map, t.material, t.lightcolor, t.lightpower,
-		t.lightrange, t.ambient, t.fog, t.roomseed, 0);
+		t.lightrange, t.ambient, t.fog, t.roomseed, 1);
 }
 
 entertown(g: ref State): string
@@ -684,6 +684,7 @@ entertown(g: ref State): string
 	w := exploremod->new(fl);
 	if(w == nil)
 		return "game: cannot enter town";
+	w.facing = Explore->NORTH;
 	g.walk = w;
 	sync(g);
 	return nil;

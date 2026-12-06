@@ -116,4 +116,30 @@ id=dirt
 	seed=97
 	text="Packed earth and old wheel ruts."
 
+id=plaster
+	name=Whitewash and timber
+	pattern=brick
+	base=D8C8A8FF
+	light=F0E4C8FF
+	dark=8A7A60FF
+	scale=5
+	wear=20
+	rough=200
+	spec=10
+	seed=107
+	text="Warm whitewash over old brick, crossed by dark timber."
+
+id=cobble
+	name=Worn cobbles
+	pattern=stone
+	base=8A8270FF
+	light=B0A890FF
+	dark=4A4438FF
+	scale=4
+	wear=40
+	rough=220
+	spec=20
+	seed=113
+	text="Round stones set in arcs, polished by cart wheels."
+
 # end

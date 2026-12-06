@@ -335,6 +335,10 @@ text(b: ref Batch, x, y, scale, color: int, s: string): int
 	if(spaces)
 		return len s * 6 * scale;
 	fontsetup(b, scale);
+	solid(b, color);
+	# UI coordinates are the top of the glyph cell; the draw9 string
+	# operation places glyphs from the baseline.
+	y += 7 * scale;
 	idx := array[len s] of int;
 	for(i = 0; i < len s; i++){
 		c := int s[i];
@@ -347,7 +351,7 @@ text(b: ref Batch, x, y, scale, color: int, s: string): int
 	o := b.n;
 	buf[o] = byte 's'; o++;
 	o = put32(buf, o, 0);
-	o = put32(buf, o, 0);
+	o = put32(buf, o, 1);
 	o = put32(buf, o, scale);
 	o = put32(buf, o, x);
 	o = put32(buf, o, y);

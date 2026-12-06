@@ -92,11 +92,14 @@ rumoraddr: string;
 EXPLORE, BAG, LOG, BATTLE, DIALOG, PARTY, CREATE, TITLE, MENU, CONFIRM, LEVELUP, RUNEND, TOWN: con iota;
 CA_SAVE, CA_LOAD, CA_DESCEND: con iota;
 
-BG:	con int 16r101018FF;
-CARD:	con int 16r202030FF;
-FG:	con int 16rE0D8C8FF;
-DIM:	con int 16r807868FF;
-ACCENT:	con int 16rC08040FF;
+BG:	con int 16r0B0E14FF;
+CARD:	con int 16r1A2230FF;
+CARD2:	con int 16r263040FF;
+FG:	con int 16rEAE4D6FF;
+DIM:	con int 16r8E8A80FF;
+ACCENT:	con int 16rE8A040FF;
+BORDER:	con int 16r2E3A4AFF;
+GOLD:	con int 16rE8C060FF;
 
 Rect: adt {
 	x, y, w, h: int;
@@ -203,8 +206,6 @@ init(nil: ref Draw->Context, args: list of string)
 		loglines = "No save.  Choose New run." :: nil;
 	else
 		loglines = "A cold stair." :: nil;
-	if(g == nil && err2 != nil)
-		logmsg("load: "+err2);
 	run(g);
 }
 
@@ -419,6 +420,7 @@ beginrun()
 	levelmember = -1;
 	townsel = 0;
 	townmsg = "Choose supplies, then set out.";
+	loglines = "Threshold.  The vault road waits." :: nil;
 	bagsel = 0;
 	partysel = 0;
 }
@@ -995,6 +997,18 @@ run(g: ref Game->State)
 					mode == LOG || mode == PARTY))
 					pushscreen(MENU);
 				drawnow = 1;
+			}else if(ev.kind == Input->KEY && mode == EXPLORE){
+				case ev.key {
+				"up" or "w" =>
+					handlestep(g, game->movefwd(g));
+				"down" or "s" =>
+					handlestep(g, game->moveback(g));
+				"left" or "a" =>
+					game->turn(g, -1);
+				"right" or "d" =>
+					game->turn(g, 1);
+				}
+				drawnow = 1;
 			}else if(ev.kind == Input->TAP ||
 				ev.kind == Input->HOLD){
 				tap(g, ev, w, h);
@@ -1065,7 +1079,6 @@ handlestep(g: ref Game->State, step: ref Explore->Step)
 {
 	if(step == nil)
 		return;
-	logmsg("move " + string step.kind);
 	if(step.kind == Explore->ENCOUNTER &&
 		g.walk.f.id == "town"){
 		startrumor(g);
@@ -1620,16 +1633,20 @@ drawDialog(b: ref Draw9->Batch, r: ref Dialog->Runner, w, h: int)
 	n := listlenstr(ch);
 	l := dialogLayout(w, h, n);
 	draw9->rect(b, 0, 0, w, h, BG);
-	draw9->rect(b, 0, 0, w, 40, ACCENT);
-	draw9->text(b, 8, 8, 2, FG, "DIALOG");
+	draw9->rect(b, 0, 0, w, 40, BG);
+	draw9->rect(b, 0, 38, w, 2, ACCENT);
+	draw9->text(b, 16, 12, 2, GOLD, "DIALOG");
 	draw9->rect(b, l.body.x, l.body.y, l.body.w, l.body.h, CARD);
-	lines := wrap(dialogmod->text(r), l.body.w-16);
-	y := l.body.y+10;
+	draw9->rect(b, l.body.x, l.body.y, l.body.w, 1, BORDER);
+	draw9->rect(b, l.body.x, l.body.y + l.body.h - 1, l.body.w, 1,
+		BORDER);
+	lines := wrap(dialogmod->text(r), (l.body.w-32)/2);
+	y := l.body.y+14;
 	for(; lines != nil; lines = tl lines){
-		if(y+10 > l.body.y+l.body.h)
+		if(y+14 > l.body.y+l.body.h)
 			break;
-		draw9->text(b, l.body.x+8, y, 1, FG, hd lines);
-		y += 16;
+		draw9->text(b, l.body.x+16, y, 2, FG, hd lines);
+		y += 22;
 	}
 	i := 0;
 	for(; ch != nil; ch = tl ch){
@@ -1766,9 +1783,13 @@ appendstr(l: list of string, s: string): list of string
 
 button(b: ref Draw9->Batch, r: Rect, label: string)
 {
-	draw9->rect(b, r.x, r.y, r.w, r.h, DIM);
-	tw := draw9->textwidth(label, 1);
-	draw9->text(b, r.x+(r.w-tw)/2, r.y+(r.h-7)/2, 1, FG, label);
+	draw9->rect(b, r.x, r.y, r.w, r.h, CARD);
+	draw9->rect(b, r.x, r.y, r.w, 1, BORDER);
+	draw9->rect(b, r.x, r.y + r.h - 1, r.w, 1, BORDER);
+	draw9->rect(b, r.x, r.y, 1, r.h, BORDER);
+	draw9->rect(b, r.x + r.w - 1, r.y, 1, r.h, BORDER);
+	tw := draw9->textwidth(label, 2);
+	draw9->text(b, r.x+(r.w-tw)/2, r.y+(r.h-14)/2, 2, GOLD, label);
 }
 rect(x, y, w, h: int): Rect
 {

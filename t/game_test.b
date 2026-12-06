@@ -323,16 +323,16 @@ init(nil: ref Draw->Context, nil: list of string)
 		t.assert(game->entertown(gth) == nil, "enter town");
 		t.assertseq(gth.walk.f.id, "town", "town floor id");
 		t.assertseq(gth.run.floor, "town", "town saved as floor");
-		t.asserteq(gth.walk.x, 1, "town entrance x");
-		t.asserteq(gth.walk.y, 1, "town entrance y");
+		t.asserteq(gth.walk.x, 2, "town entrance x");
+		t.asserteq(gth.walk.y, 5, "town entrance y");
 		t.assert(gth.walk.f.rate > 0, "town has quiet encounters");
 		t.assert(gth.walk.f.encounters != nil, "townfolk encounters");
 
 		# Walk from beside the shop counter into the shop cell.
 		gth.walk.x = 2;
-		gth.walk.y = 1;
-		gth.walk.facing = Explore->EAST;
-		gs := game->move(gth, 1, 0);
+		gth.walk.y = 2;
+		gth.walk.facing = Explore->WEST;
+		gs := game->move(gth, -1, 0);
 		t.assert(gs != nil && gs.kind == Explore->SHOP,
 			"town shop cell");
 
@@ -358,8 +358,8 @@ init(nil: ref Draw->Context, nil: list of string)
 		t.assert(gtl != nil && etl == nil, "load town: "+etl);
 		if(gtl != nil){
 			t.assertseq(gtl.walk.f.id, "town", "town reloaded");
-			t.asserteq(gtl.walk.x, 3, "town x kept");
-			t.asserteq(gtl.walk.y, 1, "town y kept");
+			t.asserteq(gtl.walk.x, 1, "town x kept");
+			t.asserteq(gtl.walk.y, 2, "town y kept");
 		}
 	}
 

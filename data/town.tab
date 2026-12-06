@@ -14,15 +14,15 @@ schema=town
 
 id=threshold
 	name=Threshold
-	map="#############&#10;#E.S...R....#&#10;#.###.#.###.#&#10;#.....#.....#&#10;#.###.#.###.#&#10;#.....G.....#&#10;#############"
-	rate=12
-	calm=4
-	material=stone
-	lightcolor=FFD8A0FF
-	lightpower=180
-	lightrange=5
-	ambient=90
-	fog=30
+	map="#####&#10;#.G.#&#10;#S.R#&#10;#...#&#10;#...#&#10;#.E.#&#10;#####"
+	rate=10
+	calm=5
+	material=plaster
+	lightcolor=FFF0D0FF
+	lightpower=220
+	lightrange=8
+	ambient=190
+	fog=8
 	roomseed=404
 
 # end

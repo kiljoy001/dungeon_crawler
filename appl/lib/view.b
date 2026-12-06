@@ -529,21 +529,43 @@ drawprop(b: ref Draw9->Batch, p: ref Prop, x, y: int)
 		sign := "SHOP";
 		if(p.kind == "inn")
 			sign = "INN";
-		sw := len sign * 6;
+		ts := 1;
+		if(s >= 2)
+			ts = 2;
+		sw := len sign * 6 * ts;
 		d9->rect(b, cx - sw/2 - 3*s, by - th + 4*s,
 			sw + 6*s, 9*s, int 16r241810FF);
-		d9->text(b, cx - sw/2, by - th + 6*s, 1,
+		d9->text(b, cx - sw/2, by - th + 6*s, ts,
 			int 16rF0D080FF, sign);
+		# A lantern by the door and a crate at the corner.
+		d9->rect(b, cx + tw/2 - 12*s, by - 20*s, 4*s,
+			4*s, int 16rF0C060FF);
+		d9->rect(b, cx - tw/2 + 4*s, by - 6*s, 6*s,
+			6*s, int 16r4A3826FF);
 	"road" =>
-		tw := 16 * s;
-		d9->rect(b, cx - tw/2, by - 3*s, tw, 3*s,
-			int 16r2A2018FF);
-		d9->rect(b, cx - tw/2 - s, by - 5*s, s, 5*s,
+		tw := 20 * s;
+		th := 22 * s;
+		# A town gate: pillars, lintel, portcullis and a dark arch.
+		d9->rect(b, cx - tw/2, by - th, tw, th,
+			int 16r1A120CFF);
+		d9->rect(b, cx - tw/2 - 3*s, by - th, 3*s, th,
 			int 16r6A5038FF);
-		d9->rect(b, cx + tw/2, by - 5*s, s, 5*s,
+		d9->rect(b, cx + tw/2, by - th, 3*s, th,
 			int 16r6A5038FF);
-		d9->rect(b, cx - tw/2 - s, by - 6*s, tw + 2*s,
-			s, int 16r9A7A40FF);
+		d9->rect(b, cx - tw/2 - 4*s, by - th - 3*s,
+			tw + 8*s, 3*s, int 16r8A6A48FF);
+		for(g0 := 0; g0 < 3; g0++)
+			d9->rect(b, cx - tw/2 + g0*tw/3, by - th - 5*s,
+				tw/7, 2*s, int 16r8A6A48FF);
+		for(g1 := 1; g1 < 4; g1++)
+			d9->rect(b, cx - tw/2 + g1*tw/4, by - th,
+				s, th, int 16r3A2A18FF);
+		for(g2 := 1; g2 < 3; g2++)
+			d9->rect(b, cx - tw/2, by - th + g2*th/3,
+				tw, s, int 16r3A2A18FF);
+		if(s >= 2)
+			d9->text(b, cx - 12, by - th - 15, 1,
+				int 16rF0D080FF, "GATE");
 	"town" =>
 		tw := 16 * s;
 		th := 11 * s;
@@ -605,6 +627,154 @@ clamp(v, lo, hi: int): int
 	if(v > hi)
 		return hi;
 	return v;
+}
+
+drawtown(b: ref Draw9->Batch, x, y, w, h: int,
+	walk: ref Explore->Walk, cat: ref Data->Catalog, ms: int)
+{
+	inits();
+	if(b == nil || walk == nil || walk.f == nil || w < 1 || h < 1)
+		return;
+	f := walk.f;
+	mat := datamod->findmaterial(cat, f.material);
+	if(mat == nil)
+		mat = defaultmat();
+	s := scene(w, h, MAXDEPTH);
+	tint0 := tintfor(f, 0);
+
+	# Daylight sky.
+	for(si := 0; si < 8; si++){
+		y0 := y + s.horizon * si / 8;
+		y1 := y + s.horizon * (si+1) / 8;
+		r := 30 + si * 8;
+		g := 52 + si * 12;
+		bl := 96 + si * 20;
+		d9->rect(b, x, y0, w, y1 - y0,
+			(r << 24) | (g << 16) | (bl << 8) | 16rFF);
+	}
+	# Distant roofs and a low sun.
+	for(ri := 0; ri < 8; ri++){
+		bx := x + w * ri / 8;
+		bw := w / 8 + 12;
+		bh := 18 + hash2(f.roomseed, ri, 3) % 34;
+		c := tintcolor(int 16r5A4A3AFF, tint0);
+		d9->rect(b, bx, y + s.horizon - bh, bw, bh, c);
+		d9->rect(b, bx - 2, y + s.horizon - bh - 5, bw + 4, 5,
+			tintcolor(int 16r8A4030FF, tint0));
+	}
+	d9->rect(b, x + w*3/4, y + h/12, w/24, w/24,
+		int 16rF0E0A0FF);
+
+	# Cobbles in perspective.
+	depths := array[7] of int;
+	depths[0] = S / 2;
+	depths[1] = S;
+	depths[2] = 3 * S / 2;
+	depths[3] = 2 * S;
+	depths[4] = 3 * S;
+	depths[5] = 4 * S;
+	depths[6] = 6 * S;
+	for(ddi := 0; ddi < 6; ddi++){
+		d0 := depths[ddi];
+		d1 := depths[ddi+1];
+		fy0 := s.horizon + (S / 2) * s.focal / d0;
+		fy1 := s.horizon + (S / 2) * s.focal / d1;
+		if(fy0 > h)
+			fy0 = h;
+		if(fy1 < s.horizon)
+			fy1 = s.horizon;
+		if(fy0 <= fy1)
+			continue;
+		c := int 16r9A8E78FF;
+		if(ddi % 2 == 0)
+			c = int 16r8E826CFF;
+		c = tintcolor(c, tint0);
+		d9->rect(b, x, y + fy1, w, fy0 - fy1, c);
+		for(pi := 0; pi < 10; pi++){
+			hv := hash2(f.roomseed, ddi*17 + pi, 11);
+			px := x + w*(hv % 97) / 97;
+			py := y + fy1 + (fy0 - fy1)*((hv/3) % 91) / 91;
+			pw := 5 + hv % 13;
+			ph := 2 + hv % 4;
+			pc := int 16r6E6452FF;
+			if(hv % 3 == 0)
+				pc = int 16rA89C84FF;
+			d9->rect(b, px, py, pw, ph,
+				tintcolor(pc, tint0));
+		}
+	}
+	linecol := tintcolor(int 16r5A5044FF, tint0);
+	for(ti := 1; ti < 7; ti++)
+		d9->line(b, x + w/2, y + s.horizon, x + w * ti / 7,
+			y + h, 1, linecol);
+	for(hj := 1; hj < 6; hj++){
+		yy := s.horizon + (h - s.horizon) * hj / 6;
+		d9->line(b, x, y + yy, x + w, y + yy, 1, linecol);
+	}
+
+	# Street walls are building fronts, not dungeon stone.
+	beam := tintcolor(int 16r3A2A18FF, tint0);
+	roof := tintcolor(int 16r8A4030FF, tint0);
+	win := int 16r2A2018FF;
+	warm := int 16rE8C070FF;
+	for(col := 0; col < s.cols; col++){
+		ray := cast(walk, col, s);
+		if(ray.cell == 0 || ray.dist <= 0)
+			continue;
+		(x0, top, sw, sh) := strip(s, ray.dist, col);
+		if(sw <= 0)
+			continue;
+		bot := s.horizon + (S / 2) * s.focal / ray.dist;
+		if(bot > h)
+			bot = h;
+		if(top < 0)
+			top = 0;
+		if(bot <= top)
+			continue;
+		th := bot - top;
+		btop := top - th/2;
+		if(btop < 0)
+			btop = 0;
+		th2 := bot - btop;
+		for(k := 0; k < 3; k++){
+			band := th2 * k / 3;
+			bh := th2 / 3 + 1;
+			c := materialimpl->colorflat(mat, ray.u,
+				S * k / 3, f.roomseed, f.ambient);
+			c = tintcolor(c, tint0);
+			d9->rect(b, x + x0, y + btop + band, sw, bh, c);
+		}
+		d9->rect(b, x + x0, y + btop - 5, sw, 5, roof);
+		d9->rect(b, x + x0, y + btop, sw, 2, beam);
+		d9->rect(b, x + x0, y + btop + th2/2, sw, 1, beam);
+		d9->rect(b, x + x0, y + bot - 7, sw, 7,
+			int 16r4A3A2AFF);
+		if(ray.u < 3 || ray.u > S - 3)
+			d9->rect(b, x + x0, y + btop, 1, th2, beam);
+		if(sw > 10 && th2 > 28){
+			hv := (ray.mx*5 + ray.my*3) % 7;
+			if(hv >= 2 && hv <= 5){
+				ww := sw / 2;
+				wh := th2 / 4;
+				wx := x + x0 + sw / 4;
+				wy := y + btop + th2 / 3;
+				d9->rect(b, wx - 1, wy - 1, ww + 2, wh + 2,
+					beam);
+				d9->rect(b, wx, wy, ww, wh, win);
+				d9->rect(b, wx + 1, wy + 1, ww - 2,
+					wh - 2, warm);
+			}else if(hv == 6){
+				dw := sw / 3;
+				dh := th2 / 3;
+				d9->rect(b, x + x0 + sw/3, y + bot - dh,
+					dw, dh, win);
+				d9->rect(b, x + x0 + sw/3, y + bot - dh,
+					dw, 2, beam);
+			}
+		}
+	}
+	for(pl := props(s, walk, ""); pl != nil; pl = tl pl)
+		drawprop(b, hd pl, x, y);
 }
 
 drawoutdoor(b: ref Draw9->Batch, x, y, w, h: int,
@@ -744,6 +914,10 @@ draw(b: ref Draw9->Batch, x, y, w, h: int, walk: ref Explore->Walk,
 	if(b == nil || walk == nil || walk.f == nil || w < 1 || h < 1)
 		return;
 	f := walk.f;
+	if(f.id == "town"){
+		drawtown(b, x, y, w, h, walk, cat, ms);
+		return;
+	}
 	if(f.outdoor){
 		drawoutdoor(b, x, y, w, h, walk, cat, ms);
 		return;

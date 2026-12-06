@@ -7,12 +7,18 @@ include "ui.m";
 d9: Draw9;
 view: View;
 
-BG:	con int 16r101018FF;
-CARD:	con int 16r202030FF;
-PANEL:	con int 16r191924FF;
-FG:	con int 16rE0D8C8FF;
-DIM:	con int 16r807868FF;
-ACCENT:	con int 16rC08040FF;
+BG:	con int 16r0B0E14FF;
+CARD:	con int 16r1A2230FF;
+PANEL:	con int 16r121824FF;
+FG:	con int 16rEAE4D6FF;
+DIM:	con int 16r8E8A80FF;
+ACCENT:	con int 16rE8A040FF;
+BORDER:	con int 16r2E3A4AFF;
+CARD2:	con int 16r263040FF;
+GOLD:	con int 16rE8C060FF;
+HPCOL:	con int 16rD45A4AFF;
+MPCOL:	con int 16r4A90D0FF;
+PPCOL:	con int 16rA070D0FF;
 
 inits()
 {
@@ -50,6 +56,60 @@ max(a, b: int): int
 	return b;
 }
 
+drawPanel(b: ref d9->Batch, r: Rect)
+{
+	if(b == nil)
+		return;
+	d9->rect(b, r.x, r.y, r.w, r.h, PANEL);
+	d9->rect(b, r.x, r.y, r.w, 1, BORDER);
+	d9->rect(b, r.x, r.y + r.h - 1, r.w, 1, BORDER);
+	d9->rect(b, r.x, r.y, 1, r.h, BORDER);
+	d9->rect(b, r.x + r.w - 1, r.y, 1, r.h, BORDER);
+}
+
+drawHeader(b: ref d9->Batch, w, hh: int, title: string)
+{
+	if(b == nil)
+		return;
+	d9->rect(b, 0, 0, w, hh, BG);
+	d9->rect(b, 0, hh - 2, w, 2, ACCENT);
+	d9->text(b, 16, (hh - 14)/2, 2, GOLD, title);
+}
+
+drawArrow(b: ref d9->Batch, cx, cy, s, dir, col: int)
+{
+	if(b == nil)
+		return;
+	case dir {
+	0 =>
+		d9->line(b, cx - s, cy + s/3, cx, cy - s/3, 2, col);
+		d9->line(b, cx, cy - s/3, cx + s, cy + s/3, 2, col);
+	1 =>
+		d9->line(b, cx - s, cy - s/3, cx + s/3, cy, 2, col);
+		d9->line(b, cx + s/3, cy, cx - s, cy + s/3, 2, col);
+	2 =>
+		d9->line(b, cx - s, cy - s/3, cx, cy + s/3, 2, col);
+		d9->line(b, cx, cy + s/3, cx + s, cy - s/3, 2, col);
+	3 =>
+		d9->line(b, cx + s, cy - s/3, cx - s/3, cy, 2, col);
+		d9->line(b, cx - s/3, cy, cx + s, cy + s/3, 2, col);
+	}
+}
+
+drawPadButton(b: ref d9->Batch, r: Rect, dir: int, label: string)
+{
+	if(b == nil)
+		return;
+	d9->rect(b, r.x, r.y, r.w, r.h, CARD);
+	d9->rect(b, r.x, r.y, r.w, 1, BORDER);
+	d9->rect(b, r.x, r.y + r.h - 1, r.w, 1, BORDER);
+	d9->rect(b, r.x, r.y, 1, r.h, BORDER);
+	d9->rect(b, r.x + r.w - 1, r.y, 1, r.h, BORDER);
+	drawArrow(b, r.x + r.w/2, r.y + r.h/2 - 4, 8, dir, GOLD);
+	tw := d9->textwidth(label, 1);
+	d9->text(b, r.x + (r.w - tw)/2, r.y + r.h - 12, 1, DIM, label);
+}
+
 exploreLayout(w, h, cols, rows: int): ref Layout
 {
 	if(w < 1) w = 1;
@@ -75,16 +135,16 @@ exploreLayout(w, h, cols, rows: int): ref Layout
 
 	if(land)
 		minimap = rect(panel.x + g, panel.y + g,
-			min(panel.w - 2*g, panel.h / 3),
-			min(panel.w - 2*g, panel.h / 3));
+			min(panel.w - 2*g, panel.h / 4),
+			min(panel.w - 2*g, panel.h / 4));
 	else{
 		ms := min(viewr.w / 3, viewr.h / 3);
 		minimap = rect(viewr.x + viewr.w - ms - g, viewr.y + g,
 			ms, ms);
 	}
 
-	bs := min(panel.w / 5, panel.h / 8);
-	bs = clamp(bs, 20, 48);
+	bs := min(panel.w / 5, panel.h / 10);
+	bs = clamp(bs, 20, 56);
 	dx := panel.x + 12;
 	dy := panel.y + g + 8;
 	if(land)
@@ -116,9 +176,10 @@ titleLayout(w, h: int): ref Title
 	if(h < 1) h = 1;
 	title := rect(w/6, h/5, w*2/3, clamp(h/10, 32, 64));
 	subtitle := rect(w/6, title.y + title.h + 8, w*2/3, 24);
-	rw := w*2/3;
-	rh := clamp(h/12, 32, 52);
-	rx := w/6;
+	bw := min(w*2/3, 420);
+	rw := bw;
+	rh := clamp(h/13, 40, 52);
+	rx := (w - bw)/2;
 	ry := h*3/5;
 	gap := 10;
 	rows := array[3] of Rect;
@@ -170,8 +231,7 @@ drawMenu(b: ref d9->Batch, m: ref Menu, selected: int)
 	if(b == nil || m == nil)
 		return;
 	d9->rect(b, 0, 0, m.w, m.h, BG);
-	d9->rect(b, 0, 0, m.w, m.header.h, ACCENT);
-	d9->text(b, 10, 8, 2, FG, "MENU");
+	drawHeader(b, m.w, m.header.h, "PAUSED");
 	labels := array[4] of string;
 	labels[0] = "SAVE";
 	labels[1] = "LOAD";
@@ -181,17 +241,40 @@ drawMenu(b: ref d9->Batch, m: ref Menu, selected: int)
 		drawButton(b, m.rows[i], labels[i], 2);
 	if(selected >= 0 && selected < 4)
 		d9->rect(b, m.rows[selected].x, m.rows[selected].y, 4,
-			m.rows[selected].h, FG);
+			m.rows[selected].h, ACCENT);
+	hint := "BACK / ESC TO CLOSE";
+	hw := d9->textwidth(hint, 1);
+	d9->text(b, (m.w - hw)/2, m.h - 28, 1, DIM, hint);
 }
 
 drawButton(b: ref d9->Batch, r: Rect, label: string, scale: int)
 {
 	if(d9 == nil)
 		d9 = load Draw9 Draw9->PATH;
-	d9->rect(b, r.x, r.y, r.w, r.h, DIM);
+	d9->rect(b, r.x, r.y, r.w, r.h, CARD);
+	d9->rect(b, r.x, r.y, r.w, 1, BORDER);
+	d9->rect(b, r.x, r.y + r.h - 1, r.w, 1, BORDER);
+	d9->rect(b, r.x, r.y, 1, r.h, BORDER);
+	d9->rect(b, r.x + r.w - 1, r.y, 1, r.h, BORDER);
+	d9->rect(b, r.x + 1, r.y + 1, r.w - 2, 1, CARD2);
 	tw := d9->textwidth(label, scale);
 	d9->text(b, r.x + (r.w - tw)/2, r.y + (r.h - 7*scale)/2,
 		scale, FG, label);
+}
+
+drawButtonHot(b: ref d9->Batch, r: Rect, label: string, scale: int)
+{
+	if(d9 == nil)
+		d9 = load Draw9 Draw9->PATH;
+	d9->rect(b, r.x, r.y, r.w, r.h, CARD2);
+	d9->rect(b, r.x, r.y, r.w, 1, ACCENT);
+	d9->rect(b, r.x, r.y + r.h - 1, r.w, 1, ACCENT);
+	d9->rect(b, r.x, r.y, 1, r.h, ACCENT);
+	d9->rect(b, r.x + r.w - 1, r.y, 1, r.h, ACCENT);
+	d9->rect(b, r.x + 1, r.y + 1, 4, r.h - 2, ACCENT);
+	tw := d9->textwidth(label, scale);
+	d9->text(b, r.x + (r.w - tw)/2, r.y + (r.h - 7*scale)/2,
+		scale, GOLD, label);
 }
 
 drawTitle(b: ref d9->Batch, t: ref Title)
@@ -200,16 +283,63 @@ drawTitle(b: ref d9->Batch, t: ref Title)
 	if(b == nil || t == nil)
 		return;
 	d9->rect(b, 0, 0, t.w, t.h, BG);
-	d9->rect(b, t.title.x, t.title.y, t.title.w, t.title.h, ACCENT);
+	# A quiet vertical wash, darker at the edges.
+	bands := array[8] of int;
+	bands[0] = int 16r0B0E14FF;
+	bands[1] = int 16r0C111AFF;
+	bands[2] = int 16r0E141FFF;
+	bands[3] = int 16r101827FF;
+	bands[4] = int 16r121A2AFF;
+	bands[5] = int 16r101827FF;
+	bands[6] = int 16r0E141FFF;
+	bands[7] = int 16r0B0E14FF;
+	for(i := 0; i < 8; i++)
+		d9->rect(b, 0, t.h*i/8, t.w, t.h/8 + 1, bands[i]);
+	d9->rect(b, 0, 0, t.w/8, t.h, int 16r080A10FF);
+	d9->rect(b, t.w - t.w/8, 0, t.w/8, t.h, int 16r080A10FF);
+
+	# A vault-door frame behind the title.
+	cx := t.w/2;
+	top := t.title.y + t.title.h/2 - 80;
+	fw := 380;
+	d9->rect(b, cx - fw/2, top, fw, 160, CARD);
+	d9->rect(b, cx - fw/2, top, fw, 2, BORDER);
+	d9->rect(b, cx - fw/2, top + 158, fw, 2, BORDER);
+	d9->rect(b, cx - fw/2, top, 2, 160, BORDER);
+	d9->rect(b, cx + fw/2 - 2, top, 2, 160, BORDER);
+	d9->rect(b, cx - fw/2 + 10, top + 16, fw - 20, 128, PANEL);
+	d9->rect(b, cx - fw/2 + 10, top + 16, fw - 20, 1, BORDER);
+	d9->rect(b, cx - fw/2 + 10, top + 143, fw - 20, 1, BORDER);
+	d9->rect(b, cx - 1, top + 22, 2, 112, BORDER);
+
+	# Title with a dark drop shadow and gold face.
 	tw := d9->textwidth("VAULTFALL", 3);
-	d9->text(b, t.title.x + (t.title.w - tw)/2,
-		t.title.y + (t.title.h - 21)/2, 3, FG, "VAULTFALL");
-	tw = d9->textwidth("a first-person party crawler", 1);
-	d9->text(b, t.subtitle.x + (t.subtitle.w - tw)/2,
-		t.subtitle.y + 4, 1, DIM, "a first-person party crawler");
-	drawButton(b, t.rows[0], "NEW RUN", 2);
+	ty := top + 24;
+	d9->text(b, cx - tw/2 + 2, ty + 2, 3, int 16r05070BFF,
+		"VAULTFALL");
+	d9->text(b, cx - tw/2, ty, 3, GOLD, "VAULTFALL");
+	d9->rect(b, cx - 120, ty + 25, 240, 2, ACCENT);
+	tag := "DESCEND.  LOOT.  RETURN.";
+	tw = d9->textwidth(tag, 1);
+	d9->text(b, cx - tw/2, ty + 34, 1, GOLD, tag);
+	sub := "A FIRST-PERSON PARTY CRAWLER";
+	sw := d9->textwidth(sub, 1);
+	d9->text(b, cx - sw/2, ty + 48, 1, DIM, sub);
+
+	# Torch lights at the frame edges.
+	for(side := 0; side < 2; side++){
+		fx := cx - fw/2 + 8 + side*(fw - 16);
+		d9->rect(b, fx - 2, top + 64, 4, 24, int 16r3A2A18FF);
+		d9->rect(b, fx - 6, top + 58, 12, 10, int 16rF0A040FF);
+		d9->rect(b, fx - 3, top + 60, 6, 6, int 16rF8E090FF);
+	}
+
+	drawButtonHot(b, t.rows[0], "NEW RUN", 2);
 	drawButton(b, t.rows[1], "CONTINUE", 2);
 	drawButton(b, t.rows[2], "ABOUT", 2);
+	foot := "ARROWS / WASD  -  CLICK TO CHOOSE";
+	fww := d9->textwidth(foot, 1);
+	d9->text(b, cx - fww/2, t.h - 24, 1, DIM, foot);
 }
 
 facingname(f: int): string
@@ -230,85 +360,70 @@ drawExplore(b: ref d9->Batch, l: ref Layout, w: ref Explore->Walk,
 	if(b == nil || l == nil || w == nil || w.f == nil)
 		return;
 	d9->rect(b, 0, 0, l.w, l.h, BG);
-	d9->rect(b, 0, 0, l.w, l.header.h, ACCENT);
-	d9->text(b, 10, 8, 2, FG, w.f.name);
+	drawHeader(b, l.w, l.header.h, w.f.name);
 
 	view->draw(b, l.view.x, l.view.y, l.view.w, l.view.h, w, cat, ms);
-	d9->rect(b, l.panel.x, l.panel.y, l.panel.w, l.panel.h, PANEL);
+	d9->rect(b, l.view.x, l.view.y, l.view.w, 1, BORDER);
+	d9->rect(b, l.view.x, l.view.y + l.view.h - 1, l.view.w, 1, BORDER);
+	d9->rect(b, l.view.x, l.view.y, 1, l.view.h, BORDER);
+	d9->rect(b, l.view.x + l.view.w - 1, l.view.y, 1, l.view.h, BORDER);
+
+	drawPanel(b, l.panel);
 	view->automap(b, l.minimap.x, l.minimap.y, l.minimap.w,
 		l.minimap.h, w);
-	d9->text(b, l.panel.x + 12, l.panel.y + 12, 1, FG,
-		"FWD  TURN");
-	d9->text(b, l.panel.x + 12, l.panel.y + 28, 1, DIM,
-		"facing " + facingname(w.facing) + "  " + w.f.material);
+	d9->rect(b, l.minimap.x - 1, l.minimap.y - 1, l.minimap.w + 2,
+		1, BORDER);
+	d9->rect(b, l.minimap.x - 1, l.minimap.y + l.minimap.h,
+		l.minimap.w + 2, 1, BORDER);
+	d9->rect(b, l.minimap.x - 1, l.minimap.y - 1, 1,
+		l.minimap.h + 2, BORDER);
+	d9->rect(b, l.minimap.x + l.minimap.w, l.minimap.y - 1, 1,
+		l.minimap.h + 2, BORDER);
+	d9->text(b, l.minimap.x + l.minimap.w - 18, l.minimap.y + 2,
+		2, GOLD, facingname(w.facing));
 
-	drawButton(b, l.dpad[UP], "FWD", 1);
-	drawButton(b, l.dpad[DOWN], "BACK", 1);
-	drawButton(b, l.dpad[LEFT], "<", 1);
-	drawButton(b, l.dpad[RIGHT], ">", 1);
+	drawPadButton(b, l.dpad[UP], 0, "FWD");
+	drawPadButton(b, l.dpad[DOWN], 2, "BACK");
+	drawPadButton(b, l.dpad[LEFT], 3, "TURN L");
+	drawPadButton(b, l.dpad[RIGHT], 1, "TURN R");
 	drawButton(b, l.party, "PARTY", 1);
 	drawButton(b, l.bag, "BAG", 1);
 	drawButton(b, l.log, "LOG", 1);
 	drawButton(b, l.recall, "RECALL", 1);
 	drawButton(b, l.menu, "MENU", 1);
 
-	# Party status.  Landscape uses the panel like Vermilion's travel
-	# HUD; portrait keeps the overlay on the viewport floor.
+	# Party status in the side panel.
 	if(party != nil && len party > 0){
 		n := len party;
 		if(n > 4)
 			n = 4;
-		if(l.landscape){
-			y0 := l.dpad[DOWN].y + l.dpad[DOWN].h + 10;
-			for(i := 0; i < n; i++){
-				m := party[i];
-				if(m == nil)
-					continue;
-				y := y0 + i*34;
-				if(y + 30 > l.panel.y + l.panel.h - 54)
-					break;
-				portrait(b, l.panel.x + 12, y, m.calling);
-				tx := l.panel.x + 40;
-				d9->text(b, tx, y + 1, 1, FG,
-					m.name + "  L" + string m.level);
-				d9->text(b, tx, y + 11, 1, DIM,
-					"EXP " + string m.xp);
-				bw := (l.panel.w - 52) / 3;
-				if(bw < 10)
-					bw = 10;
-				drawStripBar(b, rect(tx, y+21, bw, 6), m.hp,
-					m.maxhp, int 16rC05050FF);
-				drawStripBar(b, rect(tx+bw+4, y+21, bw, 6),
-					m.magic, m.maxmagic,
-					int 16r5070C0FF);
-				drawStripBar(b, rect(tx+2*(bw+4), y+21, bw, 6),
-					m.psycho, m.maxpsycho,
-					int 16rA060B0FF);
-			}
-		}else{
-			hh := n*14 + 4;
-			y0 := l.view.y + l.view.h - hh - 4;
-			d9->rect(b, l.view.x + 4, y0, l.view.w - 8, hh,
-				int 16r101018FF);
-			for(i := 0; i < n; i++){
-				m := party[i];
-				if(m == nil)
-					continue;
-				y := y0 + 2 + i*14;
-				d9->text(b, l.view.x + 8, y + 3, 1, FG, m.name);
-				bx := l.view.x + 8 + 78;
-				bw := (l.view.w - 100) / 3;
-				if(bw < 18)
-					bw = 18;
-				drawStripBar(b, rect(bx, y+3, bw, 6), m.hp,
-					m.maxhp, int 16rC05050FF);
-				drawStripBar(b, rect(bx+bw+4, y+3, bw, 6),
-					m.magic, m.maxmagic,
-					int 16r5070C0FF);
-				drawStripBar(b, rect(bx+2*(bw+4), y+3, bw, 6),
-					m.psycho, m.maxpsycho,
-					int 16rA060B0FF);
-			}
+		y0 := l.dpad[DOWN].y + l.dpad[DOWN].h + 8;
+		for(i := 0; i < n; i++){
+			m := party[i];
+			if(m == nil)
+				continue;
+			y := y0 + i*40;
+			if(y + 38 > l.panel.y + l.panel.h - 54)
+				break;
+			portrait(b, l.panel.x + 12, y + 4, m.calling);
+			tx := l.panel.x + 44;
+			d9->text(b, tx, y + 1, 2, FG, m.name);
+			lv := "L" + string m.level;
+			lw := d9->textwidth(lv, 1);
+			d9->text(b, l.panel.x + l.panel.w - 12 - lw, y + 4,
+				1, DIM, lv);
+			bw := (l.panel.w - 56) / 3;
+			if(bw < 10)
+				bw = 10;
+			d9->text(b, tx, y + 18, 1, DIM, "HP");
+			d9->text(b, tx + bw + 4, y + 18, 1, DIM, "MP");
+			d9->text(b, tx + 2*(bw + 4), y + 18, 1, DIM, "PP");
+			drawStripBar(b, rect(tx, y+27, bw, 7), m.hp,
+				m.maxhp, HPCOL);
+			drawStripBar(b, rect(tx+bw+4, y+27, bw, 7),
+				m.magic, m.maxmagic, MPCOL);
+			drawStripBar(b, rect(tx+2*(bw+4), y+27, bw, 7),
+				m.psycho, m.maxpsycho, PPCOL);
 		}
 	}
 }
@@ -332,10 +447,11 @@ portrait(b: ref d9->Batch, x, y: int, calling: string)
 
 drawStripBar(b: ref d9->Batch, r: Rect, cur, maxv, col: int)
 {
-	d9->rect(b, r.x, r.y, r.w, r.h, DIM);
+	d9->rect(b, r.x, r.y, r.w, r.h, BORDER);
 	if(maxv > 0 && cur > 0){
 		fill := r.w * clamp(cur, 0, maxv) / maxv;
 		d9->rect(b, r.x, r.y, fill, r.h, col);
+		d9->rect(b, r.x, r.y, fill, 1, CARD2);
 	}
 }
 

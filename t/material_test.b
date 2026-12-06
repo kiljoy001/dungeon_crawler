@@ -53,10 +53,14 @@ init(nil: ref Draw->Context, nil: list of string)
 	metal := material->find(ms, "metal");
 	water := material->find(ms, "water");
 	lava := material->find(ms, "lava");
+	plaster := material->find(ms, "plaster");
+	cobble := material->find(ms, "cobble");
 	t.assert(stone != nil && plank != nil && metal != nil &&
-		water != nil && lava != nil, "all shipped materials");
+		water != nil && lava != nil && plaster != nil &&
+		cobble != nil, "all shipped materials");
 	if(stone == nil || plank == nil || metal == nil ||
-		water == nil || lava == nil){
+		water == nil || lava == nil || plaster == nil ||
+		cobble == nil){
 		finish(t);
 		return;
 	}

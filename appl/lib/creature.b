@@ -67,18 +67,26 @@ draw(b: ref Draw9->Batch, x, y, w, h: int, shape: string, seed, ms: int)
 		bw := 2 * s;
 		bh := 3 * s;
 		by := base - bh - bob * s / 3;
+		d9->rect(b, cx - 2*bw, base - 3, 4*bw, 3,
+			int 16r1A120CFF);
 		flap := (ms / 150) % 2;
-		if(flap == 0){
-			d9->rect(b, cx - 2*bw, by - s/2, bw, s, WING);
-			d9->rect(b, cx + bw, by - s/2, bw, s, WING);
-		}else{
-			d9->rect(b, cx - 2*bw, by + s/2, bw, s, WING);
-			d9->rect(b, cx + bw, by + s/2, bw, s, WING);
-		}
+		wy := by - s/2;
+		if(flap == 1)
+			wy = by + s/2;
+		d9->rect(b, cx - 2*bw, wy, bw, s, WING);
+		d9->rect(b, cx + bw, wy, bw, s, WING);
+		d9->rect(b, cx - 2*bw, wy, bw, s/3, GLOW);
+		d9->rect(b, cx + bw, wy, bw, s/3, GLOW);
+		d9->line(b, cx - bw/2, wy + s/2, cx - 2*bw, wy, 1, FLYER);
+		d9->line(b, cx + bw/2, wy + s/2, cx + 2*bw, wy, 1, FLYER);
 		d9->rect(b, cx - bw/2, by, bw, bh, FLYER);
-		d9->rect(b, cx - bw/2, by + bh/3, bw, 1, GLOW);
+		d9->rect(b, cx - bw/2, by + bh/3, bw, 2, GLOW);
+		d9->rect(b, cx - bw/2, by + 2*bh/3, bw, 2, GLOW);
 		d9->rect(b, cx - s/2, by - s/2, s, s, FLYER);
 		d9->rect(b, cx - s/2, by - s/2, s/3, s/3, EYE);
+		d9->rect(b, cx + s/6, by - s/2, s/3, s/3, EYE);
+		d9->line(b, cx - s/2, by - s/2, cx - s, by - s, 1, WING);
+		d9->line(b, cx + s/2, by - s/2, cx + s, by - s, 1, WING);
 	"eel" =>
 		n := 5;
 		sw := s * 2;
@@ -139,19 +147,36 @@ draw(b: ref Draw9->Batch, x, y, w, h: int, shape: string, seed, ms: int)
 		d9->line(b, cx - 3*s/2, top + s, cx - 4*s, base, 3, WARD_L);
 	* =>
 		bw := 4 * s;
-		bh := 2 * s;
+		bh := 3 * s;
 		by := base - bh - s - bob * s / 3;
-		for(i := 0; i < 4; i++){
-			lx := cx - bw/2 + i*(bw/4) + s/3;
-			d9->rect(b, lx, base - s, s/2, s, BEAST);
+		d9->rect(b, cx - bw/2 - s/2, base - 3, bw + s, 3,
+			int 16r1A120CFF);
+		for(k := 0; k < 4; k++){
+			lx := cx - bw/2 + k*(bw/4) + s/3;
+			d9->rect(b, lx, base - s, s/2, s - 3, BEAST);
+			d9->rect(b, lx, base - 4, s/2, 3, BEAST_L);
 		}
 		d9->rect(b, cx - bw/2, by, bw, bh, BEAST);
-		d9->rect(b, cx - bw/2, by, bw, s/3, BEAST_L);
-		d9->rect(b, cx + bw/2, by + bh/3, 2*s, 2*s, BEAST);
-		d9->rect(b, cx + bw/2, by + bh/3, s, s, BEAST_L);
-		d9->rect(b, cx + bw/2 + s/2, by + bh/3 + s/2, s/4, s/4,
-			EYE);
+		d9->rect(b, cx - bw/2, by, bw, s/2, BEAST_L);
+		d9->rect(b, cx - bw/2, by + bh - s/3, bw, s/3,
+			int 16r4A3428FF);
+		for(k = 1; k < 4; k++)
+			d9->rect(b, cx - bw/2 + k*bw/4, by + s/3,
+				s/6, bh - s/3, int 16r5A4030FF);
+		hx := cx + bw/2 - s/2;
+		d9->rect(b, hx, by + bh/3, 2*s, s, BEAST);
+		d9->rect(b, hx, by + bh/3, 2*s, s/3, BEAST_L);
+		d9->rect(b, hx + 2*s, by + bh/2, s, s/2, BEAST_L);
+		d9->rect(b, hx + 2*s + s/2, by + bh/2, s/4, s/4,
+			int 16r1A120CFF);
+		d9->rect(b, hx + s/2, by + bh/3 + s/4, s/4, s/4, EYE);
+		d9->rect(b, hx, by + bh/3 - s/3, s/2, s/2, BEAST_L);
 		d9->line(b, cx - bw/2, by + bh/2, cx - bw/2 - s,
-			by + bh/2 - s/2 - bob, 2, BEAST);
+			by + bh/2 - s/2, 2, BEAST);
+		d9->line(b, cx - bw/2 - s, by + bh/2 - s/2,
+			cx - bw/2 - 2*s, by + bh/2, 2, BEAST_L);
+		for(k3 := 0; k3 < 3; k3++)
+			d9->rect(b, cx - bw/2 + k3*bw/3, by - s/3,
+				s/2, s/3, BEAST_L);
 	}
 }
