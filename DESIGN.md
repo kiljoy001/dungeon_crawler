@@ -27,7 +27,9 @@ magic/psycho pools, and saves between floors.**
 
 The dungeon view follows the Phantasy Star I/II tradition: one grid
 cell per step, 90-degree turns, flat-shaded wall planes, a corner
-automap, and animated torchlight and dust.  It is deliberately not a
+automap, and animated torchlight and dust.  The outside trail follows
+Sword of Vermilion: a first-person dirt road under sky and mountains,
+lined by trees, with its own encounters.  It is deliberately not a
 free-look 3D engine; movement and combat stay discrete so the rules and
 the save remain deterministic.
 
@@ -490,12 +492,13 @@ vault* (a boss floor).  Floor data is in `data/floors.tab`.
 The expedition loop is **town -> outside trail -> vault -> outside
 trail -> town**.
 
-- **The trail** is a generated outdoor floor (`trail`, depth 0) with a
-  tree-walled winding path, grass material, a daylight ambient and no
-  encounters of its own on the way in, plus a salve chest in a small
-  alcove behind the gate.  `E` is the trail entrance and `H` is the
-  town gate
-  one step west of it; the far end is `>` on the outbound trail.
+- **The trail** is a generated outdoor floor (`trail`, depth 0) drawn
+  in the Sword of Vermilion travel style: a first-person dirt road under
+  a blue sky, distant mountains, tree lines whose canopies leave sky
+  visible, and a daylight ambient.  It rolls its own encounters on the
+  way in, plus a salve chest in a small alcove behind the gate.  `E` is
+  the trail entrance and `H` is the town gate one step west of it; the
+  far end is `>` on the outbound trail.
 - `Trail.generate(seed, 15, 9, mode)` carves the path from the run RNG
   and returns the map plus the entrance and far-end coordinates.  A new
   expedition gets a fresh seed; the same seed and action script produce
@@ -1146,9 +1149,10 @@ id=stone
 - `seed` makes the same material look the same on every run and lets
   two rooms use different stone.  It is presentation only; it is not
   the run RNG.
-- `grass` is the trail material: the same stone pattern with a green
-  palette, high ambient and a low light power.  The trail's ceiling is
-  a dark canopy, not sky.
+- `tree` and `dirt` are the trail materials: tree lines are the
+  blocked outdoor wall material, and the road is sampled from `dirt`.
+  The outdoor renderer draws sky, mountains, tree canopies and road
+  bands rather than a ceiling.
 - A missing `materials.tab` is an error once a floor references a
   material.  An unknown pattern, a bad colour, a duplicate id or a
   value out of range is refused at load.
@@ -1324,7 +1328,7 @@ budget check.
 |---|---|---|
 | Title | New run, Continue, About | tap rows |
 | Create | Four calling cards; party size 3 (default) or 4; name cycling | tap card to toggle, tap name to cycle, Begin |
-| Explore | First-person viewport, floor name, corner automap, party HUD (HP/MP/PP), D-pad, Party/Bag/Log/Recall/Menu buttons | tap D-pad (forward/back/turn); hold the viewport to inspect ahead or talk at the entrance; tap the automap's own cell to talk |
+| Explore | First-person viewport (dungeon or outdoor road), floor name, corner automap, party HUD (HP/MP/PP), D-pad, Party/Bag/Log/Recall/Menu buttons | tap D-pad (forward/back/turn); hold the viewport to inspect ahead or talk at the entrance; tap the automap's own cell to talk |
 | Party | Level, XP, five stats, derived values, equipment, abilities (locked shown with requirement) | tap member tabs; back closes |
 | Bag | Item list with counts and descriptions; equip/use | tap row; back closes |
 | Level up | Two points to allocate across the five stats | tap +; Done |

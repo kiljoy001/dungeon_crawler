@@ -388,7 +388,8 @@ parsefloor(e: ref Vtab->Entry): ref Floor
 		parseint(vtab->get(e, "lightrange"), 5),
 		parseint(vtab->get(e, "ambient"), 36),
 		parseint(vtab->get(e, "fog"), 64),
-		parseint(vtab->get(e, "roomseed"), 1));
+		parseint(vtab->get(e, "roomseed"), 1),
+		parseint(vtab->get(e, "outdoor"), 0));
 }
 
 parseencounter(e: ref Vtab->Entry): ref Encounter

@@ -62,6 +62,7 @@ Data: module
 		map: string;				# rows separated by newline
 		material: string;			# material id
 		lightcolor, lightpower, lightrange, ambient, fog, roomseed: int;
+		outdoor: int;
 	};
 
 	Catalog: adt

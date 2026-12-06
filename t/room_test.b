@@ -42,7 +42,7 @@ init(nil: ref Draw->Context, nil: list of string)
 	t := testing->newT("room");
 	fl := ref Explore->Floor("test", "Test", 1, 7, 5, 0, 0,
 		nil, "", nil, "", "#######\n#E....#\n#.###.#\n#.....#\n#######",
-		"stone", int 16rFFB46AFF, 170, 5, 36, 64, 42);
+		"stone", int 16rFFB46AFF, 170, 5, 36, 64, 42, 0);
 	d := room->generate(fl, 42);
 	t.assert(d != nil, "decor");
 	if(d == nil){ finish(t); return; }

@@ -218,6 +218,14 @@ init(nil: ref Draw->Context, nil: list of string)
 	view->draw(b, 0, 0, 1, 1, w, nil, 0);
 	t.assert(len draw9->bytes(b) >= 0, "tiny view is safe");
 
+	# The outdoor branch draws a road/sky scene.
+	ofl := mkfloor("#######\n#.....#\n#.###.#\n#.....#\n#######", "");
+	ofl.outdoor = 1;
+	ow := explore->newat(ofl, 1, 1);
+	b = draw9->new(320, 200);
+	view->draw(b, 0, 0, 320, 200, ow, nil, 0);
+	t.assert(len draw9->bytes(b) > 0, "outdoor draws");
+
 	finish(t);
 }
 
@@ -234,7 +242,7 @@ mkfloor(map, boss: string): ref Explore->Floor
 	}
 	return ref Explore->Floor("test", "Test", 1, width, rows,
 		0, 0, nil, "", nil, boss, map, "stone",
-		int 16rFFB46AFF, 170, 5, 36, 64, 42);
+		int 16rFFB46AFF, 170, 5, 36, 64, 42, 0);
 }
 
 checksum(b: array of byte): int

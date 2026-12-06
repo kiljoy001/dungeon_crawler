@@ -40,7 +40,7 @@ tofloor(f: ref Data->Floor): ref Explore->Floor
 	return ref Explore->Floor(f.id, f.name, f.depth, f.width, f.height,
 		f.rate, f.calm, f.encounters, f.fixedgroup, f.chests,
 		f.boss, f.map, f.material, f.lightcolor, f.lightpower,
-		f.lightrange, f.ambient, f.fog, f.roomseed);
+		f.lightrange, f.ambient, f.fog, f.roomseed, f.outdoor);
 }
 
 replacefloor(l: list of ref Explore->FloorState,
@@ -587,8 +587,8 @@ trailfloor(seed, mode: int): (ref Explore->Floor, int, int, int, int)
 	if(mode == 0)
 		chests = (6*15 + 1, "salve") :: nil;
 	f := ref Explore->Floor(id, "The outside path", 0, 15, 9,
-		rate, calm, encs, "", chests, "", map, "grass",
-		int 16rFFF0D0FF, 20, 4, 170, 12, seed);
+		rate, calm, encs, "", chests, "", map, "tree",
+		int 16rFFF0D0FF, 20, 4, 170, 12, seed, 1);
 	return (f, sx, sy, ex, ey);
 }
 

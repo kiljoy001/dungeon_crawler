@@ -34,6 +34,9 @@ NPC_FACE:	con int 16rC0B090FF;
 DUST:		con int 16r605850FF;
 BEAM:		con int 16r2A2018FF;
 BEAM_HI:	con int 16r4A3828FF;
+TRUNK:		con int 16r3A2A18FF;
+MOUNT:		con int 16r4A5A70FF;
+MOUNT_L:	con int 16r6A7A90FF;
 
 inits()
 {
@@ -346,7 +349,12 @@ props(s: ref Scene, w: ref Explore->Walk, npcid: string):
 				else
 					kind = "chest";
 			'>' =>
-				kind = "stairs";
+				if(w.f.outdoor)
+					kind = "cave";
+				else
+					kind = "stairs";
+			'H' =>
+				kind = "town";
 			'!' =>
 				if(!cleared(w, index))
 					kind = "guardian";
@@ -470,6 +478,28 @@ drawprop(b: ref Draw9->Batch, p: ref Prop, x, y: int)
 		for(i := 0; i < 3; i++)
 			d9->rect(b, cx - 8*s, by - (i+1)*3*s,
 				16*s, 3*s, STAIR);
+	"cave" =>
+		cw := 14 * s;
+		ch := 10 * s;
+		d9->rect(b, cx - cw/2, by - ch, cw, ch,
+			int 16r101010FF);
+		d9->rect(b, cx - cw/2 - s, by - ch - s, cw + 2*s,
+			s, int 16r5A5A60FF);
+		d9->rect(b, cx - cw/3, by - ch/2, cw/3, ch/2,
+			int 16r000000FF);
+	"town" =>
+		tw := 16 * s;
+		th := 11 * s;
+		d9->rect(b, cx - tw/2, by - th, tw, th,
+			int 16r7A5636FF);
+		d9->rect(b, cx - tw/2 - s, by - th, tw + 2*s,
+			2*s, int 16r9A4030FF);
+		d9->rect(b, cx - tw/2 + s, by - th + 2*s, tw - 2*s,
+			s, int 16r5A3A24FF);
+		d9->rect(b, cx - 2*s, by - 4*s, 4*s, 4*s,
+			int 16r2A1A10FF);
+		d9->line(b, cx - tw/2, by - th - 2*s, cx - tw/2,
+			by - th, 2, int 16r9A4030FF);
 	"guardian" =>
 		w := 10 * s;
 		h := 20 * s;
@@ -520,6 +550,136 @@ clamp(v, lo, hi: int): int
 	return v;
 }
 
+drawoutdoor(b: ref Draw9->Batch, x, y, w, h: int,
+	walk: ref Explore->Walk, cat: ref Data->Catalog, ms: int)
+{
+	inits();
+	if(b == nil || walk == nil || walk.f == nil || w < 1 || h < 1)
+		return;
+	f := walk.f;
+	treemat := datamod->findmaterial(cat, f.material);
+	if(treemat == nil)
+		treemat = defaultmat();
+	ground := datamod->findmaterial(cat, "dirt");
+	if(ground == nil)
+		ground = defaultmat();
+	s := scene(w, h, MAXDEPTH);
+	tint0 := tintfor(f, 0);
+
+	# Sky: deep blue overhead to pale at the horizon.
+	for(si := 0; si < 8; si++){
+		y0 := y + s.horizon * si / 8;
+		y1 := y + s.horizon * (si+1) / 8;
+		r := 24 + si * 8;
+		g := 44 + si * 12;
+		bl := 84 + si * 20;
+		d9->rect(b, x, y0, w, y1 - y0,
+			(r << 24) | (g << 16) | (bl << 8) | 16rFF);
+	}
+	# Distant mountains.
+	for(mi := 0; mi < 4; mi++){
+		mx := x + w * (12 + mi*24) / 100;
+		mh := 24 + hash2(f.roomseed, mi, 9) % 48;
+		base := y + s.horizon;
+		for(k := 0; k < 5; k++){
+			ww := mh * (5 - k) / 2;
+			c := MOUNT;
+			if(k < 2)
+				c = MOUNT_L;
+			d9->rect(b, mx - ww/2, base - (k+1)*mh/5,
+				ww, mh/5 + 1, c);
+		}
+	}
+	# Ground bands.
+	depths := array[7] of int;
+	depths[0] = S / 2;
+	depths[1] = S;
+	depths[2] = 3 * S / 2;
+	depths[3] = 2 * S;
+	depths[4] = 3 * S;
+	depths[5] = 4 * S;
+	depths[6] = 6 * S;
+	for(ddi := 0; ddi < 6; ddi++){
+		d0 := depths[ddi];
+		d1 := depths[ddi+1];
+		fy0 := s.horizon + (S / 2) * s.focal / d0;
+		fy1 := s.horizon + (S / 2) * s.focal / d1;
+		if(fy0 > h)
+			fy0 = h;
+		if(fy1 < s.horizon)
+			fy1 = s.horizon;
+		if(fy0 <= fy1)
+			continue;
+		mid := (d0 + d1) / 2;
+		c := materialimpl->colorflat(ground, (mid*3) % S,
+			(mid/2) % S, f.roomseed, f.ambient);
+		c = tintcolor(c, tint0);
+		d9->rect(b, x, y + fy1, w, fy0 - fy1, c);
+	}
+	linecol := tintcolor(materialimpl->colorflat(ground, 0, 0,
+		f.roomseed, 50), tint0);
+	for(ti := 1; ti < 7; ti++){
+		lbx := x + w * ti / 7;
+		d9->line(b, x + w/2, y + s.horizon, lbx, y + h, 1,
+			linecol);
+	}
+
+	# Tree lines.  A tree is shorter than the wall height, so sky
+	# stays visible above the canopy.
+	cols := s.cols;
+	for(col := 0; col < cols; col++){
+		ray := cast(walk, col, s);
+		dist := ray.dist;
+		if(ray.cell == 0 || dist <= 0)
+			dist = s.maxdepth * S;
+		(x0, top0, sw, sh0) := strip(s, dist, col);
+		if(sw <= 0)
+			continue;
+		top := s.horizon - (2 * s.focal * S) / (10 * dist);
+		bot := s.horizon + (5 * s.focal * S) / (10 * dist);
+		if(top < 0)
+			top = 0;
+		if(bot > h)
+			bot = h;
+		if(bot <= top)
+			continue;
+		top += hash2(ray.mx, ray.my, f.roomseed) % 15 - 7;
+		if(top < 0)
+			top = 0;
+		mid := top + (bot - top) * 55 / 100;
+		canopy := materialimpl->colorflat(treemat, ray.u, S/3,
+			f.roomseed, f.ambient);
+		under := materialimpl->colorflat(treemat, ray.u, 3*S/4,
+			f.roomseed, f.ambient * 3 / 4);
+		if(ray.side == 0){
+			canopy = scaleColor(canopy, 220);
+			under = scaleColor(under, 220);
+		}
+		canopy = tintcolor(canopy, tint0);
+		under = tintcolor(under, tint0);
+		d9->rect(b, x + x0, y + top, sw, mid - top, canopy);
+		d9->rect(b, x + x0, y + mid, sw, bot - mid, under);
+		if(hash2(ray.mx, ray.my, f.roomseed) % 4 == 0){
+			th := bot - top;
+			trunkH := th / 4;
+			if(trunkH > 3)
+				d9->rect(b, x + x0, y + bot - trunkH, sw,
+					trunkH, tintcolor(TRUNK, tint0));
+		}
+	}
+
+	for(pl := props(s, walk, ""); pl != nil; pl = tl pl)
+		drawprop(b, hd pl, x, y);
+	for(di := 0; di < 12; di++){
+		(dx, dy, a) := roomimpl->dustpos(f.roomseed, di, ms, w, h);
+		if(dx < 0 || dy < 0 || dx >= w || dy >= h)
+			continue;
+		c := 60 + a / 4;
+		d9->rect(b, x + dx, y + dy, 1, 1,
+			(c << 24) | (c << 16) | (c << 8) | 16rFF);
+	}
+}
+
 draw(b: ref Draw9->Batch, x, y, w, h: int, walk: ref Explore->Walk,
 	cat: ref Data->Catalog, ms: int)
 {
@@ -527,6 +687,10 @@ draw(b: ref Draw9->Batch, x, y, w, h: int, walk: ref Explore->Walk,
 	if(b == nil || walk == nil || walk.f == nil || w < 1 || h < 1)
 		return;
 	f := walk.f;
+	if(f.outdoor){
+		drawoutdoor(b, x, y, w, h, walk, cat, ms);
+		return;
+	}
 	mat := datamod->findmaterial(cat, f.material);
 	if(mat == nil)
 		mat = defaultmat();

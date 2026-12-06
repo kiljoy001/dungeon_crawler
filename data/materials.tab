@@ -90,4 +90,30 @@ id=grass
 	seed=71
 	text="Low scrub and old roots over the trail."
 
+id=tree
+	name=Roadside trees
+	pattern=stone
+	base=244E1EFF
+	light=4A7A38FF
+	dark=10200CFF
+	scale=4
+	wear=10
+	rough=220
+	spec=8
+	seed=83
+	text="Close ranks of roadside trees."
+
+id=dirt
+	name=Road dirt
+	pattern=stone
+	base=6A5434FF
+	light=9A7E4CFF
+	dark=2A2010FF
+	scale=6
+	wear=35
+	rough=220
+	spec=6
+	seed=97
+	text="Packed earth and old wheel ruts."
+
 # end

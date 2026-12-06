@@ -15,6 +15,7 @@ Explore: module
 		boss, map: string;
 		material: string;
 		lightcolor, lightpower, lightrange, ambient, fog, roomseed: int;
+		outdoor: int;
 	};
 
 	FloorState: adt
