@@ -95,7 +95,9 @@ loadrun(cat: ref Data->Catalog, dir: string): (ref State, string)
 	if(rng == nil)
 		return (nil, "game: bad rng");
 	fl: ref Explore->Floor;
-	if(run.floor == "trail" || run.floor == "trail-return"){
+	if(run.floor == "town"){
+		fl = townfloor(cat);
+	}else if(run.floor == "trail" || run.floor == "trail-return"){
 		(tfl, dsx, dsy, dex, dey) := trailfloor(run.trailseed,
 			run.trailmode);
 		fl = tfl;
@@ -660,6 +662,56 @@ trailfloor(seed, mode: int): (ref Explore->Floor, int, int, int, int)
 	return (f, sx, sy, ex, ey);
 }
 
+townfloor(cat: ref Data->Catalog): ref Explore->Floor
+{
+	if(cat == nil || cat.town == nil)
+		return nil;
+	t := cat.town;
+	return ref Explore->Floor("town", t.name, 0, t.width, t.height,
+		t.rate, t.calm, ("townsfolk", 1) :: nil, "", nil, "",
+		t.map, t.material, t.lightcolor, t.lightpower,
+		t.lightrange, t.ambient, t.fog, t.roomseed, 0);
+}
+
+entertown(g: ref State): string
+{
+	inits();
+	if(g == nil || g.run == nil || g.cat == nil)
+		return "game: no run";
+	fl := townfloor(g.cat);
+	if(fl == nil)
+		return "game: no town";
+	w := exploremod->new(fl);
+	if(w == nil)
+		return "game: cannot enter town";
+	g.walk = w;
+	sync(g);
+	return nil;
+}
+
+rest(g: ref State): string
+{
+	inits();
+	if(g == nil || g.run == nil)
+		return "game: no run";
+	cost := 8;
+	if(g.run.gold < cost)
+		return "game: not enough gold to rest";
+	g.run.gold -= cost;
+	for(i := 0; i < len g.run.party; i++){
+		m := g.run.party[i];
+		if(m == nil || m.c == nil)
+			continue;
+		c := m.c;
+		c.hp = rulesmod->charmaxhp(c);
+		c.magic = rulesmod->charmaxmagic(c);
+		c.psycho = rulesmod->charmaxpsycho(c);
+		c.effects = nil;
+		c.guarding = 0;
+	}
+	return nil;
+}
+
 expedition(g: ref State): string
 {
 	inits();
@@ -678,17 +730,6 @@ expedition(g: ref State): string
 	g.run.complete = 0;
 	g.run.steps = 0;
 	g.run.calmsteps = 0;
-	for(i := 0; i < len g.run.party; i++){
-		m := g.run.party[i];
-		if(m == nil || m.c == nil)
-			continue;
-		c := m.c;
-		c.hp = rulesmod->charmaxhp(c);
-		c.magic = rulesmod->charmaxmagic(c);
-		c.psycho = rulesmod->charmaxpsycho(c);
-		c.effects = nil;
-		c.guarding = 0;
-	}
 	if(bagcount(g.run.bag, "waystone") == 0)
 		g.run.bag = bagadd(g.run.bag, "waystone", 1);
 	sync(g);

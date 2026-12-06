@@ -131,12 +131,16 @@ init(nil: ref Draw->Context, nil: list of string)
 	t.assert(bram != nil, "find name id");
 	if(bram != nil)
 		t.assertseq(bram.name, "Bram", "name id maps to text");
-	t.asserteq(len cat.npcs, 4, "four npcs");
+	t.asserteq(len cat.npcs, 5, "five npcs");
 	t.asserteq(len cat.rumors, 12, "twelve rumor templates");
 	wardennpc := data->npcfor(cat, "upper-stair");
 	t.assert(wardennpc != nil, "npc for upper stair");
 	if(wardennpc != nil)
 		t.assertseq(wardennpc.id, "stair-warden", "floor npc id");
+	townnpc := data->npcfor(cat, "town");
+	t.assert(townnpc != nil, "npc for town");
+	if(townnpc != nil)
+		t.assertseq(townnpc.id, "threshold-keeper", "town npc id");
 	stranger := data->npcfor(cat, "no-such-floor");
 	t.assert(stranger != nil, "any-floor npc");
 	if(stranger != nil)
@@ -308,6 +312,35 @@ init(nil: ref Draw->Context, nil: list of string)
 	(badcat2, err) = data->loadtextfull(goodabilities, badeffects, baditems,
 		badenemy, "", "", "", "");
 	t.assert(badcat2 == nil && err != nil, "enemy health range refused");
+
+	# The town table: one map, one shop, one inn, one gate.
+	townhead := "schema=town\n\tcol=id\n\tcol=name\n\tcol=map\n"+
+		"\tcol=rate\n\tcol=calm\n\tcol=material\n\tcol=lightcolor\n"+
+		"\tcol=lightpower\n\tcol=lightrange\n\tcol=ambient\n"+
+		"\tcol=fog\n\tcol=roomseed\n\n";
+	townbody := "\trate=5\n\tcalm=3\n\tmaterial=stone\n"+
+		"\tlightcolor=FFD8A0FF\n\tlightpower=180\n"+
+		"\tlightrange=5\n\tambient=90\n\tfog=30\n\troomseed=1\n";
+	towntext := townhead + "id=inline\n\tname=Inline\n"+
+		"\tmap=\"#######&#10;#E.S..#&#10;#.###.#&#10;#R...G#&#10;#######\"\n"+
+		townbody + "# end\n";
+	(tc, terr) := data->loadtowntext(cat, towntext);
+	t.assert(tc != nil && terr == nil, "town text loads");
+	if(tc != nil && tc.town != nil){
+		t.assertseq(tc.town.id, "inline", "town id parsed");
+		t.asserteq(tc.town.width, 7, "town width parsed");
+		t.asserteq(tc.town.height, 5, "town height parsed");
+	}
+	badtown := townhead + "id=bad\n\tname=Bad\n"+
+		"\tmap=\"#######&#10;#E.S..#&#10;#.###.#&#10;#R....#&#10;#######\"\n"+
+		townbody + "# end\n";
+	(tc, terr) = data->loadtowntext(cat, badtown);
+	t.assert(tc == nil && terr != nil, "town without gate refused");
+	unreach := townhead + "id=cut\n\tname=Cut\n"+
+		"\tmap=\"#######&#10;#E#S..#&#10;#.#####&#10;#R...G#&#10;#######\"\n"+
+		townbody + "# end\n";
+	(tc, terr) = data->loadtowntext(cat, unreach);
+	t.assert(tc == nil && terr != nil, "unreachable town cell refused");
 
 	finish(t);
 }

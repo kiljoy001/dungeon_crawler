@@ -316,6 +316,53 @@ init(nil: ref Draw->Context, nil: list of string)
 		t.asserteq(gt.run.complete, 1, "return trail keeps completion");
 	}
 
+	# The town is a static floor: shop, inn and gate cells, NPCs.
+	(gth, eth) := game->newrun(cat, big 14);
+	t.assert(gth != nil && eth == nil, "new run for town floor");
+	if(gth != nil){
+		t.assert(game->entertown(gth) == nil, "enter town");
+		t.assertseq(gth.walk.f.id, "town", "town floor id");
+		t.assertseq(gth.run.floor, "town", "town saved as floor");
+		t.asserteq(gth.walk.x, 1, "town entrance x");
+		t.asserteq(gth.walk.y, 1, "town entrance y");
+		t.assert(gth.walk.f.rate > 0, "town has quiet encounters");
+		t.assert(gth.walk.f.encounters != nil, "townfolk encounters");
+
+		# Walk from beside the shop counter into the shop cell.
+		gth.walk.x = 2;
+		gth.walk.y = 5;
+		gth.walk.facing = Explore->EAST;
+		gs := game->move(gth, 1, 0);
+		t.assert(gs != nil && gs.kind == Explore->SHOP,
+			"town shop cell");
+
+		# The inn heals the party for 8 gold.
+		gth.run.gold = 20;
+		c := gth.run.party[0].c;
+		c.hp = 1;
+		c.magic = 0;
+		c.psycho = 0;
+		t.assert(game->rest(gth) == nil, "rest at the inn");
+		t.asserteq(gth.run.gold, 12, "rest costs 8 gold");
+		t.asserteq(c.hp, rules->charmaxhp(c), "rest heals hp");
+		t.asserteq(c.magic, rules->charmaxmagic(c),
+			"rest restores magic");
+		gth.run.gold = 0;
+		c.hp = 1;
+		t.assert(game->rest(gth) != nil, "rest needs gold");
+		t.asserteq(c.hp, 1, "failed rest leaves hp");
+
+		# Town saves reload as the town floor.
+		t.assert(game->save(gth, dir) == nil, "save in town");
+		(gtl, etl) := game->loadrun(cat, dir);
+		t.assert(gtl != nil && etl == nil, "load town: "+etl);
+		if(gtl != nil){
+			t.assertseq(gtl.walk.f.id, "town", "town reloaded");
+			t.asserteq(gtl.walk.x, 3, "town x kept");
+			t.asserteq(gtl.walk.y, 5, "town y kept");
+		}
+	}
+
 	# The outbound approach is short and safe; the return maze is not.
 	(ge, ee) := game->newrun(cat, big 12);
 	t.assert(ge != nil && ee == nil, "new run for trail encounter");

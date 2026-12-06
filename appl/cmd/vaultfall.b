@@ -391,13 +391,13 @@ beginrun()
 		return;
 	}
 	nextgame = ng;
-	e := game->expedition(ng);
+	e := game->entertown(ng);
 	if(e != nil)
 		logmsg(e);
 	e = game->save(ng, savepath);
 	if(e != nil)
 		logmsg("autosave: "+e);
-	mode = TOWN;
+	mode = EXPLORE;
 	screens = nil;
 	levelmember = -1;
 	townsel = 0;
@@ -1049,7 +1049,10 @@ handlestep(g: ref Game->State, step: ref Explore->Step)
 	if(step == nil)
 		return;
 	logmsg("move " + string step.kind);
-	if(step.kind == Explore->ENCOUNTER ||
+	if(step.kind == Explore->ENCOUNTER &&
+		g.walk.f.id == "town"){
+		startrumor(g);
+	}else if(step.kind == Explore->ENCOUNTER ||
 		step.kind == Explore->FIXED ||
 		step.kind == Explore->BOSS){
 		e := game->startbattle(g, step);
@@ -1057,6 +1060,21 @@ handlestep(g: ref Game->State, step: ref Explore->Step)
 			pushscreen(BATTLE);
 		else
 			logmsg(e);
+	}else if(step.kind == Explore->SHOP){
+		townsel = 0;
+		pushscreen(TOWN);
+	}else if(step.kind == Explore->REST){
+		e := game->rest(g);
+		if(e != nil)
+			logmsg(e);
+		else{
+			logmsg("rested at the inn");
+			e = game->save(g, savepath);
+			if(e != nil)
+				logmsg("autosave: "+e);
+		}
+	}else if(step.kind == Explore->GATE){
+		setout(g);
 	}else if(step.kind == Explore->EXIT){
 		e := game->returnTrail(g, 0);
 		if(e != nil){
@@ -1304,16 +1322,19 @@ gototown(g: ref Game->State)
 {
 	if(g == nil || g.run == nil)
 		return;
-	e := game->save(g, savepath);
+	e := game->entertown(g);
+	if(e != nil){
+		logmsg(e);
+		return;
+	}
+	e = game->save(g, savepath);
 	if(e != nil)
 		logmsg("autosave: "+e);
-	mode = TOWN;
+	mode = EXPLORE;
 	screens = nil;
 	townsel = 0;
-	if(g.run.complete)
-		townmsg = "The vault is quiet.  Sell the loot.";
-	else
-		townmsg = "Choose supplies, then set out.";
+	townmsg = "";
+	logmsg("Threshold.");
 }
 
 setout(g: ref Game->State)
@@ -1371,14 +1392,23 @@ townTap(g: ref Game->State, x, y, w, h: int)
 			if(e != nil)
 				townmsg += "  save: "+e;
 		}
+	Screen->T_REST =>
+		e := game->rest(g);
+		if(e != nil)
+			townmsg = e;
+		else{
+			townmsg = "Rested.  8 gold.";
+			e = game->save(g, savepath);
+			if(e != nil)
+				townmsg += "  save: "+e;
+		}
 	Screen->T_SETOUT =>
 		setout(g);
 	Screen->T_LEAVE =>
 		e := game->save(g, savepath);
 		if(e != nil)
 			logmsg("autosave: "+e);
-		mode = TITLE;
-		screens = nil;
+		popscreen();
 	}
 }
 

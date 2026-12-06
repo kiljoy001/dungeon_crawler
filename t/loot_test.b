@@ -83,7 +83,7 @@ init(nil: ref Draw->Context, nil: list of string)
 
 	# A catalog without loot tables cannot generate.
 	empty := ref Data->Catalog(nil, nil, nil, nil, nil, nil, nil,
-		nil, nil, nil, nil, nil, nil);
+		nil, nil, nil, nil, nil, nil, nil);
 	t.assert(loot->gen(empty, rng->new(big 1), 1, "") == nil,
 		"empty catalog refused");
 

@@ -34,6 +34,8 @@ Game: module
 	sell:	fn(g: ref State, item: string): string;
 	expedition:	fn(g: ref State): string;
 	returnTrail:	fn(g: ref State, complete: int): string;
+	entertown:	fn(g: ref State): string;
+	rest:	fn(g: ref State): string;
 	recallskill:	fn(g: ref State): string;
 	menu:	fn(g: ref State, action, dir: string): (ref State, string);
 	equip:	fn(g: ref State, member: int, item: string): string;

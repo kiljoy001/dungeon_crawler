@@ -63,6 +63,13 @@ Data: module
 		weight, affixes, mult, color: int;
 	};
 
+	Town: adt
+	{
+		id, name, map, material: string;
+		width, height, rate, calm, lightcolor, lightpower, lightrange,
+		ambient, fog, roomseed: int;
+	};
+
 	Floor: adt
 	{
 		id, name: string;
@@ -92,6 +99,7 @@ Data: module
 		materials: list of ref Material->M;
 		affixes: list of ref Affix;
 		rarities: list of ref Rarity;
+		town: ref Town;
 	};
 
 	loadtext:	fn(abilities, effects, items, enemies: string): (ref Catalog, string);
@@ -102,6 +110,8 @@ Data: module
 	loadmaterialtext:	fn(cat: ref Catalog, materialtext: string):
 			(ref Catalog, string);
 	loadloottext:	fn(cat: ref Catalog, affixtext, raritytext: string):
+			(ref Catalog, string);
+	loadtowntext:	fn(cat: ref Catalog, towntext: string):
 			(ref Catalog, string);
 	loaddir:	fn(dir: string): (ref Catalog, string);
 	check:	fn(cat: ref Catalog): string;

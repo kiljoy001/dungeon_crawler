@@ -244,6 +244,12 @@ move(w: ref Walk, dx, dy: int, roll: int): ref Step
 		return step(TOWN, index, 1, "", "");
 	if(cell == 'X')
 		return step(EXIT, index, 1, "", "");
+	if(cell == 'S')
+		return step(SHOP, index, 1, "", "");
+	if(cell == 'R')
+		return step(REST, index, 1, "", "");
+	if(cell == 'G')
+		return step(GATE, index, 1, "", "");
 	if(cell == 'C' && !opened(w, index)){
 		w.state.opened = index :: w.state.opened;
 		return step(CHEST, index, 1, "loot", "");

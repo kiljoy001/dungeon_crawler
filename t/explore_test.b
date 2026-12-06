@@ -13,7 +13,8 @@ include "explore.m";
 	explore: Explore;
 	Walk: import explore;
 	Step: import explore;
-	BLOCKED, MOVED, CHEST, FIXED, BOSS, STAIRS, ENCOUNTER, EXIT: import explore;
+	BLOCKED, MOVED, CHEST, FIXED, BOSS, STAIRS, ENCOUNTER, EXIT,
+	SHOP, REST, GATE: import explore;
 	NORTH, EAST, SOUTH, WEST: import explore;
 
 include "data.m";
@@ -182,6 +183,24 @@ init(nil: ref Draw->Context, nil: list of string)
 		t.assertseq(next.state.id, "cistern", "descended floor");
 		t.asserteq(next.x, 1, "next entrance x");
 		t.assertseq(w.state.id, "upper-stair", "old floor state kept");
+	}
+
+	# Town cells: shop, inn and gate are walkable features.
+	townf := ref Explore->Floor("town", "Threshold", 0, 7, 5, 0, 0,
+		nil, "", nil, "",
+		"#######\n#E.S..#\n#.###.#\n#R...G#\n#######",
+		"stone", int 16rFFD8A0FF, 180, 5, 90, 30, 1, 0);
+	t.assert(townf != nil, "town floor");
+	if(townf != nil){
+		w = explore->newat(townf, 2, 1);
+		ret = explore->move(w, 1, 0, 12345);
+		t.asserteq(ret.kind, SHOP, "shop cell trigger");
+		w = explore->newat(townf, 2, 3);
+		ret = explore->move(w, -1, 0, 12345);
+		t.asserteq(ret.kind, REST, "inn cell trigger");
+		w = explore->newat(townf, 4, 3);
+		ret = explore->move(w, 1, 0, 12345);
+		t.asserteq(ret.kind, GATE, "town gate trigger");
 	}
 
 	# Boss on the last floor.

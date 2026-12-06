@@ -750,6 +750,114 @@ loadloottext(cat: ref Catalog, affixtext, raritytext: string):
 	return (cat, nil);
 }
 
+parsetown(e: ref Vtab->Entry): ref Town
+{
+	(nr, rows) := sys->tokenize(vtab->get(e, "map"), "\n");
+	w0 := 0;
+	if(rows != nil)
+		w0 = len hd rows;
+	return ref Town(vtab->get(e, "id"), vtab->get(e, "name"),
+		vtab->get(e, "map"), vtab->get(e, "material"),
+		w0, nr,
+		parseint(vtab->get(e, "rate"), 0),
+		parseint(vtab->get(e, "calm"), 0),
+		parsehex(vtab->get(e, "lightcolor"), int 16rFFD8A0FF),
+		parseint(vtab->get(e, "lightpower"), 180),
+		parseint(vtab->get(e, "lightrange"), 5),
+		parseint(vtab->get(e, "ambient"), 80),
+		parseint(vtab->get(e, "fog"), 40),
+		parseint(vtab->get(e, "roomseed"), 1));
+}
+
+checktown(t: ref Town): string
+{
+	if(t == nil || t.id == "" || t.name == "" || t.map == "")
+		return "town: empty record";
+	(nr, rows) := sys->tokenize(t.map, "\n");
+	if(nr < 3)
+		return "town: map too small";
+	width := len hd rows;
+	e := 0;
+	shop := 0;
+	rest := 0;
+	gate := 0;
+	y := 0;
+	start: int;
+	x: int;
+	vis: array of int;
+	for(rl := rows; rl != nil; rl = tl rl){
+		row := hd rl;
+		if(len row != width)
+			return "town: row width";
+		for(x = 0; x < len row; x++){
+			case row[x] {
+			'E' =>	e++;
+			'S' =>	shop++;
+			'R' =>	rest++;
+			'G' =>	gate++;
+			'#' or '.' =>
+				;
+			* =>
+				return "town: bad map character";
+			}
+		}
+		y++;
+	}
+	if(e != 1 || shop != 1 || rest != 1 || gate != 1)
+		return "town: needs one E, S, R and G";
+	# Reachability from the entrance.
+	start = -1;
+	for(y = 0; y < nr && start < 0; y++){
+		row := getrow(rows, y);
+		for(x = 0; x < len row; x++)
+			if(row[x] == 'E'){
+				start = y*width + x;
+				break;
+			}
+	}
+	if(start < 0)
+		return "town: no entrance";
+	vis = reachable(rows, width, nr, start);
+	for(y = 0; y < nr; y++){
+		row := getrow(rows, y);
+		for(x = 0; x < len row; x++)
+			if((row[x] == 'S' || row[x] == 'R' ||
+				row[x] == 'G') && !vis[y*width + x])
+				return "town: unreachable "+string row[x];
+	}
+	if(t.rate < 0 || t.rate > 100 || t.calm < 0)
+		return "town: bad rate/calm";
+	if(t.lightpower < 0 || t.lightpower > 255 ||
+		t.lightrange < 1 || t.lightrange > 12 ||
+		t.ambient < 0 || t.ambient > 255 ||
+		t.fog < 0 || t.fog > 255)
+		return "town: bad light";
+	return nil;
+}
+
+loadtowntext(cat: ref Catalog, towntext: string): (ref Catalog, string)
+{
+	inits();
+	if(cat == nil)
+		return (nil, "nil catalog");
+	if(len towntext == 0)
+		return (cat, nil);
+	tt := vtab->parse(towntext);
+	if(tt == nil)
+		return (nil, "town: no schema");
+	cerr := requirecols(tt, "town",
+		"id name map rate calm material lightcolor lightpower lightrange ambient fog roomseed");
+	if(cerr != nil)
+		return (nil, cerr);
+	if(tt.entries == nil)
+		return (nil, "town: no record");
+	cat.town = parsetown(hd tt.entries);
+	cerr = checktown(cat.town);
+	if(cerr != nil)
+		return (nil, cerr);
+	return (cat, nil);
+}
+
 loadtext(abilitytext, effecttext, itemtext, enemytext: string): (ref Catalog, string)
 {
 	inits();
@@ -768,7 +876,7 @@ loadtextfull(abilitytext, effecttext, itemtext, enemytext, floortext,
 		return (nil, "cannot load Sys or Vtab");
 
 	cat := ref Catalog(nil, nil, nil, nil, nil, nil, nil, nil, nil, nil,
-		nil, nil, nil);
+		nil, nil, nil, nil);
 	at := vtab->parse(abilitytext);
 	et := vtab->parse(effecttext);
 	it := vtab->parse(itemtext);
@@ -915,6 +1023,8 @@ loaddir(dir: string): (ref Catalog, string)
 	if(afxe != nil) return (nil, afxe);
 	(rar, rare) := readfile(d+"rarities.tab");
 	if(rare != nil) return (nil, rare);
+	(twn, twne) := readfile(d+"town.tab");
+	if(twne != nil) return (nil, twne);
 	(cat, err) := loadtextfull(ab, ef, it, en, fl, xc, cl, nm);
 	if(err != nil)
 		return (nil, err);
@@ -926,7 +1036,11 @@ loaddir(dir: string): (ref Catalog, string)
 	(cat3, err) = loadmaterialtext(cat2, mat);
 	if(err != nil)
 		return (nil, err);
-	return loadloottext(cat3, afx, rar);
+	cat4: ref Catalog;
+	(cat4, err) = loadloottext(cat3, afx, rar);
+	if(err != nil)
+		return (nil, err);
+	return loadtowntext(cat4, twn);
 }
 
 dupcheck(seen: list of string, id, kind: string): string

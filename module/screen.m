@@ -93,11 +93,11 @@ Screen: module
 	TownLayout: adt
 	{
 		w, h: int;
-		header, stock, detail, buy, sell, launch, retire: Rect;
+		header, art, stock, detail, buy, sell, rest, launch, retire: Rect;
 		rows: array of Rect;
 	};
 
-	T_SELECT, T_BUY, T_SELL, T_SETOUT, T_LEAVE: con iota;
+	T_SELECT, T_BUY, T_SELL, T_REST, T_SETOUT, T_LEAVE: con iota;
 
 	TownAction: adt
 	{

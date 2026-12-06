@@ -409,6 +409,9 @@ Map characters (data, validated at load):
 | `>` | stairs down (next floor) |
 | `E` | entrance / start cell |
 | `H` | town gate (trail only; stepping on it opens the town) |
+| `S` | shop counter (town only; opens the shop overlay) |
+| `R` | inn (town only; rest for 8 gold) |
+| `G` | town gate out (town only; set out on the trail) |
 | `X` | way out: stepping on it generates the return forest maze |
 | `T` | chest: walk on to open once |
 | `C` | loot cache: walk on to generate a rarity item once |
@@ -440,6 +443,10 @@ Rules:
 - `X` is an exit back to town.  Stepping on it generates the hard
   return maze and saves; it is not a victory and does not set
   `complete`.
+- `S`, `R` and `G` are town cells.  `S` opens the shop overlay, `R`
+  rests the party for 8 gold, and `G` sets out on a fresh outbound
+  trail.  The town has no monsters: an encounter there opens an NPC
+  rumour dialog instead of a battle.
 - Fog: `seen` cells are remembered and drawn dim; cells within radius 3
   of the party are drawn bright.  v1 uses radius, not line of sight.
   The first-person view draws only the corridor ahead (view distance
@@ -499,6 +506,23 @@ vault* (a boss floor).  Floor data is in `data/floors.tab`.
 The expedition loop is **town -> outside trail -> vault -> outside
 trail -> town**.
 
+- **The town is a static dungeon.**  Threshold is a fixed 13x9 stone
+  floor drawn by the same first-person raycaster as the vault, not a
+  menu and not a separate map mode.  It has one entrance (`E`), a shop
+  counter (`S`), an inn (`R`) and a gate out (`G`).  Its encounter rate
+  is low and its monsters are townsfolk: stepping into a town encounter
+  opens the NPC rumour dialog (the `threshold-keeper` or the generic
+  road stranger) instead of starting a battle.
+- **The shop** is the old-school overlay: a procedural town illustration,
+  item icons, rarity colours and a priced list.  It stocks every item
+  with a price.  Buy at `price`, sell at `price/2` (minimum 1).  Gold
+  and bag are the run's.  Leave pops the overlay and puts the player
+  back on the town floor.
+- **The inn** restores HP, MP and PP for 8 gold.  It refuses when the
+  party cannot pay.
+- **The gate** (`G` on the town floor, or Set out in the shop overlay)
+  starts an expedition: a fresh outbound trail, reset HP/MP/PP, floors,
+  steps and completion, with the party, bag and gold kept.
 - **Outbound** is a short, safe 9x5 bend from the town gate to the
   vault gate; it has no encounters and no chest.  **Return** is the
   hard 21x15 forest maze, with encounters and a loot chest.  The
@@ -517,20 +541,15 @@ trail -> town**.
   gate (`H`), entrance (`E`), chest alcove (`T`) and vault gate (`>`).
   A new expedition gets a fresh seed; the same seed and action script
   produce the same maze.
-- Stepping on `H` returns to town: the app saves the run, sets the town
-  screen and keeps the party, bag and gold.  Set out generates a new
-  trail, resets HP/MP/PP, floors, steps and completion, and keeps the
-  party, bag and gold.
-- **The town** screen stocks every item with a price.  Buy at `price`,
-  sell at `price/2` (minimum 1).  Gold is the run's gold; the bag is the
-  run's bag.  Leave saves and returns to Title.
+- Stepping on `H` returns to town: the app saves the run and enters the
+  static town floor, keeping the party, bag and gold.
 - **The waystone** item (`use=recall`, stackable, price 60) returns to
   town immediately, consuming one stone.  Each new expedition carries
   one waystone; more can be bought.  It is not offered in the battle
   item list.
 - **After the boss** the app generates a return trail (`trail-return`,
   no stairs), puts the party at the far end and saves.  Walking back to
-  `H` opens town with the loot; recall works too.  The town marks the
+  `H` enters town with the loot; recall works too.  The town marks the
   expedition complete until Set out resets it.
 - The **Bellringer-only recall chant** is the character route: a
   psycho ability (`scope=explore`, `owner=Bellringer`) costing 15 PP.
@@ -1244,7 +1263,16 @@ re-adds them to the catalog.  Loot is not town stock; the shop skips
 `generated` items.  Chest loot cells (`C`) and enemy victories produce
 generated items; bosses force at least an epic.
 
-### 4.13 Loading and validation
+### 4.13 `town.tab`
+
+One record describes Threshold: `id`, `name`, the fixed `map`, the
+encounter `rate` and `calm`, its `material`, light colour/power/range,
+ambient, fog and `roomseed`.  The map must be rectangular, contain
+exactly one `E`, `S`, `R` and `G`, and every one of those special cells
+must be reachable from `E` through walkable cells.  The loader rejects a
+missing or unreachable shop, inn or gate.
+
+### 4.14 Loading and validation
 
 `vaultfall -check -data <dir>` loads every table, validates it and
 exits 0 or 1 with one error per line.  It checks:
@@ -1258,6 +1286,8 @@ exits 0 or 1 with one error per line.  It checks:
   the final floor, every `T` has exactly one `chests=` entry and every
   entry points at a `T`, and every walkable special cell (`E`, `T`,
   `!`, `>`, `B`) is reachable from the entrance through walkable cells.
+- the town map has exactly one `E`, `S`, `R` and `G`, and all four are
+  connected.
 - the final floor has a boss; non-final floors have stairs down.  `<`
   is not a legal v1 map character (stairs are descend-only).
 - every calling's innate ability and kit resolve.
@@ -1374,7 +1404,8 @@ budget check.
 | Level up | Two points to allocate across the five stats | tap +; Done |
 | Battle | Procedural enemy silhouettes with HP, party row, order strip, command bar, log line | tap command → tap target; back cancels; hold enemy inspects |
 | Menu | Save, Load, New run, Quit | tap row; confirm destructive choices |
-| Town | Gold, priced stock, buy/sell, Set out, Leave | tap row, BUY/SELL, Set out, Leave |
+| Town floor | Threshold: first-person stone streets, shop, inn and gate cells; townfolk rumour encounters | D-pad; walk onto S/R/G |
+| Shop | Procedural town art, item icons, rarity colours, priced stock, buy/sell/rest, Set out, Leave | tap row, BUY/SELL/REST, Set out, Leave |
 | Victory | Run summary; tap returns to the title | tap |
 | Defeat | No screen: the last save is reloaded | — |
 
@@ -1610,21 +1641,21 @@ the step's report.
 | `rules` modifiers | Equipment adds; effect adds and expires; refresh does not stack; expiry on the owner's turn end; derived speed changes with haste; `effective` never below 1; equipment change clamps current pools |
 | `rules` damage | Scale 0 returns base power (**bug regression**); scale 50; defence floor at 1; guard mitigation; variance bounds 90–110%; physical/magic/psycho use the right defence; accuracy clamps 20–98 |
 | `rules` progression | XP thresholds 1→10; partial XP; level cap; two points per level; stat cap 40; pool increase on level-up |
-| `data` | Each inline fixture parses; missing column; missing required field; bad number; duplicate id; unresolved ability/item/effect/enemy/floor; bad map width/height; no entrance; unreachable chest/stairs/boss; no stairs; final floor without boss; `random:[5,2]`; real `data/*.tab` loads and `-check` exits 0 |
+| `data` | Each inline fixture parses; missing column; missing required field; bad number; duplicate id; unresolved ability/item/effect/enemy/floor; bad map width/height; no entrance; unreachable chest/stairs/boss; no stairs; final floor without boss; `random:[5,2]`; town missing gate or unreachable cell refused; real `data/*.tab` loads and `-check` exits 0 |
 | `battle` order | Speed order with a fixed seed; jitter changes order only within 0..9; tie by side then slot; dead actors skipped; order recomputed each round |
 | `battle` actions | Attack, magic, psycho, item, guard, flee each resolve; resource cost exact-boundary and one-over; item stack decrement and zero; guard defense and pool regain; flee chance bounds and boss refusal |
 | `battle` effects | Each kind applies, ticks, expires; refresh; resistance bounds; DOT can down; skip loses a turn; ward reduces; downed clears effects; effect rolls only after a hit; area rolls per target |
 | `battle` flow | 3 and 4 member parties; 1–4 enemies; victory XP/loot/revive; defeat; fled; target validation; no negative HP/pools; AI heal/buff targeting; scripted battle produces the expected HP/order log |
 | `battle` determinism | Same seed + same script twice → identical event log and final state; different seed → at least one different outcome; resumed RNG mid-battle matches |
 | `battle` stats | One test per stat showing an observable effect: PHY damage/HP, AGI order/accuracy, WIL pools/magic defence, CHA psycho/effect chance, INT magic/knowledge |
-| `explore` | Move on floor, wall/water/out-of-bounds blocked; doors; chest once; fixed battle once; descend changes floor and keeps state; encounter cooldown; deterministic encounter group; fog radius; boss start; final-floor win; facing turn cycle; forward/back deltas; turns advance no step; backing into a feature fires it |
+| `explore` | Move on floor, wall/water/out-of-bounds blocked; doors; chest once; fixed battle once; descend changes floor and keeps state; encounter cooldown; deterministic encounter group; fog radius; boss start; final-floor win; facing turn cycle; forward/back deltas; turns advance no step; backing into a feature fires it; town shop/inn/gate cells fire |
 | `view` | Centre ray at an adjacent wall; open corridor depth; four-facing rotation; side shading; strip coverage; billboard projection order and floor anchor; no strip outside the viewport; blocked cell leaves the view unchanged |
 | `material` | Each pattern's height field is deterministic per seed; mortar/seam/rivet placement; height and normal bounds; derived normal sign; wear/seed variation; bad pattern, colour and range rejection; shipped table loads |
 | `room` | Torches only on wall faces next to floor; same seed same decor; different seed differs; torch/beam/dust counts bounded; every floor material and light parameter resolves; dust and flicker stay on screen and in range |
 | `loot` | Forced and weighted rarities; base tier <= level; generated names/ids/stats/prices; same seed same item; no tables refuses; generated items survive save/load; town stock skips generated items |
 | `creature` | Every shape draws; same shape/seed/time is deterministic; time changes the silhouette; different shapes differ; a tiny box is inert |
 | `trail` | Generated trail dimensions, E/H/> placement, E-to-end connectivity, same-seed identity, different-seed variation, return mode without stairs |
-| `town` | Buy/sell price and bag/gold changes, insufficient gold, unknown/uncarried item refusal, expedition resets floors/HP while keeping party/bag/gold, waystone recall consumes one, return trail keeps completion |
+| `town` | Static town floor loads and reloads; entrance, shop, inn and gate cells; townfolk encounter is a rumour, not a battle; rest costs 8 gold and restores pools; rest refuses without gold; buy/sell price and bag/gold changes, insufficient gold, unknown/uncarried item refusal, expedition resets floors/HP while keeping party/bag/gold, waystone recall consumes one, return trail keeps completion |
 | `save` | Full run round-trip equality including `facing`, `calmsteps` and `seen`; two-slot fallback when the newest is truncated or `save.cur` is missing; version refusal; migration fixture per old version (v1 defaults facing north); invalid id/stat/floor rejected; RNG state resumes the same sequence; save after battle cannot reroll |
 | `input` | `down/up` = tap; `hold` suppresses tap; `down/move/up` = drag; `key menu/back`; out-of-order records ignored; 49-byte record adapter; coordinates preserved |
 | `ui` layout | All rects inside window at 1024x600, 600x1024 and 800x500; no overlapping hit boxes; every action reachable; text elides; no draw op outside the clip |
@@ -1669,10 +1700,11 @@ The design is approved; steps 3 and 4 may interleave.
    material patterns and derived normals in the view, lighting and fog,
    procedural flame and dust, the procedural battle silhouettes and
    the animation ticker.  No image or model assets.
-8. **Town and the outside path.**  Short outbound trail, hard return
-   forest maze, `X` dungeon exit, the `H` town gate, the town buy/sell
-   screen, waystone/recall chant, expedition reset and the boss return
-   trail.
+8. **Town and the outside path.**  Static town floor with shop, inn
+   and gate cells; townfolk rumour encounters; the shop overlay with
+   procedural art; short outbound trail, hard return forest maze, `X`
+   dungeon exit, the `H` town gate, waystone/recall chant, expedition
+   reset and the boss return trail.
 9. **Loot.**  Rarity/affix tables, generated melee/armour/charm bases,
    enemy and cache drops, rarity colours, save/load of generated items.
 10. **Content and balance.**  Three floors, enemy and item set, XP and
