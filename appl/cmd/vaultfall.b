@@ -385,7 +385,10 @@ beginrun()
 		return;
 	}
 	nextgame = ng;
-	e := game->save(ng, savepath);
+	e := game->expedition(ng);
+	if(e != nil)
+		logmsg(e);
+	e = game->save(ng, savepath);
 	if(e != nil)
 		logmsg("autosave: "+e);
 	mode = TOWN;
