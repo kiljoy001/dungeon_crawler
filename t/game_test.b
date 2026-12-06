@@ -327,6 +327,14 @@ init(nil: ref Draw->Context, nil: list of string)
 		es := game->move(ge, 1, 0);
 		t.assert(es != nil && es.kind == Explore->ENCOUNTER,
 			"trail encounter fires");
+		ge.walk.x = 2;
+		ge.walk.y = 6;
+		ge.walk.facing = Explore->WEST;
+		es = game->move(ge, -1, 0);
+		t.assert(es != nil && es.kind == Explore->CHEST,
+			"trail alcove chest");
+		t.assertseq(es.item, "salve", "trail chest item");
+		t.assert(game->chest(ge, es.item) == nil, "take trail chest");
 		t.assert(game->returnTrail(ge) == nil, "return trail");
 		t.asserteq(ge.walk.f.rate, 0, "return trail is safe");
 	}

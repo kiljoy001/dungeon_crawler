@@ -583,8 +583,11 @@ trailfloor(seed, mode: int): (ref Explore->Floor, int, int, int, int)
 		calm = 5;
 		encs = ("briar-hound", 50) :: ("carrion-crow", 50) :: nil;
 	}
+	chests: list of (int, string);
+	if(mode == 0)
+		chests = (6*15 + 1, "salve") :: nil;
 	f := ref Explore->Floor(id, "The outside path", 0, 15, 9,
-		rate, calm, encs, "", nil, "", map, "grass",
+		rate, calm, encs, "", chests, "", map, "grass",
 		int 16rFFF0D0FF, 20, 4, 170, 12, seed);
 	return (f, sx, sy, ex, ey);
 }

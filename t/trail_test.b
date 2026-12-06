@@ -45,6 +45,7 @@ init(nil: ref Draw->Context, nil: list of string)
 	t.asserteq(int rows[sy][sx], 'E', "entrance");
 	t.asserteq(int rows[sy][1], 'H', "town gate");
 	t.asserteq(int rows[ey][ex], '>', "vault stairs");
+	t.asserteq(int rows[sy-1][1], 'T', "trail chest");
 	t.asserteq(reaches(rows, sx, sy, ex, ey), 1, "path connects");
 
 	(map2, sx2, sy2, ex2, ey2) := trail->generate(7, 15, 9, 0);

@@ -492,8 +492,9 @@ trail -> town**.
 
 - **The trail** is a generated outdoor floor (`trail`, depth 0) with a
   tree-walled winding path, grass material, a daylight ambient and no
-  encounters of its own on the way in.  `E` is the trail entrance and
-  `H` is the town gate
+  encounters of its own on the way in, plus a salve chest in a small
+  alcove behind the gate.  `E` is the trail entrance and `H` is the
+  town gate
   one step west of it; the far end is `>` on the outbound trail.
 - `Trail.generate(seed, 15, 9, mode)` carves the path from the run RNG
   and returns the map plus the entrance and far-end coordinates.  A new

@@ -85,9 +85,13 @@ generate(seed, w, h, mode: int): (string, int, int, int, int)
 	carve(grid, 1, starty);
 	grid[starty][startx] = int 'E';
 	grid[starty][1] = int 'H';
-	if(mode == 0)
+	if(mode == 0){
+		# A small side alcove behind the gate.
+		carve(grid, 1, starty - 1);
+		carve(grid, 2, starty - 1);
+		grid[starty - 1][1] = int 'T';
 		grid[endy][endx] = int '>';
-	else
+	}else
 		grid[endy][endx] = int '.';
 
 	out := "";
