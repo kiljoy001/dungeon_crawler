@@ -330,7 +330,7 @@ init(nil: ref Draw->Context, nil: list of string)
 
 		# Walk from beside the shop counter into the shop cell.
 		gth.walk.x = 2;
-		gth.walk.y = 5;
+		gth.walk.y = 1;
 		gth.walk.facing = Explore->EAST;
 		gs := game->move(gth, 1, 0);
 		t.assert(gs != nil && gs.kind == Explore->SHOP,
@@ -359,7 +359,7 @@ init(nil: ref Draw->Context, nil: list of string)
 		if(gtl != nil){
 			t.assertseq(gtl.walk.f.id, "town", "town reloaded");
 			t.asserteq(gtl.walk.x, 3, "town x kept");
-			t.asserteq(gtl.walk.y, 5, "town y kept");
+			t.asserteq(gtl.walk.y, 1, "town y kept");
 		}
 	}
 

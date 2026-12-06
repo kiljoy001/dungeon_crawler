@@ -507,20 +507,33 @@ drawprop(b: ref Draw9->Batch, p: ref Prop, x, y: int)
 		d9->rect(b, cx - cw/3, by - ch/2, cw/3, ch/2,
 			int 16r000000FF);
 	"shop" or "inn" =>
-		tw := 14 * s;
-		th := 10 * s;
-		d9->rect(b, cx - tw/2, by - th, tw, th,
-			int 16r6A4A2EFF);
-		d9->rect(b, cx - tw/2 - s, by - th, tw + 2*s,
-			2*s, int 16r9A4030FF);
-		d9->rect(b, cx - 2*s, by - 4*s, 4*s, 4*s,
+		tw := 56 * s;
+		th := 40 * s;
+		body := int 16r6A4A2EFF;
+		roof := int 16r9A4030FF;
+		if(p.kind == "inn")
+			roof = int 16r305080FF;
+		d9->rect(b, cx - tw/2, by - th, tw, th, body);
+		d9->rect(b, cx - tw/2 - 3*s, by - th, tw + 6*s,
+			4*s, roof);
+		d9->rect(b, cx - tw/2 - s, by - th - 4*s, tw + 2*s,
+			3*s, roof);
+		d9->rect(b, cx - tw/4, by - th - 7*s, tw/2,
+			3*s, roof);
+		d9->rect(b, cx - 6*s, by - 18*s, 12*s, 18*s,
 			int 16r2A1A10FF);
-		if(p.kind == "shop")
-			d9->text(b, cx - 12, by - th - 12, 1,
-				int 16rF0D080FF, "SHOP");
-		else
-			d9->text(b, cx - 10, by - th - 12, 1,
-				int 16rF0D080FF, "INN");
+		d9->rect(b, cx - tw/2 + 6*s, by - 26*s, 10*s,
+			8*s, int 16rE8C070FF);
+		d9->rect(b, cx + tw/2 - 16*s, by - 26*s, 10*s,
+			8*s, int 16rE8C070FF);
+		sign := "SHOP";
+		if(p.kind == "inn")
+			sign = "INN";
+		sw := len sign * 6;
+		d9->rect(b, cx - sw/2 - 3*s, by - th + 4*s,
+			sw + 6*s, 9*s, int 16r241810FF);
+		d9->text(b, cx - sw/2, by - th + 6*s, 1,
+			int 16rF0D080FF, sign);
 	"road" =>
 		tw := 16 * s;
 		d9->rect(b, cx - tw/2, by - 3*s, tw, 3*s,

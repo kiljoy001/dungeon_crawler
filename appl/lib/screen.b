@@ -595,7 +595,7 @@ townLayout(w, h, items: int): ref TownLayout
 	hh := clamp(h/14, 28, 44);
 	g := 10;
 	header := rect(0, 0, w, hh);
-	artH := clamp(h*26/100, 100, 210);
+	artH := clamp(h*22/100, 96, 190);
 	art := rect(g, hh + 8, w - 2*g, artH);
 	body := rect(g, art.y + art.h + 8, w - 2*g,
 		h - (art.y + art.h + 8) - 54);
@@ -606,7 +606,11 @@ townLayout(w, h, items: int): ref TownLayout
 	detail := rect(body.x + lw + 10, body.y, body.w - lw - 10,
 		body.h);
 	rows := array[items] of Rect;
-	rh := clamp(stock.h / items, 22, 38);
+	rh := stock.h / items;
+	if(rh < 14)
+		rh = 14;
+	if(rh > 38)
+		rh = 38;
 	for(i := 0; i < items; i++)
 		rows[i] = rect(stock.x, stock.y + i*rh, stock.w, rh - 2);
 	by := h - 44;
@@ -717,11 +721,14 @@ drawTown(b: ref d9->Batch, l: ref TownLayout, cat: ref Data->Catalog,
 	drawTownArt(b, l.art);
 	d9->rect(b, l.stock.x, l.stock.y, l.stock.w, l.stock.h, CARD);
 	d9->rect(b, l.detail.x, l.detail.y, l.detail.w, l.detail.h, CARD);
-	if(complete)
-		d9->text(b, 10, l.h - 74, 1, ACCENT,
+	my := l.detail.y + l.detail.h - 30;
+	if(complete){
+		d9->text(b, l.detail.x + 8, my, 1, ACCENT,
 			"Expedition complete.");
+		my += 14;
+	}
 	if(msg != "")
-		d9->text(b, 10, l.h - 60, 1, DIM, msg);
+		d9->text(b, l.detail.x + 8, my, 1, DIM, msg);
 	for(i := 0; i < len l.rows; i++){
 		it := pricedat(cat, i);
 		if(it == nil)
@@ -731,11 +738,20 @@ drawTown(b: ref d9->Batch, l: ref TownLayout, cat: ref Data->Catalog,
 			col = ACCENT;
 		d9->rect(b, l.rows[i].x, l.rows[i].y, l.rows[i].w,
 			l.rows[i].h, col);
-		drawItemIcon(b, l.rows[i].x + 4, l.rows[i].y + 4, 14, it);
-		d9->text(b, l.rows[i].x + 24, l.rows[i].y + 8, 1,
+		is := 14;
+		if(l.rows[i].h - 2 < is)
+			is = l.rows[i].h - 2;
+		if(is < 8)
+			is = 8;
+		iy := l.rows[i].y + (l.rows[i].h - is)/2;
+		ty := l.rows[i].y + (l.rows[i].h - 7)/2;
+		if(ty < l.rows[i].y + 2)
+			ty = l.rows[i].y + 2;
+		drawItemIcon(b, l.rows[i].x + 4, iy, is, it);
+		d9->text(b, l.rows[i].x + 24, ty, 1,
 			raritycolor(it.rarity), it.name);
 		d9->text(b, l.rows[i].x + l.rows[i].w - 72,
-			l.rows[i].y + 8, 1, FG,
+			ty, 1, FG,
 			string it.price + "g x" + string owned(bag, it.id));
 	}
 	it := pricedat(cat, selected);

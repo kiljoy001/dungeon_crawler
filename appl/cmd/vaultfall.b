@@ -234,15 +234,29 @@ stillmode()
 	walk: ref Explore->Walk;
 	sg: ref Game->State;
 	if(stillfloor != ""){
-		f := data->findfloor(cat, stillfloor);
-		if(f == nil){
-			sys->fprint(stderr, "still: no floor %s\n", stillfloor);
-			return;
-		}
-		walk = exploremod->new(apptofloor(f));
-		if(walk == nil){
-			sys->fprint(stderr, "still: bad floor %s\n", stillfloor);
-			return;
+		if(stillfloor == "town"){
+			(g, err) := game->newrun(cat, big 12345);
+			if(g == nil){
+				sys->fprint(stderr, "still: %s\n", err);
+				return;
+			}
+			if((err = game->entertown(g)) != nil){
+				sys->fprint(stderr, "still: town: %s\n", err);
+				return;
+			}
+			walk = g.walk;
+			sg = g;
+		}else{
+			f := data->findfloor(cat, stillfloor);
+			if(f == nil){
+				sys->fprint(stderr, "still: no floor %s\n", stillfloor);
+				return;
+			}
+			walk = exploremod->new(apptofloor(f));
+			if(walk == nil){
+				sys->fprint(stderr, "still: bad floor %s\n", stillfloor);
+				return;
+			}
 		}
 	}else{
 		(g, err) := game->newrun(cat, big 12345);

@@ -506,7 +506,7 @@ vault* (a boss floor).  Floor data is in `data/floors.tab`.
 The expedition loop is **town -> outside trail -> vault -> outside
 trail -> town**.
 
-- **The town is a static dungeon.**  Threshold is a fixed 13x9 stone
+- **The town is a static dungeon.**  Threshold is a fixed 13x7 stone
   floor drawn by the same first-person raycaster as the vault, not a
   menu and not a separate map mode.  It has one entrance (`E`), a shop
   counter (`S`), an inn (`R`) and a gate out (`G`).  Its encounter rate
@@ -2002,17 +2002,21 @@ deviations from the sections above, for review:
   with `scope=explore` and `owner=Bellringer`; the battle menu filters
   it out, the Party screen marks it owner-locked, and the Explore panel
   spends 15 PP to open town.  The waystone is the general item route.
-- **Town, trail and recall are wired.**  A new run opens in town; Set
-  out generates an outdoor `trail` and resets the expedition while
-  keeping party, bag and gold.  `H` returns to town, and `waystone`
-  uses the normal bag path with the special `recall` result.
-  The boss generates a return trail instead of ending at a menu.  Shop
-  stock is every priced item; sell value is `price/2`.
+- **Town, trail and recall are wired.**  A new run opens on the static
+  Threshold floor; its shop counter opens the priced overlay, its inn
+  rests the party for 8 gold, and its gate sets out on a fresh outdoor
+  `trail` (resetting the expedition while keeping party, bag and gold).
+  Townfolk encounters open a rumour instead of a battle.  `H` on the
+  trail returns to the town floor, and `waystone` uses the normal bag
+  path with the special `recall` result.  The boss generates a return
+  trail instead of ending at a menu.  Shop stock is every priced item;
+  sell value is `price/2`.  Generated loot is never shop stock.
 - **The view is wired into the live app.**  Explore draws the
   first-person viewport and automap, the D-pad sends forward/back/turn
   intents to `Game`, and the ticker posts to the main loop so torch
   flicker and dust animate at about 10 fps.  `-still=<path>` dumps one
-  draw9 batch for inspection; `-bench` reports composition time and
+  draw9 batch for inspection (`-floor=town` renders Threshold);
+  `-bench` reports composition time and
   bytes for 1024x600 and 600x1024.  Text labels are drawn by the app;
   the headless still rasteriser used during review skips them.
 - **Colour parsing is per nibble.**  A colour is eight hex digits; the
