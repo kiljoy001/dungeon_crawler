@@ -492,7 +492,8 @@ trail -> town**.
 
 - **The trail** is a generated outdoor floor (`trail`, depth 0) with a
   tree-walled winding path, grass material, a daylight ambient and no
-  encounter rolls.  `E` is the trail entrance and `H` is the town gate
+  encounters of its own on the way in.  `E` is the trail entrance and
+  `H` is the town gate
   one step west of it; the far end is `>` on the outbound trail.
 - `Trail.generate(seed, 15, 9, mode)` carves the path from the run RNG
   and returns the map plus the entrance and far-end coordinates.  A new
@@ -1700,9 +1701,10 @@ Remaining risks, not blocking the current headless work:
   and wide enough that the three floors do not look the same.  This is
   iterative, like art direction, but it is all numbers and code.
 
-- **Trail variety.**  The outdoor trail is one generated screen with no
-  encounter rolls; a longer trail and outdoor encounters are content
-  work.
+- **Trail variety.**  The outdoor trail is one generated screen; it
+  rolls the two vault starter enemies on the way in and is safe on the
+  way back.  More trail lengths and outdoor-specific enemies are
+  content work.
 - **Shop balance.**  Stock is every priced item, prices are static and
   sell value is half price; playtesting will tune the waystone and
   consumable prices.

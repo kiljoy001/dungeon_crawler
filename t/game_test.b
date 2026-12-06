@@ -316,6 +316,21 @@ init(nil: ref Draw->Context, nil: list of string)
 		t.asserteq(gt.run.complete, 1, "return trail keeps completion");
 	}
 
+	# The outbound trail rolls encounters; the return trail is safe.
+	(ge, ee) := game->newrun(cat, big 12);
+	t.assert(ge != nil && ee == nil, "new run for trail encounter");
+	if(ge != nil){
+		t.assert(game->expedition(ge) == nil, "trail encounters set up");
+		t.assert(ge.walk.f.rate > 0, "outbound rate");
+		ge.walk.f.rate = 100;
+		ge.walk.f.calm = 0;
+		es := game->move(ge, 1, 0);
+		t.assert(es != nil && es.kind == Explore->ENCOUNTER,
+			"trail encounter fires");
+		t.assert(game->returnTrail(ge) == nil, "return trail");
+		t.asserteq(ge.walk.f.rate, 0, "return trail is safe");
+	}
+
 	# Bellringer-only psycho recall.
 	(gk, ek) := game->newrunwith(cat, big 11,
 		"bellringer" :: "warden" :: "wayfarer" :: nil,
