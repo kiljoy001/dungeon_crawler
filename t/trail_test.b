@@ -37,23 +37,24 @@ init(nil: ref Draw->Context, nil: list of string)
 	}
 
 	t := testing->newT("trail");
-	(map, sx, sy, ex, ey) := trail->generate(7, 15, 9, 0);
+	(map, sx, sy, ex, ey) := trail->generate(7, 21, 15, 0);
 	rows := splitrows(map);
-	t.asserteq(len rows, 9, "row count");
+	t.asserteq(len rows, 15, "row count");
 	for(i := 0; i < len rows; i++)
-		t.asserteq(len rows[i], 15, "row width "+string i);
+		t.asserteq(len rows[i], 21, "row width "+string i);
 	t.asserteq(int rows[sy][sx], 'E', "entrance");
 	t.asserteq(int rows[sy][1], 'H', "town gate");
 	t.asserteq(int rows[ey][ex], '>', "vault stairs");
 	t.asserteq(int rows[sy-1][1], 'T', "trail chest");
+	t.assert(deadends(rows) > 4, "maze has dead ends");
 	t.asserteq(reaches(rows, sx, sy, ex, ey), 1, "path connects");
 
-	(map2, sx2, sy2, ex2, ey2) := trail->generate(7, 15, 9, 0);
+	(map2, sx2, sy2, ex2, ey2) := trail->generate(7, 21, 15, 0);
 	t.assertseq(map2, map, "same seed same path");
-	(map3, sx3, sy3, ex3, ey3) := trail->generate(8, 15, 9, 0);
+	(map3, sx3, sy3, ex3, ey3) := trail->generate(8, 21, 15, 0);
 	t.assert(map3 != map, "different seed different path");
 
-	(ret, rsx, rsy, rex, rey) := trail->generate(7, 15, 9, 1);
+	(ret, rsx, rsy, rex, rey) := trail->generate(7, 21, 15, 1);
 	rrows := splitrows(ret);
 	t.assert(int rrows[rey][rex] != '>', "return trail has no stairs");
 	t.asserteq(int rrows[rsy][rsx], 'E', "return entrance");
@@ -119,6 +120,26 @@ reaches(rows: array of string, sx, sy, ex, ey: int): int
 		}
 	}
 	return 0;
+}
+
+deadends(rows: array of string): int
+{
+	n := 0;
+	h := len rows;
+	w := len rows[0];
+	for(y := 1; y < h-1; y++)
+		for(x := 1; x < w-1; x++){
+			if(rows[y][x] == '#')
+				continue;
+			open := 0;
+			if(rows[y-1][x] != '#') open++;
+			if(rows[y+1][x] != '#') open++;
+			if(rows[y][x-1] != '#') open++;
+			if(rows[y][x+1] != '#') open++;
+			if(open == 1)
+				n++;
+		}
+	return n;
 }
 
 finish(t: ref T)

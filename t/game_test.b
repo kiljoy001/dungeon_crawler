@@ -328,7 +328,7 @@ init(nil: ref Draw->Context, nil: list of string)
 		t.assert(es != nil && es.kind == Explore->ENCOUNTER,
 			"trail encounter fires");
 		ge.walk.x = 2;
-		ge.walk.y = 6;
+		ge.walk.y = 12;
 		ge.walk.facing = Explore->WEST;
 		es = game->move(ge, -1, 0);
 		t.assert(es != nil && es.kind == Explore->CHEST,

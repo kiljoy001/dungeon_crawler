@@ -13,6 +13,9 @@ battlemod: Battle;
 flowmod: Flow;
 trailmod: Trail;
 
+TRAILW: con 21;
+TRAILH: con 15;
+
 inits()
 {
 	if(savemod == nil)
@@ -571,7 +574,7 @@ level(g: ref State, member, stat: int): int
 
 trailfloor(seed, mode: int): (ref Explore->Floor, int, int, int, int)
 {
-	(map, sx, sy, ex, ey) := trailmod->generate(seed, 15, 9, mode);
+	(map, sx, sy, ex, ey) := trailmod->generate(seed, TRAILW, TRAILH, mode);
 	id := "trail";
 	if(mode == 1)
 		id = "trail-return";
@@ -585,8 +588,9 @@ trailfloor(seed, mode: int): (ref Explore->Floor, int, int, int, int)
 	}
 	chests: list of (int, string);
 	if(mode == 0)
-		chests = (6*15 + 1, "salve") :: nil;
-	f := ref Explore->Floor(id, "The outside path", 0, 15, 9,
+		chests = ((TRAILH - 3)*TRAILW + 1, "salve") :: nil;
+	f := ref Explore->Floor(id, "The outside path", 0,
+		TRAILW, TRAILH,
 		rate, calm, encs, "", chests, "", map, "tree",
 		int 16rFFF0D0FF, 20, 4, 170, 12, seed, 1);
 	return (f, sx, sy, ex, ey);

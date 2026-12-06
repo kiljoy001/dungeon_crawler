@@ -495,14 +495,16 @@ trail -> town**.
 - **The trail** is a generated outdoor floor (`trail`, depth 0) drawn
   in the Sword of Vermilion travel style: a first-person dirt road under
   a blue sky, distant mountains, tree lines whose canopies leave sky
-  visible, and a daylight ambient.  It rolls its own encounters on the
+  visible, and a daylight ambient.  It is a **maze** like the vault:
+  forks, dead ends and a winding route to the far gate.  It rolls its own encounters on the
   way in, plus a salve chest in a small alcove behind the gate.  `E` is
   the trail entrance and `H` is the town gate one step west of it; the
   far end is `>` on the outbound trail.
-- `Trail.generate(seed, 15, 9, mode)` carves the path from the run RNG
-  and returns the map plus the entrance and far-end coordinates.  A new
-  expedition gets a fresh seed; the same seed and action script produce
-  the same trail.
+- `Trail.generate(seed, 21, 15, mode)` builds a **DFS maze** from the run
+  RNG, with forks and dead ends like a dungeon, then carves the town
+  gate (`H`), entrance (`E`), chest alcove (`T`) and vault gate (`>`).
+  A new expedition gets a fresh seed; the same seed and action script
+  produce the same maze.
 - Stepping on `H` returns to town: the app saves the run, sets the town
   screen and keeps the party, bag and gold.  Set out generates a new
   trail, resets HP/MP/PP, floors, steps and completion, and keeps the
@@ -1706,9 +1708,9 @@ Remaining risks, not blocking the current headless work:
   and wide enough that the three floors do not look the same.  This is
   iterative, like art direction, but it is all numbers and code.
 
-- **Trail variety.**  The outdoor trail is one generated screen; it
-  rolls the two outdoor enemies (`briar-hound`, `carrion-crow`) on the
-  way in and is safe on the way back.  More trail lengths and branches
+- **Trail variety.**  The outdoor trail is a 21x15 DFS maze; it rolls
+  the two outdoor enemies (`briar-hound`, `carrion-crow`) on the way in
+  and is safe on the way back.  More maze sizes and outdoor landmarks
   are content work.
 - **Shop balance.**  Stock is every priced item, prices are static and
   sell value is half price; playtesting will tune the waystone and

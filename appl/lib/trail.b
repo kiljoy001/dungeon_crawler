@@ -31,68 +31,62 @@ generate(seed, w, h, mode: int): (string, int, int, int, int)
 		for(x = 0; x < w; x++)
 			grid[y][x] = int '#';
 	}
-	startx := 2;
+	# Maze cells sit on odd coordinates x=3..w-2, y=1..h-2.
+	# The gate/entrance strip is at x=1/2 on the bottom row.
+	startx := 3;
 	starty := h - 2;
-	endx := w - 2;
-	endy := 1;
+	ex := 2;
+	ey := h - 2;
 	carve(grid, startx, starty);
-	carve(grid, endx, endy);
-
-	x = startx;
-	y = starty;
-	limit := w * h * 8;
-	for(i := 0; i < limit && (x != endx || y != endy); i++){
-		dx := 0;
-		dy := 0;
-		r := hash(seed, i, 1) % 100;
-		if(r < 65){
-			if(x < endx)
-				dx = 1;
-			else if(x > endx)
-				dx = -1;
-			else if(y > endy)
-				dy = -1;
-			else
-				dy = 1;
-		}else if(r < 80)
-			dx = 1;
-		else if(r < 90)
-			dx = -1;
-		else if(r < 96)
-			dy = 1;
-		else
-			dy = -1;
-		nx := x + dx;
-		ny := y + dy;
-		if(nx < 1 || nx > w - 2 || ny < 1 || ny > h - 2)
-			continue;
-		x = nx;
-		y = ny;
-		carve(grid, x, y);
-		if(hash(seed, i, 2) % 4 == 0)
-			carve(grid, x + 1, y);
-		if(hash(seed, i, 3) % 5 == 0)
-			carve(grid, x, y + 1);
+	stack := array[w*h] of int;
+	top := 0;
+	stack[0] = starty*w + startx;
+	counter := 0;
+	while(top >= 0){
+		idx := stack[top];
+		x = idx % w;
+		y = idx / w;
+		off := hash(seed, counter, 1) % 4;
+		counter++;
+		found := 0;
+		for(k := 0; k < 4; k++){
+			d := (off + k) % 4;
+			dx := 0;
+			dy := 0;
+			case d {
+			0 =>	dx = 2;
+			1 =>	dy = 2;
+			2 =>	dx = -2;
+			3 =>	dy = -2;
+			}
+			nx := x + dx;
+			ny := y + dy;
+			if(nx < 3 || nx > w - 2 || ny < 1 || ny > h - 2)
+				continue;
+			if(grid[ny][nx] != int '#')
+				continue;
+			carve(grid, (x + nx)/2, (y + ny)/2);
+			carve(grid, nx, ny);
+			top++;
+			stack[top] = ny*w + nx;
+			found = 1;
+			break;
+		}
+		if(!found)
+			top--;
 	}
-	# Fallback: an L-shaped path guarantees the entrance reaches
-	# the far end even if the walk folded into itself.
-	for(tx := startx; tx <= endx; tx++)
-		carve(grid, tx, starty);
-	for(ty := starty; ty >= endy; ty--)
-		carve(grid, endx, ty);
-
-	# Town gate one step west of the entrance.
-	carve(grid, 1, starty);
-	grid[starty][startx] = int 'E';
-	grid[starty][1] = int 'H';
-	if(mode == 0){
-		# A small side alcove behind the gate.
-		carve(grid, 1, starty - 1);
-		carve(grid, 2, starty - 1);
-		grid[starty - 1][1] = int 'T';
-		grid[endy][endx] = int '>';
-	}else
-		grid[endy][endx] = int '.';
+	# The town gate, entrance and a small chest alcove.
+	carve(grid, 1, ey);
+	carve(grid, 2, ey);
+	grid[ey][1] = int 'H';
+	grid[ey][2] = int 'E';
+	carve(grid, 2, ey - 1);
+	carve(grid, 1, ey - 1);
+	grid[ey - 1][1] = int 'T';
+	if(mode == 0)
+		grid[1][w - 2] = int '>';
+	else
+		grid[1][w - 2] = int '.';
 
 	out := "";
 	for(y = 0; y < h; y++){
@@ -103,5 +97,5 @@ generate(seed, w, h, mode: int): (string, int, int, int, int)
 		if(y < h - 1)
 			out += "\n";
 	}
-	return (out, startx, starty, endx, endy);
+	return (out, ex, ey, w - 2, 1);
 }
