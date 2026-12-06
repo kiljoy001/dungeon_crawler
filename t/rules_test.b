@@ -102,7 +102,7 @@ init(nil: ref Draw->Context, nil: list of string)
 
 	# Equipment adds, effects add, and temporary effects can be removed.
 	plate := ref Item("ward-plate", "Ward plate", "armor", "", "", "",
-		0, 0, 3, 0, 40, 0, 0, 2, 0, 0);
+		0, 0, 3, 0, 40, 0, 0, 2, 0, 0, "common", 0, 0, 0);
 	b := rules->itembonus(plate);
 	t.asserteq(b.willpower, 2, "item willpower bonus");
 	rules->addbonus(c, b);

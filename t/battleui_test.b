@@ -124,7 +124,7 @@ mkstate(class, ability: string): ref Game->State
 	battle->bagadd(b, "salve", 2);
 	st := battle->start(p, e, cat, b, rng->new(big 7));
 	f := flow->new(st);
-	return ref Game->State(cat, nil, nil, nil, st, f, nil);
+	return ref Game->State(cat, nil, nil, nil, st, f, nil, nil);
 }
 
 unitof(g: ref Game->State, side: int): int

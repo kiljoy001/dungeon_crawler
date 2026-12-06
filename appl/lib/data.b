@@ -168,6 +168,13 @@ shapeok(s: string): int
 	return 0;
 }
 
+itemrarity(s: string): string
+{
+	if(s == "")
+		return "common";
+	return s;
+}
+
 statok(s: string): int
 {
 	case s {
@@ -240,7 +247,9 @@ parseitem(e: ref Vtab->Entry): ref Rules->Item
 		parseint(vtab->get(e, "agility"), 0),
 		parseint(vtab->get(e, "willpower"), 0),
 		parseint(vtab->get(e, "charisma"), 0),
-		parseint(vtab->get(e, "intelligence"), 0));
+		parseint(vtab->get(e, "intelligence"), 0),
+		itemrarity(vtab->get(e, "rarity")), 0, 0,
+		parseint(vtab->get(e, "tier"), 0));
 }
 
 parselist(s: string): list of string
@@ -278,6 +287,38 @@ parseenemy(e: ref Vtab->Entry): ref Enemy
 		parseint(vtab->get(e, "boss"), 0), shape);
 }
 
+
+parseaffix(e: ref Vtab->Entry): ref Affix
+{
+	return ref Affix(vtab->get(e, "id"), vtab->get(e, "kind"),
+		vtab->get(e, "text"), vtab->get(e, "stat"),
+		parseint(vtab->get(e, "delta"), 0),
+		parseint(vtab->get(e, "scale"), 0),
+		parseint(vtab->get(e, "weight"), 0));
+}
+
+parserarity(e: ref Vtab->Entry): ref Rarity
+{
+	return ref Rarity(vtab->get(e, "id"), vtab->get(e, "text"),
+		parseint(vtab->get(e, "weight"), 0),
+		parseint(vtab->get(e, "affixes"), 0),
+		parseint(vtab->get(e, "mult"), 100),
+		parsehex(vtab->get(e, "color"), 0));
+}
+
+appendloot(l: list of ref Affix, a: ref Affix): list of ref Affix
+{
+	if(l == nil)
+		return a :: nil;
+	return hd l :: appendloot(tl l, a);
+}
+
+appendrarity(l: list of ref Rarity, r: ref Rarity): list of ref Rarity
+{
+	if(l == nil)
+		return r :: nil;
+	return hd l :: appendrarity(tl l, r);
+}
 
 appendfloor(l: list of ref Floor, f: ref Floor): list of ref Floor
 {
@@ -674,6 +715,41 @@ loadmaterialtext(cat: ref Catalog, materialtext: string):
 	return (cat, nil);
 }
 
+loadloottext(cat: ref Catalog, affixtext, raritytext: string):
+	(ref Catalog, string)
+{
+	inits();
+	if(cat == nil)
+		return (nil, "nil catalog");
+	if(len affixtext > 0){
+		at := vtab->parse(affixtext);
+		if(at == nil)
+			return (nil, "affixes: no schema");
+		cerr := requirecols(at, "affixes",
+			"id kind text stat delta scale weight");
+		if(cerr != nil)
+			return (nil, cerr);
+		for(el := at.entries; el != nil; el = tl el)
+			cat.affixes = appendloot(cat.affixes, parseaffix(hd el));
+	}
+	if(len raritytext > 0){
+		rt := vtab->parse(raritytext);
+		if(rt == nil)
+			return (nil, "rarities: no schema");
+		cerr := requirecols(rt, "rarities",
+			"id weight affixes mult color text");
+		if(cerr != nil)
+			return (nil, cerr);
+		for(el := rt.entries; el != nil; el = tl el)
+			cat.rarities = appendrarity(cat.rarities,
+				parserarity(hd el));
+	}
+	err := check(cat);
+	if(err != nil)
+		return (nil, err);
+	return (cat, nil);
+}
+
 loadtext(abilitytext, effecttext, itemtext, enemytext: string): (ref Catalog, string)
 {
 	inits();
@@ -692,7 +768,7 @@ loadtextfull(abilitytext, effecttext, itemtext, enemytext, floortext,
 		return (nil, "cannot load Sys or Vtab");
 
 	cat := ref Catalog(nil, nil, nil, nil, nil, nil, nil, nil, nil, nil,
-		nil);
+		nil, nil, nil);
 	at := vtab->parse(abilitytext);
 	et := vtab->parse(effecttext);
 	it := vtab->parse(itemtext);
@@ -835,6 +911,10 @@ loaddir(dir: string): (ref Catalog, string)
 	if(rume != nil) return (nil, rume);
 	(mat, mate) := readfile(d+"materials.tab");
 	if(mate != nil) return (nil, mate);
+	(afx, afxe) := readfile(d+"affixes.tab");
+	if(afxe != nil) return (nil, afxe);
+	(rar, rare) := readfile(d+"rarities.tab");
+	if(rare != nil) return (nil, rare);
 	(cat, err) := loadtextfull(ab, ef, it, en, fl, xc, cl, nm);
 	if(err != nil)
 		return (nil, err);
@@ -842,7 +922,11 @@ loaddir(dir: string): (ref Catalog, string)
 	(cat2, err) = loadnpctext(cat, npc, rum);
 	if(err != nil)
 		return (nil, err);
-	return loadmaterialtext(cat2, mat);
+	cat3: ref Catalog;
+	(cat3, err) = loadmaterialtext(cat2, mat);
+	if(err != nil)
+		return (nil, err);
+	return loadloottext(cat3, afx, rar);
 }
 
 dupcheck(seen: list of string, id, kind: string): string
@@ -897,6 +981,40 @@ check(cat: ref Catalog): string
 		if(duperr != nil)
 			return duperr;
 		seenids = id :: seenids;
+		it := hd ml;
+		if(it.tier < 0 || it.tier > 9)
+			return "item "+id+": tier out of range";
+		if(it.rarity == "")
+			return "item "+id+": empty rarity";
+	}
+	seenids = nil;
+	for(afl := cat.affixes; afl != nil; afl = tl afl){
+		a := hd afl;
+		if(a.id == "")
+			return "affix with empty id";
+		if(a.kind != "prefix" && a.kind != "suffix")
+			return "affix "+a.id+": bad kind";
+		if(a.stat != "power" && a.stat != "defense" && !statok(a.stat))
+			return "affix "+a.id+": bad stat";
+		if(a.weight <= 0)
+			return "affix "+a.id+": bad weight";
+		duperr = dupcheck(seenids, a.id, "affix");
+		if(duperr != nil)
+			return duperr;
+		seenids = a.id :: seenids;
+	}
+	seenids = nil;
+	for(rrl := cat.rarities; rrl != nil; rrl = tl rrl){
+		r := hd rrl;
+		if(r.id == "")
+			return "rarity with empty id";
+		if(r.weight <= 0 || r.affixes < 0 || r.affixes > 3 ||
+			r.mult <= 0)
+			return "rarity "+r.id+": bad values";
+		duperr = dupcheck(seenids, r.id, "rarity");
+		if(duperr != nil)
+			return duperr;
+		seenids = r.id :: seenids;
 	}
 	seenids = nil;
 	for(efl := cat.effects; efl != nil; efl = tl efl){
@@ -1036,7 +1154,7 @@ check(cat: ref Catalog): string
 				'T' =>	t++;
 				'>' =>	stairs++;
 				'B' =>	boss++;
-				'#' or '.' or '+' or '!' or '~' or 'H' =>
+				'#' or '.' or '+' or '!' or '~' or 'H' or 'X' or 'C' =>
 					;
 				* =>
 					return "floor "+f.id+": bad map character";
@@ -1090,7 +1208,7 @@ check(cat: ref Catalog): string
 		for(y = 0; y < f.height; y++){
 			row := getrow(rows, y);
 			for(x := 0; x < len row; x++)
-				if((row[x] == 'T' || row[x] == '!' || row[x] == '>' || row[x] == 'B') &&
+				if((row[x] == 'T' || row[x] == '!' || row[x] == '>' || row[x] == 'B' || row[x] == 'X' || row[x] == 'C') &&
 					!vis[y * f.width + x])
 					return "floor "+f.id+": unreachable special cell";
 		}

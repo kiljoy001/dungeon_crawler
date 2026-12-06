@@ -2,7 +2,7 @@ Explore: module
 {
 	PATH: con "/dis/lib/vault/explore.dis";
 
-	BLOCKED, MOVED, CHEST, FIXED, BOSS, STAIRS, ENCOUNTER, TOWN: con iota;
+	BLOCKED, MOVED, CHEST, FIXED, BOSS, STAIRS, ENCOUNTER, TOWN, EXIT: con iota;
 	NORTH, EAST, SOUTH, WEST: con iota;
 
 	Floor: adt

@@ -13,6 +13,7 @@ Game: module
 		battle: ref Battle->State;
 		flow: ref Flow->State;
 		bst: ref Explore->Step;
+		drops: list of string;
 	};
 
 	BAG_USE, BAG_EQUIP: con iota;
@@ -32,7 +33,7 @@ Game: module
 	buy:	fn(g: ref State, item: string): string;
 	sell:	fn(g: ref State, item: string): string;
 	expedition:	fn(g: ref State): string;
-	returnTrail:	fn(g: ref State): string;
+	returnTrail:	fn(g: ref State, complete: int): string;
 	recallskill:	fn(g: ref State): string;
 	menu:	fn(g: ref State, action, dir: string): (ref State, string);
 	equip:	fn(g: ref State, member: int, item: string): string;

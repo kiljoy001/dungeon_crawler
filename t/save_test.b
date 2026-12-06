@@ -81,7 +81,7 @@ init(nil: ref Draw->Context, nil: list of string)
 	rumors := ref Rumor("stair-warden", "the stair down",
 		"I saw it go down.", 4, 1) :: nil;
 	run := ref Run(big 9, state, 37, "upper-stair", 2, 1, 2, 12, 3, 0, 0, 0,
-		big 1830, party, bag, fstate :: nil, rumors);
+		big 1830, party, bag, fstate :: nil, nil, rumors);
 
 	# Encode and decode the whole run.
 	text := save->encode(run);

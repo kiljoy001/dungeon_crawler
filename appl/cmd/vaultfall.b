@@ -1057,12 +1057,29 @@ handlestep(g: ref Game->State, step: ref Explore->Step)
 			pushscreen(BATTLE);
 		else
 			logmsg(e);
+	}else if(step.kind == Explore->EXIT){
+		e := game->returnTrail(g, 0);
+		if(e != nil){
+			logmsg(e);
+		}else{
+			e = game->save(g, savepath);
+			if(e != nil)
+				logmsg("autosave: "+e);
+			logmsg("a way out.  The forest closes behind you.");
+			mode = EXPLORE;
+			screens = nil;
+		}
 	}else if(step.kind == Explore->TOWN){
 		gototown(g);
 	}else if(step.kind == Explore->CHEST){
 		e := game->chest(g, step.item);
 		if(e != nil){
 			logmsg(e);
+		}else if(g.drops != nil){
+			logmsg("found "+hd g.drops);
+			e = game->save(g, savepath);
+			if(e != nil)
+				logmsg("autosave: "+e);
 		}else{
 			it := data->finditem(cat, step.item);
 			name := step.item;
@@ -1265,7 +1282,7 @@ towncount(): int
 		return 0;
 	n := 0;
 	for(l := cat.items; l != nil; l = tl l)
-		if((hd l).price > 0)
+		if((hd l).price > 0 && (hd l).generated == 0)
 			n++;
 	return n;
 }
@@ -1275,7 +1292,7 @@ townitemat(n: int): string
 	if(cat == nil || n < 0)
 		return "";
 	for(l := cat.items; l != nil; l = tl l)
-		if((hd l).price > 0){
+		if((hd l).price > 0 && (hd l).generated == 0){
 			if(n == 0)
 				return (hd l).id;
 			n--;
@@ -1330,7 +1347,11 @@ townTap(g: ref Game->State, x, y, w, h: int)
 		if(e != nil)
 			townmsg = e;
 		else{
-			townmsg = "Bought "+id;
+			it := data->finditem(cat, id);
+			if(it != nil)
+				townmsg = "Bought "+it.name;
+			else
+				townmsg = "Bought "+id;
 			e = game->save(g, savepath);
 			if(e != nil)
 				townmsg += "  save: "+e;
@@ -1341,7 +1362,11 @@ townTap(g: ref Game->State, x, y, w, h: int)
 		if(e != nil)
 			townmsg = e;
 		else{
-			townmsg = "Sold "+id;
+			it := data->finditem(cat, id);
+			if(it != nil)
+				townmsg = "Sold "+it.name;
+			else
+				townmsg = "Sold "+id;
 			e = game->save(g, savepath);
 			if(e != nil)
 				townmsg += "  save: "+e;
@@ -1380,7 +1405,7 @@ finishbattle(g: ref Game->State)
 	res := game->endbattle(g);
 	if(res == Battle->VICTORY && g != nil && g.run != nil &&
 		g.run.complete){
-		e := game->returnTrail(g);
+		e := game->returnTrail(g, 1);
 		if(e != nil){
 			logmsg(e);
 			e = game->save(g, savepath);
@@ -1400,6 +1425,8 @@ finishbattle(g: ref Game->State)
 			logmsg("battle won");
 		else
 			logmsg("battle fled");
+		for(dl := g.drops; dl != nil; dl = tl dl)
+			logmsg("loot: "+hd dl);
 		e := game->save(g, savepath);
 		if(e != nil)
 			logmsg("autosave: "+e);

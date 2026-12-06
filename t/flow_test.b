@@ -110,7 +110,7 @@ init(nil: ref Draw->Context, nil: list of string)
 
 	# Healing cannot target a downed ally; revive can.
 	rev := ref Rules->Item("revive-tonic", "Revive tonic", "", "revive", "", "",
-		0, 0, 0, 1, 0, 0, 0, 0, 0, 0);
+		0, 0, 0, 1, 0, 0, 0, 0, 0, 0, "common", 0, 0, 0);
 	cat.items = rev :: cat.items;
 	st = fight2();
 	st.units[1].c.hp = 0;

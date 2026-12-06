@@ -31,6 +31,7 @@ Save: module
 		party: array of ref Member;
 		bag: list of (string, int);
 		floors: list of ref Explore->FloorState;
+		loot: list of ref Rules->Item;
 		rumors: list of ref Rumor;
 	};
 

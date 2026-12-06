@@ -29,7 +29,9 @@ The dungeon view follows the Phantasy Star I/II tradition: one grid
 cell per step, 90-degree turns, flat-shaded wall planes, a corner
 automap, and animated torchlight and dust.  The outside trail follows
 Sword of Vermilion: a first-person dirt road under sky and mountains,
-lined by trees, with its own encounters.  It is deliberately not a
+lined by trees, with its own encounters.  The approach is short and
+safe; the way back is a hard forest maze.  Loot follows Borderlands
+(without guns): generated bases, prefixes, suffixes and rarity tiers.  It is deliberately not a
 free-look 3D engine; movement and combat stay discrete so the rules and
 the save remain deterministic.
 
@@ -407,7 +409,9 @@ Map characters (data, validated at load):
 | `>` | stairs down (next floor) |
 | `E` | entrance / start cell |
 | `H` | town gate (trail only; stepping on it opens the town) |
+| `X` | way out: stepping on it generates the return forest maze |
 | `T` | chest: walk on to open once |
+| `C` | loot cache: walk on to generate a rarity item once |
 | `!` | fixed battle: walk on to fight once |
 | `B` | boss: battle starts on entry; floor boss |
 | `~` | blocked water (visual variety, not walkable) |
@@ -433,6 +437,9 @@ Rules:
   the floor state.  A floor has one fixed group, used by all `!` tiles.
 - `B` starts the boss battle immediately.  Victory on the final floor
   ends the run; no stairs are required there.
+- `X` is an exit back to town.  Stepping on it generates the hard
+  return maze and saves; it is not a victory and does not set
+  `complete`.
 - Fog: `seen` cells are remembered and drawn dim; cells within radius 3
   of the party are drawn bright.  v1 uses radius, not line of sight.
   The first-person view draws only the corridor ahead (view distance
@@ -492,6 +499,11 @@ vault* (a boss floor).  Floor data is in `data/floors.tab`.
 The expedition loop is **town -> outside trail -> vault -> outside
 trail -> town**.
 
+- **Outbound** is a short, safe 9x5 bend from the town gate to the
+  vault gate; it has no encounters and no chest.  **Return** is the
+  hard 21x15 forest maze, with encounters and a loot chest.  The
+  player reaches it through an `X` exit in the vault or by beating the
+  boss.  This keeps the approach easy and the escape dangerous.
 - **The trail** is a generated outdoor floor (`trail`, depth 0) drawn
   in the Sword of Vermilion travel style: a first-person dirt road under
   a blue sky, distant mountains, tree lines whose canopies leave sky
@@ -541,6 +553,7 @@ module/                 interfaces (public types only)
   material.m            procedural patterns, height field, derived normal
   room.m                room decor: torches, beams, dust, room seed
   trail.m               generated outside path, town gate, vault end
+  loot.m                rarity/affix loot generator
   creature.m            procedural battle silhouettes and idle motion
   save.m                run <-> libtab snapshot
   draw9.m               draw batch encoder, font, image upload/blit
@@ -550,7 +563,7 @@ module/                 interfaces (public types only)
 
 appl/lib/               implementations
   rng.b vtab.b rules.b data.b battle.b explore.b material.b room.b
-  creature.b trail.b save.b draw9.b input.b view.b ui.b
+  creature.b trail.b loot.b save.b draw9.b input.b view.b ui.b
 
 appl/cmd/
   vaultfall.b           main program, flags, run loop, animation ticker
@@ -564,12 +577,14 @@ data/                   game tables (checked in)
   floors.tab            grid + material, light, fog and room seed
   names.tab
   encounters.tab        fixed groups referenced by floors
-  materials.tab         stone, wood, metal, water, lava parameters
+  materials.tab         stone, wood, metal, water, lava, tree, dirt
+  affixes.tab           loot prefixes and suffixes
+  rarities.tab          loot rarity weights, affix counts and colours
 
 t/                      limbtest programs
   rng_test.b vtab_test.b rules_test.b data_test.b battle_test.b
   explore_test.b material_test.b room_test.b view_test.b creature_test.b
-  trail_test.b
+  trail_test.b loot_test.b
   save_test.b input_test.b ui_test.b
   golden/               golden event logs and, later, drawrec stills
 
@@ -1206,7 +1221,30 @@ id=upper-stair
   is planks and water with a cold blue light; the ash vault is riveted
   metal and lava with a red light.
 
-### 4.12 Loading and validation
+### 4.12 Loot tables
+
+Three small tables drive procedural gear:
+
+- `items.tab` rows with `tier=1..9` are loot bases: rust blade,
+  iron sword, war axe, ash blade, leather jerkin, chain hauberk, ember
+  charm, ward charm, dread charm.  Fixed consumables and the waystone
+  have `tier=0`.
+- `affixes.tab` rows are prefixes or suffixes with a stat, a base delta,
+  a per-level scale and a weight (Vicious, Keen, Warding, Ember, Dread,
+  "of the Warden", "of the Cistern", "of the Vault", ...).
+- `rarities.tab` rows set weight, affix count, stat multiplier and the
+  item-name colour: common, uncommon, rare, epic, legendary.
+
+`Loot.gen` picks a rarity by weight, a base at or below the level, then
+prefixes and suffixes.  The item's name is `prefix base suffix`, its
+power/defence are scaled by rarity, and its price grows with level and
+affix count.  Generated items are `Rules.Item` values appended to the
+catalog and to `Save.Run.loot`; the bag stores their ids.  A save reload
+re-adds them to the catalog.  Loot is not town stock; the shop skips
+`generated` items.  Chest loot cells (`C`) and enemy victories produce
+generated items; bosses force at least an epic.
+
+### 4.13 Loading and validation
 
 `vaultfall -check -data <dir>` loads every table, validates it and
 exits 0 or 1 with one error per line.  It checks:
@@ -1332,7 +1370,7 @@ budget check.
 | Create | Four calling cards; party size 3 (default) or 4; name cycling | tap card to toggle, tap name to cycle, Begin |
 | Explore | First-person viewport (dungeon or outdoor road), floor name, corner automap, party HUD (HP/MP/PP), D-pad, Party/Bag/Log/Recall/Menu buttons | tap D-pad (forward/back/turn); hold the viewport to inspect ahead or talk at the entrance; tap the automap's own cell to talk |
 | Party | Level, XP, five stats, derived values, equipment, abilities (locked shown with requirement) | tap member tabs; back closes |
-| Bag | Item list with counts and descriptions; equip/use | tap row; back closes |
+| Bag | Item list with counts, descriptions and rarity colours; equip/use | tap row; back closes |
 | Level up | Two points to allocate across the five stats | tap +; Done |
 | Battle | Procedural enemy silhouettes with HP, party row, order strip, command bar, log line | tap command → tap target; back cancels; hold enemy inspects |
 | Menu | Save, Load, New run, Quit | tap row; confirm destructive choices |
@@ -1583,6 +1621,7 @@ the step's report.
 | `view` | Centre ray at an adjacent wall; open corridor depth; four-facing rotation; side shading; strip coverage; billboard projection order and floor anchor; no strip outside the viewport; blocked cell leaves the view unchanged |
 | `material` | Each pattern's height field is deterministic per seed; mortar/seam/rivet placement; height and normal bounds; derived normal sign; wear/seed variation; bad pattern, colour and range rejection; shipped table loads |
 | `room` | Torches only on wall faces next to floor; same seed same decor; different seed differs; torch/beam/dust counts bounded; every floor material and light parameter resolves; dust and flicker stay on screen and in range |
+| `loot` | Forced and weighted rarities; base tier <= level; generated names/ids/stats/prices; same seed same item; no tables refuses; generated items survive save/load; town stock skips generated items |
 | `creature` | Every shape draws; same shape/seed/time is deterministic; time changes the silhouette; different shapes differ; a tiny box is inert |
 | `trail` | Generated trail dimensions, E/H/> placement, E-to-end connectivity, same-seed identity, different-seed variation, return mode without stairs |
 | `town` | Buy/sell price and bag/gold changes, insufficient gold, unknown/uncarried item refusal, expedition resets floors/HP while keeping party/bag/gold, waystone recall consumes one, return trail keeps completion |
@@ -1630,10 +1669,13 @@ The design is approved; steps 3 and 4 may interleave.
    material patterns and derived normals in the view, lighting and fog,
    procedural flame and dust, the procedural battle silhouettes and
    the animation ticker.  No image or model assets.
-8. **Town and the outside path.**  `trail` generation, the `H` town
-   gate, the town buy/sell screen, waystone recall, expedition reset
-   and the boss return trail.
-9. **Content and balance.**  Three floors, enemy and item set, XP and
+8. **Town and the outside path.**  Short outbound trail, hard return
+   forest maze, `X` dungeon exit, the `H` town gate, the town buy/sell
+   screen, waystone/recall chant, expedition reset and the boss return
+   trail.
+9. **Loot.**  Rarity/affix tables, generated melee/armour/charm bases,
+   enemy and cache drops, rarity colours, save/load of generated items.
+10. **Content and balance.**  Three floors, enemy and item set, XP and
    drop tuning, full playthrough, packaging as a Wada registry entry
    with its `.dis` and data tree.
 
@@ -1919,6 +1961,11 @@ deviations from the sections above, for review:
   save determinism are unchanged; the view and animation are
   presentation layers over the same `Explore.Walk` state.  No pixel
   art or model data is stored or shipped.
+- **Loot is procedural.**  `items.tab` rows with `tier>0` are bases;
+  `affixes.tab` and `rarities.tab` drive generated names, stats, prices
+  and colours.  Enemy victories roll drops, loot caches (`C`) generate
+  one item, bosses force epic, and generated items are stored in
+  `Save.Run.loot` and re-added to the catalog on load.
 - **The recall chant is wired.**  `recall-chant` is a psycho ability
   with `scope=explore` and `owner=Bellringer`; the battle menu filters
   it out, the Party screen marks it owner-locked, and the Explore panel

@@ -13,7 +13,7 @@ include "explore.m";
 	explore: Explore;
 	Walk: import explore;
 	Step: import explore;
-	BLOCKED, MOVED, CHEST, FIXED, BOSS, STAIRS, ENCOUNTER: import explore;
+	BLOCKED, MOVED, CHEST, FIXED, BOSS, STAIRS, ENCOUNTER, EXIT: import explore;
 	NORTH, EAST, SOUTH, WEST: import explore;
 
 include "data.m";
@@ -163,6 +163,15 @@ init(nil: ref Draw->Context, nil: list of string)
 	ret = explore->move(w, 0, 1, 12345);
 	t.asserteq(ret.kind, MOVED, "won fixed battle is one-shot");
 
+	w = explore->newat(fl, 1, 2);
+	ret = explore->move(w, 0, 1, 12345);
+	t.asserteq(ret.kind, CHEST, "loot cache trigger");
+	t.assertseq(ret.item, "loot", "loot cache item");
+
+	w = explore->newat(fl, 3, 5);
+	ret = explore->move(w, 1, 0, 12345);
+	t.asserteq(ret.kind, EXIT, "town exit trigger");
+
 	w = explore->newat(fl, 7, 4);
 	ret = explore->move(w, 0, 1, 12345);
 	t.asserteq(ret.kind, STAIRS, "stairs trigger");
@@ -192,7 +201,7 @@ init(nil: ref Draw->Context, nil: list of string)
 	# about the mechanism, not a lucky seed.
 	fl.rate = 100;
 	fl.calm = 0;
-	w = explore->newat(fl, 1, 2);
+	w = explore->newat(fl, 1, 4);
 	ret = explore->move(w, 0, 1, 54321);
 	t.asserteq(ret.kind, ENCOUNTER, "random encounter");
 	t.assert(ret.encounter != "", "encounter id");
@@ -200,8 +209,8 @@ init(nil: ref Draw->Context, nil: list of string)
 	t.asserteq(w.calm, 0, "encounter resets cooldown");
 
 	# Same seed and same moves choose the same encounter.
-	w = explore->newat(fl, 1, 2);
-	w2 := explore->newat(fl, 1, 2);
+	w = explore->newat(fl, 1, 4);
+	w2 := explore->newat(fl, 1, 4);
 	r1 := explore->move(w, 0, 1, 54321);
 	r2 := explore->move(w2, 0, 1, 54321);
 	t.assertseq(r1.encounter, r2.encounter, "deterministic encounter");

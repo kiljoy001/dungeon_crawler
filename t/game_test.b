@@ -70,7 +70,7 @@ init(nil: ref Draw->Context, nil: list of string)
 	st := rng->save(rs);
 	run := ref Save->Run(big 77, st, 0, fl.id, walk.x, walk.y,
 		walk.facing, walk.steps, walk.calm, 0, 0, 0, big 0,
-		party, nil, walk.state :: nil, nil);
+		party, nil, walk.state :: nil, nil, nil);
 	e := save->store(dir, run);
 	t.assert(e == nil, "store setup");
 
@@ -311,32 +311,50 @@ init(nil: ref Draw->Context, nil: list of string)
 
 		t.assertseq(game->use(gt, 0, "waystone"), "recall",
 			"waystone recalls");
-		t.assert(game->returnTrail(gt) == nil, "return trail");
+		t.assert(game->returnTrail(gt, 1) == nil, "return trail");
 		t.assertseq(gt.walk.f.id, "trail-return", "on return trail");
 		t.asserteq(gt.run.complete, 1, "return trail keeps completion");
 	}
 
-	# The outbound trail rolls encounters; the return trail is safe.
+	# The outbound approach is short and safe; the return maze is not.
 	(ge, ee) := game->newrun(cat, big 12);
 	t.assert(ge != nil && ee == nil, "new run for trail encounter");
 	if(ge != nil){
-		t.assert(game->expedition(ge) == nil, "trail encounters set up");
-		t.assert(ge.walk.f.rate > 0, "outbound rate");
+		t.assert(game->expedition(ge) == nil, "outbound trail set up");
+		t.asserteq(ge.walk.f.rate, 0, "outbound is safe");
+		t.assertseq(ge.walk.f.id, "trail", "outbound trail");
+		t.assert(game->returnTrail(ge, 1) == nil, "return maze");
+		t.assertseq(ge.walk.f.id, "trail-return", "return maze floor");
+		t.assert(ge.walk.f.rate > 0, "return maze rate");
 		ge.walk.f.rate = 100;
 		ge.walk.f.calm = 0;
+		ge.walk.x = 2;
+		ge.walk.y = 13;
+		ge.walk.facing = Explore->EAST;
 		es := game->move(ge, 1, 0);
 		t.assert(es != nil && es.kind == Explore->ENCOUNTER,
-			"trail encounter fires");
+			"return maze encounter fires");
 		ge.walk.x = 2;
 		ge.walk.y = 12;
 		ge.walk.facing = Explore->WEST;
 		es = game->move(ge, -1, 0);
 		t.assert(es != nil && es.kind == Explore->CHEST,
-			"trail alcove chest");
-		t.assertseq(es.item, "salve", "trail chest item");
-		t.assert(game->chest(ge, es.item) == nil, "take trail chest");
-		t.assert(game->returnTrail(ge) == nil, "return trail");
-		t.asserteq(ge.walk.f.rate, 0, "return trail is safe");
+			"maze alcove chest");
+		t.assertseq(es.item, "loot", "maze chest is loot");
+		t.assert(game->chest(ge, es.item) == nil, "take loot chest");
+		t.assert(ge.drops != nil, "loot drop name");
+		t.assert(ge.run.loot != nil, "loot record kept");
+		if(ge.run.loot != nil){
+			li := hd ge.run.loot;
+			t.assert(data->finditem(cat, li.id) != nil,
+				"loot item in catalog");
+			t.assert(game->save(ge, dir) == nil, "save loot");
+			(gl, el) := game->loadrun(cat, dir);
+			t.assert(gl != nil && el == nil, "load loot");
+			if(gl != nil)
+				t.assert(data->finditem(cat, li.id) != nil,
+					"loot survives reload");
+		}
 	}
 
 	# Bellringer-only psycho recall.

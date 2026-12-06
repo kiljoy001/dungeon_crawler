@@ -51,6 +51,18 @@ Data: module
 		truth: int;
 	};
 
+	Affix: adt
+	{
+		id, kind, text, stat: string;
+		delta, scale, weight: int;
+	};
+
+	Rarity: adt
+	{
+		id, text: string;
+		weight, affixes, mult, color: int;
+	};
+
 	Floor: adt
 	{
 		id, name: string;
@@ -78,6 +90,8 @@ Data: module
 		npcs: list of ref NPC;
 		rumors: list of ref RumorTemplate;
 		materials: list of ref Material->M;
+		affixes: list of ref Affix;
+		rarities: list of ref Rarity;
 	};
 
 	loadtext:	fn(abilities, effects, items, enemies: string): (ref Catalog, string);
@@ -86,6 +100,8 @@ Data: module
 	loadnpctext:	fn(cat: ref Catalog, npctext, rumorText: string):
 			(ref Catalog, string);
 	loadmaterialtext:	fn(cat: ref Catalog, materialtext: string):
+			(ref Catalog, string);
+	loadloottext:	fn(cat: ref Catalog, affixtext, raritytext: string):
 			(ref Catalog, string);
 	loaddir:	fn(dir: string): (ref Catalog, string);
 	check:	fn(cat: ref Catalog): string;

@@ -139,6 +139,14 @@ appendmember(a: array of ref Member, m: ref Member): array of ref Member
 	return n;
 }
 
+appendlootitem(l: list of ref Rules->Item, i: ref Rules->Item):
+	list of ref Rules->Item
+{
+	if(l == nil)
+		return i :: nil;
+	return hd l :: appendlootitem(tl l, i);
+}
+
 appendrumor(l: list of ref Rumor, r: ref Rumor): list of ref Rumor
 {
 	if(l == nil)
@@ -258,6 +266,31 @@ encode(r: ref Run): string
 		put(e, "bossdone", string f.bossdone);
 		tab.entries = appendentry(tab.entries, e);
 	}
+	for(ll := r.loot; ll != nil; ll = tl ll){
+		li := hd ll;
+		e := newentry();
+		put(e, "kind", "loot");
+		put(e, "id", li.id);
+		put(e, "name", li.name);
+		put(e, "slot", li.slot);
+		put(e, "use", li.use);
+		put(e, "stat", li.stat);
+		put(e, "text", li.text);
+		put(e, "power", string li.power);
+		put(e, "scale", string li.scale);
+		put(e, "defense", string li.defense);
+		put(e, "stackable", string li.stackable);
+		put(e, "price", string li.price);
+		put(e, "physical", string li.physical);
+		put(e, "agility", string li.agility);
+		put(e, "willpower", string li.willpower);
+		put(e, "charisma", string li.charisma);
+		put(e, "intelligence", string li.intelligence);
+		put(e, "rarity", li.rarity);
+		put(e, "generated", string li.generated);
+		put(e, "ilevel", string li.ilevel);
+		tab.entries = appendentry(tab.entries, e);
+	}
 	for(rl := r.rumors; rl != nil; rl = tl rl){
 		rr := hd rl;
 		e := newentry();
@@ -375,6 +408,32 @@ decode(text: string): (ref Run, string)
 				splitints(vtab->get(e, "cleared")),
 				atoi(vtab->get(e, "bossdone"))));
 	}
+	loot: list of ref Rules->Item;
+	for(l = tab.entries; l != nil; l = tl l){
+		e := hd l;
+		if(vtab->get(e, "kind") != "loot")
+			continue;
+		id := vtab->get(e, "id");
+		if(id == "")
+			return (nil, "save: bad loot entry");
+		loot = appendlootitem(loot,
+			ref Rules->Item(id, vtab->get(e, "name"),
+				vtab->get(e, "slot"), vtab->get(e, "use"),
+				vtab->get(e, "stat"), vtab->get(e, "text"),
+				atoi(vtab->get(e, "power")),
+				atoi(vtab->get(e, "scale")),
+				atoi(vtab->get(e, "defense")),
+				atoi(vtab->get(e, "stackable")),
+				atoi(vtab->get(e, "price")),
+				atoi(vtab->get(e, "physical")),
+				atoi(vtab->get(e, "agility")),
+				atoi(vtab->get(e, "willpower")),
+				atoi(vtab->get(e, "charisma")),
+				atoi(vtab->get(e, "intelligence")),
+				vtab->get(e, "rarity"),
+				atoi(vtab->get(e, "generated")),
+				atoi(vtab->get(e, "ilevel")), 0));
+	}
 	rumors: list of ref Rumor;
 	for(l = tab.entries; l != nil; l = tl l){
 		e := hd l;
@@ -415,7 +474,7 @@ decode(text: string): (ref Run, string)
 		atoi(vtab->get(meta, "complete")),
 		trailseed, trailmode,
 		big vtab->get(meta, "playtime"),
-		party, bag, floors, rumors), nil);
+		party, bag, floors, loot, rumors), nil);
 }
 
 # ---- files --------------------------------------------------------

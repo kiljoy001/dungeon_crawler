@@ -22,7 +22,10 @@ generate(seed, w, h, mode: int): (string, int, int, int, int)
 {
 	if(w < 9)
 		w = 9;
-	if(h < 7)
+	if(mode == 0){
+		if(h < 5)
+			h = 5;
+	}else if(h < 7)
 		h = 7;
 	grid := array[h] of array of int;
 	x, y: int;
@@ -30,6 +33,28 @@ generate(seed, w, h, mode: int): (string, int, int, int, int)
 		grid[y] = array[w] of int;
 		for(x = 0; x < w; x++)
 			grid[y][x] = int '#';
+	}
+	if(mode == 0){
+		# Short, safe approach: a bend from the gate to the vault.
+		carve(grid, 1, 3);
+		carve(grid, 2, 3);
+		for(x = 2; x <= 7; x++)
+			carve(grid, x, 3);
+		for(y = 1; y <= 3; y++)
+			carve(grid, 7, y);
+		grid[3][1] = int 'H';
+		grid[3][2] = int 'E';
+		grid[1][7] = int '>';
+		out0 := "";
+		for(y = 0; y < h; y++){
+			rb0 := array[w] of byte;
+			for(x = 0; x < w; x++)
+				rb0[x] = byte grid[y][x];
+			out0 += string rb0;
+			if(y < h - 1)
+				out0 += "\n";
+		}
+		return (out0, 2, 3, 7, 1);
 	}
 	# Maze cells sit on odd coordinates x=3..w-2, y=1..h-2.
 	# The gate/entrance strip is at x=1/2 on the bottom row.

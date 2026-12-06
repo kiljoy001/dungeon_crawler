@@ -58,7 +58,7 @@ bagLayout(w, h, items: int): ref BagLayout
 	if(w < 1) w = 1;
 	if(h < 1) h = 1;
 	if(items < 1) items = 1;
-	if(items > 10) items = 10;
+	if(items > 16) items = 16;
 	hh := clamp(h/14, 28, 44);
 	g := 10;
 	header := rect(0, 0, w, hh);
@@ -78,6 +78,16 @@ bagLayout(w, h, items: int): ref BagLayout
 		equip[i] = rect(detail.x + 8, ey + i*34, detail.w - 16, 28);
 	use := rect(detail.x + 8, detail.y + 76, 80, 28);
 	return ref BagLayout(w, h, header, body, entries, detail, rows, equip, use);
+}
+
+itemname(cat: ref Data->Catalog, id: string): string
+{
+	if(id == "")
+		return "";
+	it := datamod->finditem(cat, id);
+	if(it == nil)
+		return id;
+	return it.name;
 }
 
 drawBag(b: ref d9->Batch, l: ref BagLayout, bag: list of (string, int),
@@ -107,7 +117,10 @@ drawBag(b: ref d9->Batch, l: ref BagLayout, bag: list of (string, int),
 			selitem = id;
 		}
 		d9->rect(b, l.rows[i].x, l.rows[i].y, l.rows[i].w, l.rows[i].h, col);
-		d9->text(b, l.rows[i].x + 6, l.rows[i].y + 8, 1, FG,
+		icol := FG;
+		if(it != nil)
+			icol = raritycolor(it.rarity);
+		d9->text(b, l.rows[i].x + 6, l.rows[i].y + 8, 1, icol,
 			name + "  x" + string n);
 		i++;
 	}
@@ -125,9 +138,9 @@ drawBag(b: ref d9->Batch, l: ref BagLayout, bag: list of (string, int),
 		party[member] != nil && party[member].c != nil){
 		c := party[member].c;
 		labels := array[3] of string;
-		labels[0] = "WEAPON " + c.weapon;
-		labels[1] = "ARMOR " + c.armor;
-		labels[2] = "CHARM " + c.charm;
+		labels[0] = "WEAPON " + itemname(cat, c.weapon);
+		labels[1] = "ARMOR " + itemname(cat, c.armor);
+		labels[2] = "CHARM " + itemname(cat, c.charm);
 		for(i = 0; i < 3; i++){
 			d9->rect(b, l.equip[i].x, l.equip[i].y, l.equip[i].w,
 				l.equip[i].h, DIM);
@@ -287,11 +300,11 @@ drawParty(b: ref d9->Batch, l: ref PartyLayout,
 		"SPD " + string rulesmod->speed(effstats(c)) +
 		"  GUILE " + string rulesmod->guile(effstats(c)));
 	d9->text(b, l.body.x + 4, l.body.y + 208, 1, FG,
-		"WEAPON " + c.weapon);
+		"WEAPON " + itemname(cat, c.weapon));
 	d9->text(b, l.body.x + 4, l.body.y + 224, 1, FG,
-		"ARMOR " + c.armor);
+		"ARMOR " + itemname(cat, c.armor));
 	d9->text(b, l.body.x + 4, l.body.y + 240, 1, FG,
-		"CHARM " + c.charm);
+		"CHARM " + itemname(cat, c.charm));
 
 	drawBar(b, l.hpbar, c.hp, rulesmod->charmaxhp(c), HPCOL,
 		"HP " + string c.hp + "/" + string rulesmod->charmaxhp(c));
@@ -562,12 +575,23 @@ tapLevel(l: ref LevelLayout, x, y: int): ref LevelAction
 	return nil;
 }
 
+raritycolor(r: string): int
+{
+	case r {
+	"uncommon" =>	return int 16r60C060FF;
+	"rare" =>	return int 16r5090E0FF;
+	"epic" =>	return int 16rB070D0FF;
+	"legendary" =>	return int 16rE09040FF;
+	}
+	return FG;
+}
+
 townLayout(w, h, items: int): ref TownLayout
 {
 	if(w < 1) w = 1;
 	if(h < 1) h = 1;
 	if(items < 1) items = 1;
-	if(items > 10) items = 10;
+	if(items > 16) items = 16;
 	hh := clamp(h/14, 28, 44);
 	g := 10;
 	header := rect(0, 0, w, hh);
@@ -597,7 +621,7 @@ pricedat(cat: ref Data->Catalog, n: int): ref Rules->Item
 	if(cat == nil || n < 0)
 		return nil;
 	for(l := cat.items; l != nil; l = tl l)
-		if((hd l).price > 0){
+		if((hd l).price > 0 && (hd l).generated == 0){
 			if(n == 0)
 				return hd l;
 			n--;

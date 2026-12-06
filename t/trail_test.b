@@ -37,29 +37,33 @@ init(nil: ref Draw->Context, nil: list of string)
 	}
 
 	t := testing->newT("trail");
-	(map, sx, sy, ex, ey) := trail->generate(7, 21, 15, 0);
+	# Outbound: a short, safe approach.
+	(map, sx, sy, ex, ey) := trail->generate(7, 9, 5, 0);
 	rows := splitrows(map);
-	t.asserteq(len rows, 15, "row count");
+	t.asserteq(len rows, 5, "short row count");
 	for(i := 0; i < len rows; i++)
-		t.asserteq(len rows[i], 21, "row width "+string i);
-	t.asserteq(int rows[sy][sx], 'E', "entrance");
-	t.asserteq(int rows[sy][1], 'H', "town gate");
-	t.asserteq(int rows[ey][ex], '>', "vault stairs");
-	t.asserteq(int rows[sy-1][1], 'T', "trail chest");
-	t.assert(deadends(rows) > 4, "maze has dead ends");
-	t.asserteq(reaches(rows, sx, sy, ex, ey), 1, "path connects");
+		t.asserteq(len rows[i], 9, "short row width "+string i);
+	t.asserteq(int rows[sy][sx], 'E', "short entrance");
+	t.asserteq(int rows[sy][1], 'H', "short town gate");
+	t.asserteq(int rows[ey][ex], '>', "short vault stairs");
+	t.asserteq(reaches(rows, sx, sy, ex, ey), 1, "short path connects");
+	(map2, sx2, sy2, ex2, ey2) := trail->generate(7, 9, 5, 0);
+	t.assertseq(map2, map, "short path is fixed");
 
-	(map2, sx2, sy2, ex2, ey2) := trail->generate(7, 21, 15, 0);
-	t.assertseq(map2, map, "same seed same path");
-	(map3, sx3, sy3, ex3, ey3) := trail->generate(8, 21, 15, 0);
-	t.assert(map3 != map, "different seed different path");
-
+	# Return: the forest maze.
 	(ret, rsx, rsy, rex, rey) := trail->generate(7, 21, 15, 1);
 	rrows := splitrows(ret);
+	t.asserteq(len rrows, 15, "maze row count");
+	for(i2 := 0; i2 < len rrows; i2++)
+		t.asserteq(len rrows[i2], 21, "maze row width "+string i2);
 	t.assert(int rrows[rey][rex] != '>', "return trail has no stairs");
 	t.asserteq(int rrows[rsy][rsx], 'E', "return entrance");
 	t.asserteq(reaches(rrows, rsx, rsy, rex, rey), 1,
 		"return path connects");
+	t.assert(deadends(rrows) > 4, "maze has dead ends");
+	t.asserteq(int rrows[rsy-1][1], 'T', "maze chest");
+	(ret2, rx2, ry2, rx3, ry3) := trail->generate(8, 21, 15, 1);
+	t.assert(ret2 != ret, "different seed different maze");
 
 	finish(t);
 }

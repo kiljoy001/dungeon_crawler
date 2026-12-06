@@ -343,6 +343,8 @@ props(s: ref Scene, w: ref Explore->Walk, npcid: string):
 			index := y * w.f.width + x;
 			kind := "";
 			case cell {
+			'C' =>
+				kind = "chest";
 			'T' =>
 				if(opened(w, index))
 					kind = "chest-open";
@@ -355,6 +357,8 @@ props(s: ref Scene, w: ref Explore->Walk, npcid: string):
 					kind = "stairs";
 			'H' =>
 				kind = "town";
+			'X' =>
+				kind = "exit";
 			'!' =>
 				if(!cleared(w, index))
 					kind = "guardian";
@@ -478,6 +482,15 @@ drawprop(b: ref Draw9->Batch, p: ref Prop, x, y: int)
 		for(i := 0; i < 3; i++)
 			d9->rect(b, cx - 8*s, by - (i+1)*3*s,
 				16*s, 3*s, STAIR);
+	"exit" =>
+		cw := 12 * s;
+		ch := 9 * s;
+		d9->rect(b, cx - cw/2, by - ch, cw, ch,
+			int 16r201810FF);
+		d9->rect(b, cx - cw/2 - s, by - ch - s, cw + 2*s,
+			s, int 16r9A7A40FF);
+		d9->rect(b, cx - cw/4, by - ch/2, cw/2, ch/2,
+			int 16rF0C060FF);
 	"cave" =>
 		cw := 14 * s;
 		ch := 10 * s;
@@ -1012,7 +1025,7 @@ automap(b: ref Draw9->Batch, x, y, w, h: int, walk: ref Explore->Walk)
 				colr = MAPWALL;
 			'+' =>
 				colr = MAPDOOR;
-			'>' or 'T' or '!' or 'B' or 'H' =>
+			'>' or 'T' or '!' or 'B' or 'H' or 'X' or 'C' =>
 				colr = MAPFEAT;
 			}
 			d9->rect(b, mx + xx*cell, my + yy*cell,

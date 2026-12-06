@@ -2,6 +2,8 @@ implement Game;
 
 include "game.m";
 
+include "loot.m";
+
 include "trail.m";
 
 savemod: Save;
@@ -12,6 +14,7 @@ rulesmod: Rules;
 battlemod: Battle;
 flowmod: Flow;
 trailmod: Trail;
+lootmod: Loot;
 
 TRAILW: con 21;
 TRAILH: con 15;
@@ -34,6 +37,8 @@ inits()
 		flowmod = load Flow Flow->PATH;
 	if(trailmod == nil)
 		trailmod = load Trail Trail->PATH;
+	if(lootmod == nil)
+		lootmod = load Loot Loot->PATH;
 }
 
 tofloor(f: ref Data->Floor): ref Explore->Floor
@@ -81,6 +86,11 @@ loadrun(cat: ref Data->Catalog, dir: string): (ref State, string)
 		return (nil, err);
 	if(run == nil)
 		return (nil, "game: no run");
+	for(ll := run.loot; ll != nil; ll = tl ll){
+		li := hd ll;
+		if(datamod->finditem(cat, li.id) == nil)
+			cat.items = li :: cat.items;
+	}
 	rng := rngmod->restore(run.rng);
 	if(rng == nil)
 		return (nil, "game: bad rng");
@@ -105,7 +115,7 @@ loadrun(cat: ref Data->Catalog, dir: string): (ref State, string)
 			run.steps, run.calmsteps);
 	if(walk == nil)
 		return (nil, "game: bad floor state");
-	return (ref State(cat, run, walk, rng, nil, nil, nil), nil);
+	return (ref State(cat, run, walk, rng, nil, nil, nil, nil), nil);
 }
 
 appendstr(l: list of string, s: string): list of string
@@ -220,8 +230,8 @@ newrunwith(cat: ref Data->Catalog, seed: big,
 	bag = bagadd(bag, "waystone", 1);
 	run := ref Save->Run(seed, rngmod->save(rng), 0, fl.id,
 		walk.x, walk.y, walk.facing, walk.steps, walk.calm, 0, 0, 0,
-		big 0, party, bag, walk.state :: nil, nil);
-	return (ref State(cat, run, walk, rng, nil, nil, nil), nil);
+		big 0, party, bag, walk.state :: nil, nil, nil);
+	return (ref State(cat, run, walk, rng, nil, nil, nil, nil), nil);
 }
 
 bagid(bag: list of (string, int), index: int): string
@@ -499,6 +509,31 @@ endbattle(g: ref State): int
 			g.run.complete = 1;
 		}
 	}
+	g.drops = nil;
+	if(res == Battle->VICTORY){
+		for(i := 0; i < len g.battle.units; i++){
+			u := g.battle.units[i];
+			if(u == nil || u.side != Battle->ENEMY)
+				continue;
+			chance := 20;
+			if(u.boss)
+				chance = 100;
+			if(rngmod->range(g.rng, 100) >= chance)
+				continue;
+			level := 1;
+			if(g.walk != nil && g.walk.f != nil &&
+				g.walk.f.depth > 1)
+				level = g.walk.f.depth;
+			forced := "";
+			if(u.boss)
+				forced = "epic";
+			li := genloot(g, level, forced);
+			if(li != nil){
+				g.run.bag = bagadd(g.run.bag, li.id, 1);
+				g.drops = appendstr(g.drops, li.name);
+			}
+		}
+	}
 	g.battle = nil;
 	g.flow = nil;
 	g.bst = nil;
@@ -551,13 +586,37 @@ turn(g: ref State, d: int): int
 	return facing;
 }
 
+genloot(g: ref State, level: int, forced: string): ref Rules->Item
+{
+	if(g == nil || g.run == nil || g.rng == nil)
+		return nil;
+	li := lootmod->gen(g.cat, g.rng, level, forced);
+	if(li == nil)
+		return nil;
+	g.run.loot = li :: g.run.loot;
+	g.cat.items = li :: g.cat.items;
+	return li;
+}
+
 chest(g: ref State, item: string): string
 {
 	inits();
 	if(g == nil || g.run == nil)
 		return "game: no run";
-	if(item == "")
+	g.drops = nil;
+	if(item == "" )
 		return "game: empty chest";
+	if(item == "loot"){
+		level := 1;
+		if(g.walk != nil && g.walk.f != nil && g.walk.f.depth > 1)
+			level = g.walk.f.depth;
+		li := genloot(g, level, "");
+		if(li == nil)
+			return "game: no loot available";
+		g.run.bag = bagadd(g.run.bag, li.id, 1);
+		g.drops = li.name :: nil;
+		return nil;
+	}
 	g.run.bag = bagadd(g.run.bag, item, 1);
 	return nil;
 }
@@ -574,23 +633,28 @@ level(g: ref State, member, stat: int): int
 
 trailfloor(seed, mode: int): (ref Explore->Floor, int, int, int, int)
 {
-	(map, sx, sy, ex, ey) := trailmod->generate(seed, TRAILW, TRAILH, mode);
+	w := TRAILW;
+	h := TRAILH;
+	if(mode == 0){
+		w = 9;
+		h = 5;
+	}
+	(map, sx, sy, ex, ey) := trailmod->generate(seed, w, h, mode);
 	id := "trail";
 	if(mode == 1)
 		id = "trail-return";
 	rate := 0;
 	calm := 0;
 	encs: list of (string, int);
-	if(mode == 0){
-		rate = 8;
+	chests: list of (int, string);
+	if(mode == 1){
+		rate = 10;
 		calm = 5;
 		encs = ("briar-hound", 50) :: ("carrion-crow", 50) :: nil;
+		chests = ((h - 3)*w + 1, "loot") :: nil;
 	}
-	chests: list of (int, string);
-	if(mode == 0)
-		chests = ((TRAILH - 3)*TRAILW + 1, "salve") :: nil;
 	f := ref Explore->Floor(id, "The outside path", 0,
-		TRAILW, TRAILH,
+		w, h,
 		rate, calm, encs, "", chests, "", map, "tree",
 		int 16rFFF0D0FF, 20, 4, 170, 12, seed, 1);
 	return (f, sx, sy, ex, ey);
@@ -631,7 +695,7 @@ expedition(g: ref State): string
 	return nil;
 }
 
-returnTrail(g: ref State): string
+returnTrail(g: ref State, complete: int): string
 {
 	inits();
 	if(g == nil || g.run == nil || g.rng == nil)
@@ -645,7 +709,7 @@ returnTrail(g: ref State): string
 		return "game: cannot make the return trail";
 	exploremod->faceopen(w);
 	g.walk = w;
-	g.run.complete = 1;
+	g.run.complete = complete;
 	sync(g);
 	return nil;
 }
