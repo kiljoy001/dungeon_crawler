@@ -402,12 +402,15 @@ beginrun()
 	(ng, err) := game->newrunwith(cat, seed, callings, names);
 	if(ng == nil){
 		logmsg(err);
+		sys->fprint(stderr, "vaultfall: beginrun: %s\n", err);
 		return;
 	}
 	nextgame = ng;
 	e := game->entertown(ng);
-	if(e != nil)
+	if(e != nil){
 		logmsg(e);
+		sys->fprint(stderr, "vaultfall: beginrun: town: %s\n", e);
+	}
 	e = game->save(ng, savepath);
 	if(e != nil)
 		logmsg("autosave: "+e);

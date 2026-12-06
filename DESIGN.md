@@ -1470,6 +1470,26 @@ There is no text entry, so names cycle from the names table.
 - A device pass on the goyave tablet checks touch targets, hold
   behavior, portrait/landscape rotation and resume after pause.
 
+### 5.6 WebGPU host
+
+The browser demo runs the same 64-bit `.dis` modules in DisVM (WASM)
+and presents their draw9 batches through the WebGPU compositor.  The
+Limbo program is unchanged: it opens `/dev/draw/new`, writes batches to
+`/dev/draw/<id>/data`, and blocks on `/dev/mouse`, all served as 9P
+mounts.  The host has two rules that matter to the game:
+
+- The 9P device server dispatches `Tread` requests concurrently.  A
+  blocking `/dev/mouse` read must not starve draw-batch writes; the
+  writes are serialised only at the reply stream.
+- The draw9 `L` line wire format is `p0, p1, end0, end1, radius, src,
+  sp`.  The encoder previously wrote `p0, p1, p0, p1`, which the host
+  codec rejected once the explore view actually drew lines.
+
+The WebGPU target keeps a CPU draw9 surface authoritative and replays
+supported rectangles as textures; text, lines and unsupported ops fall
+back to the CPU-composed frame.  A headless browser without a GPU
+adapter uses the same path on the 2D canvas.
+
 ---
 
 ## 6. Determinism and the RNG
@@ -1830,8 +1850,9 @@ deviations from the sections above, for review:
   built-in 5x7 table is used to emit `d`/rectangle commands, and the
   font covers a practical ASCII subset with `?` fallback.  The `l`/`s`
   atlas optimisation and the actual wm9 pixel check remain for the live
-  UI step.  `line` uses the draw9 `L` command; its bytes are tested but
-  have not yet been rendered by draw9d/drawrec.
+  UI step.  `line` uses the draw9 `L` command with the protocol fields
+  `p0, p1, end0, end1, radius, src, sp`; the WebGPU host renders it, and
+  the earlier duplicated-point encoding has been removed.
 - **Layout covers the live screens.**  Title, Explore, Create, Party,
   Bag, Log, Level up, Battle, Menu and Confirm have layouts and hit
   tests; the 1024x600, 600x1024 and 800x500 invariants are tested

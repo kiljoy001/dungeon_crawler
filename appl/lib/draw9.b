@@ -163,8 +163,8 @@ line(b: ref Batch, x0, y0, x1, y1, radius, color: int)
 	o = put32(buf, o, 0);		# dst
 	o = putpoint(buf, o, x0, y0);
 	o = putpoint(buf, o, x1, y1);
-	o = putpoint(buf, o, x0, y0);
-	o = putpoint(buf, o, x1, y1);
+	o = put32(buf, o, 0);		# end0
+	o = put32(buf, o, 0);		# end1
 	o = put32(buf, o, radius);
 	o = put32(buf, o, 1);		# src
 	o = putpoint(buf, o, 0, 0);
