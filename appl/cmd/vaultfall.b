@@ -51,6 +51,8 @@ stillfacing: int;
 stillbattle: int;
 stilltown: int;
 stilltrail: int;
+use3d: int;
+scenefd: ref Sys->FD;
 mode: int;
 screens: list of int;
 bagsel: int;
@@ -146,6 +148,8 @@ init(nil: ref Draw->Context, args: list of string)
 			stilltown = 1;
 		else if(a == "-trail")
 			stilltrail = 1;
+		else if(a == "-3d")
+			use3d = 1;
 		else if(len a > 8 && a[0:8] == "-facing=")
 			stillfacing = facecode(a[8:]);
 		else if(len a > 6 && a[0:6] == "-data=")
@@ -949,6 +953,9 @@ run(g: ref Game->State)
 	}
 	datafd := sys->open(sys->sprint("/dev/draw/%d/data", id), Sys->OWRITE);
 	mouse := sys->open("/dev/mouse", Sys->OREAD);
+	if(use3d)
+		scenefd = sys->open(sys->sprint("/dev/draw/%d/scene", id),
+			Sys->OWRITE);
 	if(datafd == nil || mouse == nil){
 		sys->fprint(stderr, "vaultfall: device: %r\n");
 		return;
@@ -1555,6 +1562,36 @@ uistrip(g: ref Game->State): array of ref Ui->Member
 	return a;
 }
 
+writescene(w: ref Explore->Walk)
+{
+	if(scenefd == nil || w == nil || w.f == nil)
+		return;
+	kind := "dungeon";
+	if(w.f.id == "town")
+		kind = "town";
+	else if(w.f.outdoor)
+		kind = "trail";
+	yaw := 0;
+	case w.facing {
+	Explore->NORTH =>	yaw = 0;
+	Explore->EAST =>	yaw = 1571;
+	Explore->SOUTH =>	yaw = 3142;
+	Explore->WEST =>	yaw = -1571;
+	}
+	cx := w.x*1000 + 500;
+	cz := w.y*1000 + 500;
+	text := sys->sprint("kind %s\nmap %d %d\n",
+		kind, w.f.width, w.f.height);
+	for(y := 0; y < len w.rows; y++)
+		text += "row " + w.rows[y] + "\n";
+	text += sys->sprint("camera %d 1600 %d %d 0\n", cx, cz, yaw);
+	text += sys->sprint("light %d 2400 %d 1000 700 350 2400\n",
+		cx, cz);
+	by := array of byte text;
+	if(sys->write(scenefd, by, len by) != len by)
+		sys->fprint(stderr, "vaultfall: short scene write\n");
+}
+
 redraw(fd: ref Sys->FD, b: ref Draw9->Batch, g: ref Game->State, w, h: int)
 {
 	if(b == nil || b.w != w || b.h != h)
@@ -1573,7 +1610,12 @@ redraw(fd: ref Sys->FD, b: ref Draw9->Batch, g: ref Game->State, w, h: int)
 			cat, picks, pnames, partysz);
 	else if(mode == EXPLORE){
 		l := uimod->exploreLayout(w, h, g.walk.f.width, g.walk.f.height);
-		uimod->drawExplore(b, l, g.walk, g.cat, animms, uistrip(g));
+		if(use3d)
+			uimod->drawExplore3d(b, l, g.walk, g.cat, animms,
+				uistrip(g));
+		else
+			uimod->drawExplore(b, l, g.walk, g.cat, animms,
+				uistrip(g));
 	}else if(mode == TOWN)
 		screenmod->drawTown(b,
 			screenmod->townLayout(w, h, towncount()), cat,
@@ -1606,6 +1648,8 @@ redraw(fd: ref Sys->FD, b: ref Draw9->Batch, g: ref Game->State, w, h: int)
 		screenmod->drawLog(b,
 			screenmod->logLayout(w, h, listlenstr(loglines)),
 			loglines, logsel);
+	if(use3d && mode == EXPLORE && g != nil && g.walk != nil)
+		writescene(g.walk);
 	by := draw9->bytes(b);
 	if(len by > 0 && sys->write(fd, by, len by) != len by)
 		sys->fprint(stderr, "vaultfall: short draw: %r\n");

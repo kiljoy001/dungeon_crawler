@@ -61,6 +61,9 @@ Ui: module
 	drawExplore:	fn(b: ref Draw9->Batch, l: ref Layout, w: ref Explore->Walk,
 			cat: ref Data->Catalog, ms: int,
 			party: array of ref Member);
+	drawExplore3d:	fn(b: ref Draw9->Batch, l: ref Layout, w: ref Explore->Walk,
+			cat: ref Data->Catalog, ms: int,
+			party: array of ref Member);
 	# Hit-test only; the caller applies the action (Game owns movement).
 	exploreTap:	fn(l: ref Layout, w: ref Explore->Walk,
 			ev: ref Input->Event): ref Action;

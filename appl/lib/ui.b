@@ -356,13 +356,35 @@ facingname(f: int): string
 drawExplore(b: ref d9->Batch, l: ref Layout, w: ref Explore->Walk,
 	cat: ref Data->Catalog, ms: int, party: array of ref Member)
 {
+	drawExploreMode(b, l, w, cat, ms, party, 0);
+}
+
+drawExplore3d(b: ref d9->Batch, l: ref Layout, w: ref Explore->Walk,
+	cat: ref Data->Catalog, ms: int, party: array of ref Member)
+{
+	drawExploreMode(b, l, w, cat, ms, party, 1);
+}
+
+drawExploreMode(b: ref d9->Batch, l: ref Layout, w: ref Explore->Walk,
+	cat: ref Data->Catalog, ms: int, party: array of ref Member,
+	view3d: int)
+{
 	inits();
 	if(b == nil || l == nil || w == nil || w.f == nil)
 		return;
-	d9->rect(b, 0, 0, l.w, l.h, BG);
+	if(view3d){
+		d9->rect(b, 0, 0, l.w, l.header.h, BG);
+		# Clear the viewport to transparent so the 3D canvas shows.
+		d9->op(b, 0);
+		d9->rect(b, l.view.x, l.view.y, l.view.w, l.view.h,
+			int 16r00000000);
+	}else
+		d9->rect(b, 0, 0, l.w, l.h, BG);
 	drawHeader(b, l.w, l.header.h, w.f.name);
 
-	view->draw(b, l.view.x, l.view.y, l.view.w, l.view.h, w, cat, ms);
+	if(!view3d)
+		view->draw(b, l.view.x, l.view.y, l.view.w, l.view.h,
+			w, cat, ms);
 	d9->rect(b, l.view.x, l.view.y, l.view.w, 1, BORDER);
 	d9->rect(b, l.view.x, l.view.y + l.view.h - 1, l.view.w, 1, BORDER);
 	d9->rect(b, l.view.x, l.view.y, 1, l.view.h, BORDER);

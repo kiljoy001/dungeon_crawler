@@ -1484,6 +1484,13 @@ mounts.  The host has two rules that matter to the game:
 - The draw9 `L` line wire format is `p0, p1, end0, end1, radius, src,
   sp`.  The encoder previously wrote `p0, p1, p0, p1`, which the host
   codec rejected once the explore view actually drew lines.
+- The first-person view can be driven by the game.  In `-3d` mode the
+  app writes `kind`, the floor map rows, the camera (grid position,
+  eye height, yaw) and the light to `/dev/draw/<id>/scene`.  The host
+  builds a WebGPU mesh from that grid and renders it behind the draw9
+  overlay.  The draw9 batch clears the viewport with the `O`/Clear op
+  and draws the header, panel and HUD on top; the title, create, shop
+  and battle screens remain full-screen draw9 screens.
 
 The WebGPU target keeps a CPU draw9 surface authoritative and replays
 supported rectangles as textures; text, lines and unsupported ops fall

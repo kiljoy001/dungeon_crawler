@@ -13,6 +13,7 @@ Draw9: module
 
 	new:	fn(w, h: int): ref Batch;
 	reset:	fn(b: ref Batch);
+	op:	fn(b: ref Batch, op: int);
 	rect:	fn(b: ref Batch, x, y, w, h, color: int);
 	line:	fn(b: ref Batch, x0, y0, x1, y1, radius, color: int);
 	image:	fn(b: ref Batch, id, w, h: int, pix: array of byte, repl: int);

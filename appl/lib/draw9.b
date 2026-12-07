@@ -75,6 +75,16 @@ solid(b: ref Batch, color: int)
 	b.n = o;
 }
 
+op(b: ref Batch, op: int)
+{
+	if(b == nil)
+		return;
+	grow(b, 2);
+	b.b[b.n] = byte 'O';
+	b.b[b.n+1] = byte op;
+	b.n += 2;
+}
+
 rect(b: ref Batch, x, y, w, h, color: int)
 {
 	if(b == nil || w <= 0 || h <= 0)
