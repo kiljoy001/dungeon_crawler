@@ -365,11 +365,33 @@ drawExplore3d(b: ref d9->Batch, l: ref Layout, w: ref Explore->Walk,
 	drawExploreMode(b, l, w, cat, ms, party, 1);
 }
 
+# Repaint only the minimap well.  A step changes the player dot and the
+# facing label and nothing else, so the rest of the HUD can stay on screen.
+drawExploreMap(b: ref d9->Batch, l: ref Layout, w: ref Explore->Walk)
+{
+	inits();
+	if(b == nil || l == nil || w == nil || w.f == nil)
+		return;
+	d9->rect(b, l.minimap.x - 1, l.minimap.y - 1, l.minimap.w + 2,
+		l.minimap.h + 2, PANEL);
+	view->automap(b, l.minimap.x, l.minimap.y, l.minimap.w,
+		l.minimap.h, w);
+	d9->rect(b, l.minimap.x - 1, l.minimap.y - 1, l.minimap.w + 2,
+		1, BORDER);
+	d9->rect(b, l.minimap.x - 1, l.minimap.y + l.minimap.h,
+		l.minimap.w + 2, 1, BORDER);
+	d9->rect(b, l.minimap.x - 1, l.minimap.y - 1, 1,
+		l.minimap.h + 2, BORDER);
+	d9->rect(b, l.minimap.x + l.minimap.w, l.minimap.y - 1, 1,
+		l.minimap.h + 2, BORDER);
+	d9->text(b, l.minimap.x + l.minimap.w - 18, l.minimap.y + 2,
+		2, GOLD, facingname(w.facing));
+}
+
 drawExploreMode(b: ref d9->Batch, l: ref Layout, w: ref Explore->Walk,
 	cat: ref Data->Catalog, ms: int, party: array of ref Member,
 	view3d: int)
-{
-	inits();
+{	inits();
 	if(b == nil || l == nil || w == nil || w.f == nil)
 		return;
 	if(view3d){

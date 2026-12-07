@@ -52,6 +52,7 @@ stillbattle: int;
 stilltown: int;
 stilltrail: int;
 use3d: int;
+mapdirty: int;
 scenefd: ref Sys->FD;
 mode: int;
 screens: list of int;
@@ -979,32 +980,48 @@ run(g: ref Game->State)
 				drawnow = 1;
 			}else if(ev.kind == Input->KEY &&
 				(ev.key == "back" || ev.key == "menu")){
-				if(ev.key == "back" && mode == BATTLE){
+				# Escape opens the pause menu while exploring and
+				# closes the current screen everywhere else, matching
+				# the "back / esc to close" hint.
+				key := ev.key;
+				if(key == "menu" && mode != EXPLORE &&
+					mode != CREATE && mode != TITLE)
+					key = "back";
+				if(key == "back" && mode == BATTLE){
 					if(g.flow != nil &&
 						flowmod->modeof(g.flow) != Flow->OVER)
 						flowmod->cancel(g.flow);
 					else
 						finishbattle(g);
-				}else if(ev.key == "back" && mode == TOWN){
+				}else if(key == "back" && mode == TOWN){
+					# Closing the shop returns to the street; the
+					# pause menu is where a run is abandoned.
 					e := game->save(g, savepath);
 					if(e != nil)
 						logmsg("autosave: "+e);
+					popscreen();
+				}else if(key == "back" && mode == RUNEND){
 					mode = TITLE;
 					screens = nil;
-				}else if(ev.key == "back" && mode == RUNEND){
-					mode = TITLE;
-					screens = nil;
-				}else if(ev.key == "back" && mode == LEVELUP)
+				}else if(key == "back" && mode == LEVELUP)
 					levelDone(g);
-				else if(ev.key == "back" && mode != EXPLORE &&
+				else if(key == "back" && mode != EXPLORE &&
 					mode != CREATE && mode != TITLE)
 					popscreen();
-				else if(ev.key == "menu" &&
-					(mode == EXPLORE || mode == BAG ||
-					mode == LOG || mode == PARTY))
+				else if(key == "menu" && mode == EXPLORE)
 					pushscreen(MENU);
 				drawnow = 1;
 			}else if(ev.kind == Input->KEY && mode == EXPLORE){
+				ox := -1;
+				oy := -1;
+				ofacing := -1;
+				ofloor := "";
+				if(g != nil && g.walk != nil){
+					ox = g.walk.x;
+					oy = g.walk.y;
+					ofacing = g.walk.facing;
+					ofloor = g.walk.f.id;
+				}
 				case ev.key {
 				"up" or "w" =>
 					handlestep(g, game->movefwd(g));
@@ -1015,24 +1032,69 @@ run(g: ref Game->State)
 				"right" or "d" =>
 					game->turn(g, 1);
 				}
-				drawnow = 1;
+				if(use3d && mode == EXPLORE && g != nil &&
+					g.walk != nil){
+					moved := g.walk.x != ox ||
+						g.walk.y != oy ||
+						g.walk.facing != ofacing;
+					writescene(g.walk);
+					if(!moved)
+						;
+					else if(g.walk.f.id != ofloor){
+						mapdirty = 0;
+						drawnow = 1;
+					}else
+						mapdirty = 1;
+				}else
+					drawnow = 1;
 			}else if(ev.kind == Input->TAP ||
 				ev.kind == Input->HOLD){
+				ox := -1;
+				oy := -1;
+				ofacing := -1;
+				ofloor := "";
+				if(g != nil && g.walk != nil){
+					ox = g.walk.x;
+					oy = g.walk.y;
+					ofacing = g.walk.facing;
+					ofloor = g.walk.f.id;
+				}
 				tap(g, ev, w, h);
 				if(nextgame != nil){
 					g = nextgame;
 					nextgame = nil;
 				}
-				drawnow = 1;
+				if(use3d && mode == EXPLORE && g != nil &&
+					g.walk != nil){
+					moved := g.walk.x != ox ||
+						g.walk.y != oy ||
+						g.walk.facing != ofacing;
+					writescene(g.walk);
+					if(moved && g.walk.f.id == ofloor)
+						mapdirty = 1;
+					else
+						drawnow = 1;
+				}else
+					drawnow = 1;
 			}
 		<-tick =>
 			animms += 100;
-			if((mode == EXPLORE && g != nil && g.walk != nil) ||
+			# In 3D mode the WebGPU scene animates itself.  The minimap is
+			# repainted on the next timer tick, after the scene write has
+			# reached the presenter, so a step never waits on the HUD.
+			if(use3d && mode == EXPLORE){
+				if(mapdirty && g != nil && g.walk != nil){
+					mapdirty = 0;
+					redrawmap(datafd, batch, g, w, h);
+				}
+			}else if((mode == EXPLORE && g != nil && g.walk != nil) ||
 				mode == BATTLE)
 				drawnow = 1;
 		}
-		if(drawnow)
+		if(drawnow){
+			mapdirty = 0;
 			redraw(datafd, batch, g, w, h);
+		}
 	}
 }
 
@@ -1592,8 +1654,24 @@ writescene(w: ref Explore->Walk)
 		sys->fprint(stderr, "vaultfall: short scene write\n");
 }
 
+# A step repaints only the minimap well; the rest of the HUD stays on
+# screen.  This keeps a key press well under the cost of a full frame.
+redrawmap(fd: ref Sys->FD, b: ref Draw9->Batch, g: ref Game->State, w, h: int)
+{
+	if(b == nil || g == nil || g.walk == nil)
+		return;
+	draw9->reset(b);
+	uimod->drawExploreMap(b, uimod->exploreLayout(w, h,
+		g.walk.f.width, g.walk.f.height), g.walk);
+	by := draw9->bytes(b);
+	if(len by > 0 && sys->write(fd, by, len by) != len by)
+		sys->fprint(stderr, "vaultfall: short draw: %r\n");
+}
+
 redraw(fd: ref Sys->FD, b: ref Draw9->Batch, g: ref Game->State, w, h: int)
 {
+	if(use3d && mode == EXPLORE && g != nil && g.walk != nil)
+		writescene(g.walk);
 	if(b == nil || b.w != w || b.h != h)
 		b = draw9->new(w, h);
 	draw9->reset(b);
@@ -1648,8 +1726,6 @@ redraw(fd: ref Sys->FD, b: ref Draw9->Batch, g: ref Game->State, w, h: int)
 		screenmod->drawLog(b,
 			screenmod->logLayout(w, h, listlenstr(loglines)),
 			loglines, logsel);
-	if(use3d && mode == EXPLORE && g != nil && g.walk != nil)
-		writescene(g.walk);
 	by := draw9->bytes(b);
 	if(len by > 0 && sys->write(fd, by, len by) != len by)
 		sys->fprint(stderr, "vaultfall: short draw: %r\n");
