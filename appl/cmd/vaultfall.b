@@ -1585,7 +1585,7 @@ writescene(w: ref Explore->Walk)
 	for(y := 0; y < len w.rows; y++)
 		text += "row " + w.rows[y] + "\n";
 	text += sys->sprint("camera %d 1600 %d %d 0\n", cx, cz, yaw);
-	text += sys->sprint("light %d 2400 %d 1000 700 350 2400\n",
+	text += sys->sprint("light %d 2400 %d 1000 700 350 1000\n",
 		cx, cz);
 	by := array of byte text;
 	if(sys->write(scenefd, by, len by) != len by)
