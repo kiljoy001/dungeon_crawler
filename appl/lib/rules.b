@@ -22,7 +22,7 @@ newcharacter(name, calling: string, s: Stats, innate: string): ref Character
 	pp := maxpsycho(s);
 	return ref Character(name, calling, s, Stats(0, 0, 0, 0, 0),
 		1, 0, 0, hp, mp, pp,
-		"", "", "", nil, 0, innate);
+		"", "", "", "", "", "", "", "", nil, 0, innate);
 }
 
 statindex(name: string): int

@@ -41,6 +41,371 @@ inits()
 		lootmod = load Loot Loot->PATH;
 }
 
+# Parse dynamic floor id "<biome>" or "<biome>:<subfloor>"
+parsefloorid(id: string): (string, int)
+{
+	for(i := 0; i < len id; i++){
+		if(id[i] == ':'){
+			sub := int id[i+1:];
+			if(sub < 1)
+				sub = 1;
+			return (id[0:i], sub);
+		}
+	}
+	return (id, 1);
+}
+
+makefloorid(base: string, sub: int): string
+{
+	if(sub <= 1)
+		return base;
+	return base + ":" + string sub;
+}
+
+# Randomized number of sub-floors per biome (2..4 when trailseed != 0, 1 in static tests).
+# Automatically scales total dungeon depth whenever new biomes are added to floors.tab!
+biomecount(trailseed, bdepth: int): int
+{
+	if(trailseed == 0 || bdepth <= 0)
+		return 1;
+	r := rngmod->new(big (trailseed ^ (bdepth * 16r27D4EB2D) ^ 16r5A17));
+	return 2 + rngmod->range(r, 3);	# 2, 3, or 4 sub-floors per biome
+}
+
+absdepth(cat: ref Data->Catalog, trailseed, bdepth, sub: int): int
+{
+	if(trailseed == 0 || cat == nil)
+		return bdepth;
+	total := 0;
+	for(d := 1; d < bdepth; d++){
+		if(datamod->floorbydepth(cat, d) != nil)
+			total += biomecount(trailseed, d);
+	}
+	return total + sub;
+}
+
+partylevel(party: array of ref Save->Member): int
+{
+	if(party == nil || len party == 0)
+		return 1;
+	sum := 0;
+	cnt := 0;
+	for(i := 0; i < len party; i++){
+		m := party[i];
+		if(m != nil && m.c != nil){
+			lv := m.c.level;
+			if(lv < 1)
+				lv = 1;
+			sum += lv;
+			cnt++;
+		}
+	}
+	if(cnt == 0)
+		return 1;
+	avg := (sum + cnt - 1) / cnt;
+	if(avg < 1)
+		avg = 1;
+	return avg;
+}
+
+# Wizardry / NetHack-style procedural dungeon generator:
+# rooms + winding corridors + loops + secret room & secret door ('D') +
+# traps ('^') + shrine ('A') + fountains ('F') + chests + ambush + waystone + stairs/boss.
+nethackmap(w, h, depth, hasFixed, hasBoss, seed: int): string
+{
+	r := rngmod->new(big seed);
+	grid := array[h] of array of byte;
+	for(y := 0; y < h; y++){
+		grid[y] = array[w] of byte;
+		for(x := 0; x < w; x++)
+			grid[y][x] = byte '#';
+	}
+
+	# Scale room count with map size (6 rooms on compact floors up to 12 on sprawling Lv7+ floors)
+	maxrooms := 6 + (w - 15) / 2 + (h - 11) / 4;
+	if(maxrooms < 5)
+		maxrooms = 5;
+	if(maxrooms > 13)
+		maxrooms = 13;
+	rx := array[maxrooms] of int;
+	ry := array[maxrooms] of int;
+	rw := array[maxrooms] of int;
+	rh := array[maxrooms] of int;
+	rcx := array[maxrooms] of int;
+	rcy := array[maxrooms] of int;
+	nrooms := 0;
+
+	for(tries := 0; tries < 95 && nrooms < maxrooms; tries++){
+		ww := 3 + rngmod->range(r, 3);	# 3..5 wide
+		hh := 3 + rngmod->range(r, 2);	# 3..4 tall
+		if(w - ww - 2 < 1 || h - hh - 2 < 1)
+			break;
+		x0 := 1 + rngmod->range(r, w - ww - 1);
+		y0 := 1 + rngmod->range(r, h - hh - 1);
+		overlap := 0;
+		for(i := 0; i < nrooms; i++){
+			if(x0 <= rx[i] + rw[i] && x0 + ww >= rx[i] &&
+				y0 <= ry[i] + rh[i] && y0 + hh >= ry[i]){
+				overlap = 1;
+				break;
+			}
+		}
+		if(overlap)
+			continue;
+		for(yy := y0; yy < y0 + hh; yy++)
+			for(xx := x0; xx < x0 + ww; xx++)
+				grid[yy][xx] = byte '.';
+		rx[nrooms] = x0;
+		ry[nrooms] = y0;
+		rw[nrooms] = ww;
+		rh[nrooms] = hh;
+		rcx[nrooms] = x0 + ww / 2;
+		rcy[nrooms] = y0 + hh / 2;
+		nrooms++;
+	}
+
+	# Guarantee at least 3 rooms even on unusual seeds
+	if(nrooms < 3){
+		for(yy := 1; yy < h - 1; yy++)
+			for(xx := 1; xx < w - 1; xx++)
+				if(yy == 1 || yy == h - 2 || xx == 1 || xx == w - 2 || yy == h / 2)
+					grid[yy][xx] = byte '.';
+		rx[0] = 1; ry[0] = 1; rw[0] = 3; rh[0] = 3; rcx[0] = 2; rcy[0] = 1;
+		rx[1] = w/2; ry[1] = h/2; rw[1] = 3; rh[1] = 3; rcx[1] = w/2; rcy[1] = h/2;
+		rx[2] = w-4; ry[2] = h-4; rw[2] = 3; rh[2] = 3; rcx[2] = w-2; rcy[2] = h-2;
+		nrooms = 3;
+	}
+
+	# Connect each room to the previous room via an L-shaped corridor
+	for(i := 1; i < nrooms; i++){
+		x1 := rcx[i - 1]; y1 := rcy[i - 1];
+		x2 := rcx[i]; y2 := rcy[i];
+		if(rngmod->range(r, 2) == 0){
+			sx := 1; if(x2 < x1) sx = -1;
+			for(xx := x1; xx != x2; xx += sx)
+				grid[y1][xx] = byte '.';
+			sy := 1; if(y2 < y1) sy = -1;
+			for(yy := y1; yy != y2; yy += sy)
+				grid[yy][x2] = byte '.';
+			grid[y2][x2] = byte '.';
+		}else{
+			sy := 1; if(y2 < y1) sy = -1;
+			for(yy := y1; yy != y2; yy += sy)
+				grid[yy][x1] = byte '.';
+			sx := 1; if(x2 < x1) sx = -1;
+			for(xx := x1; xx != x2; xx += sx)
+				grid[y2][xx] = byte '.';
+			grid[y2][x2] = byte '.';
+		}
+	}
+
+	# Add 1..2 extra loop corridors for tactical Wizardry branching
+	if(nrooms >= 4){
+		x1 := rcx[0]; y1 := rcy[0];
+		x2 := rcx[nrooms - 2]; y2 := rcy[nrooms - 2];
+		sx := 1; if(x2 < x1) sx = -1;
+		for(xx := x1; xx != x2; xx += sx)
+			grid[y1][xx] = byte '.';
+		sy := 1; if(y2 < y1) sy = -1;
+		for(yy := y1; yy != y2; yy += sy)
+			grid[yy][x2] = byte '.';
+	}
+	if(nrooms >= 7){
+		x1 := rcx[2]; y1 := rcy[2];
+		x2 := rcx[nrooms - 1]; y2 := rcy[nrooms - 1];
+		sy := 1; if(y2 < y1) sy = -1;
+		for(yy := y1; yy != y2; yy += sy)
+			grid[yy][x1] = byte '.';
+		sx := 1; if(x2 < x1) sx = -1;
+		for(xx := x1; xx != x2; xx += sx)
+			grid[y2][xx] = byte '.';
+	}
+
+	# Carve a hidden Wizardry Secret Room sealed behind a Secret Door ('D')!
+	# Look for a solid 3x3 wall pocket separated by 1 wall tile from an open cell.
+	secretPlaced := 0;
+	for(stry := 0; stry < 80 && !secretPlaced; stry++){
+		sx0 := 1 + rngmod->range(r, w - 4);
+		sy0 := 1 + rngmod->range(r, h - 4);
+		# Check all 3x3 cells are solid '#'
+		solid := 1;
+		for(yy := sy0; yy < sy0 + 3 && solid; yy++)
+			for(xx := sx0; xx < sx0 + 3; xx++)
+				if(grid[yy][xx] != byte '#')
+					solid = 0;
+		if(!solid)
+			continue;
+		# Check if any cardinal neighbor 2 steps away from center (sx0+1, sy0+1) is open '.'
+		cx := sx0 + 1; cy := sy0 + 1;
+		ddx := array[4] of { 0, 1, 0, -1 };
+		ddy := array[4] of { -1, 0, 1, 0 };
+		for(d := 0; d < 4; d++){
+			dx := ddx[d]; dy := ddy[d];
+			doorx := cx + dx; doory := cy + dy;
+			outx := cx + dx * 2; outy := cy + dy * 2;
+			if(outx <= 0 || outx >= w - 1 || outy <= 0 || outy >= h - 1)
+				continue;
+			if(grid[outy][outx] == byte '.'){
+				# Carve inner hidden chamber & place secret door + guaranteed treasure!
+				grid[cy][cx] = byte 'C';
+				if(dx != 0){
+					if(cy - 1 > 0 && grid[cy - 1][cx] == byte '#')
+						grid[cy - 1][cx] = byte 'T';
+					if(cy + 1 < h - 1 && grid[cy + 1][cx] == byte '#')
+						grid[cy + 1][cx] = byte '.';
+				}else{
+					if(cx - 1 > 0 && grid[cy][cx - 1] == byte '#')
+						grid[cy][cx - 1] = byte 'T';
+					if(cx + 1 < w - 1 && grid[cy][cx + 1] == byte '#')
+						grid[cy][cx + 1] = byte '.';
+				}
+				grid[doory][doorx] = byte 'D';
+				secretPlaced = 1;
+				break;
+			}
+		}
+	}
+
+	# Place core dungeon features across distinct rooms:
+	# Room 0 = Entry (E), Last room = Stairs down (>) or Boss (B)
+	grid[rcy[0]][rcx[0]] = byte 'E';
+	if(hasBoss)
+		grid[rcy[nrooms - 1]][rcx[nrooms - 1]] = byte 'B';
+	else
+		grid[rcy[nrooms - 1]][rcx[nrooms - 1]] = byte '>';
+
+	# Place Waystone Exit (X) in a middle room
+	exi := nrooms / 2;
+	if(exi == 0) exi = 1;
+	if(exi >= nrooms - 1) exi = nrooms - 2;
+	if(exi > 0 && exi < nrooms - 1)
+		grid[rcy[exi]][rcx[exi]] = byte 'X';
+
+	# Place Fixed Ambush (!) in another room if floor has one
+	ai := -1;
+	if(hasFixed && nrooms >= 4){
+		ai = 1;
+		if(ai == exi) ai = 2;
+		if(ai < nrooms - 1)
+			grid[rcy[ai]][rcx[ai]] = byte '!';
+	}
+
+	# Place a Wizardry Shrine ('A') in a free room center
+	shrinePlaced := 0;
+	for(i = 1; i < nrooms - 1 && !shrinePlaced; i++){
+		if(i == exi || i == ai)
+			continue;
+		if(grid[rcy[i]][rcx[i]] == byte '.'){
+			grid[rcy[i]][rcx[i]] = byte 'A';
+			shrinePlaced = 1;
+		}
+	}
+
+	# Place 1..2 Wizardry Fountains ('F' — blessings & curses) in distinct rooms
+	maxFountains := 1;
+	if(w >= 19)
+		maxFountains = 2;
+	fountains := 0;
+	for(i = nrooms - 2; i >= 1 && fountains < maxFountains; i--){
+		if(i == exi || i == ai)
+			continue;
+		if(grid[rcy[i]][rcx[i]] == byte '.'){
+			grid[rcy[i]][rcx[i]] = byte 'F';
+			fountains++;
+		}
+	}
+	# Fallback fountain corner placement if all room centers were occupied
+	if(fountains == 0 && nrooms >= 2){
+		fx := rx[1]; fy := ry[1];
+		if(grid[fy][fx] == byte '.'){
+			grid[fy][fx] = byte 'F';
+			fountains = 1;
+		}
+	}
+
+	# Tuck 2..4 treasure chests (C / T) into room corners
+	maxChests := 2 + (w - 15) / 4;
+	if(maxChests > 4)
+		maxChests = 4;
+	chests := 0;
+	for(i = 1; i < nrooms && chests < maxChests; i++){
+		cx := rx[i];
+		cy := ry[i];
+		if(rngmod->range(r, 2) == 1) cx = rx[i] + rw[i] - 1;
+		if(rngmod->range(r, 2) == 1) cy = ry[i] + rh[i] - 1;
+		if(cx > 0 && cx < w - 1 && cy > 0 && cy < h - 1 && grid[cy][cx] == byte '.'){
+			if(chests == 0)
+				grid[cy][cx] = byte 'C';
+			else
+				grid[cy][cx] = byte 'T';
+			chests++;
+		}
+	}
+
+	# Place 2..6 hidden Wizardry Traps ('^') in corridors & rooms away from start (E)
+	maxTraps := 2 + depth / 2 + (w - 15) / 4;
+	if(maxTraps > 6)
+		maxTraps = 6;
+	traps := 0;
+	for(ttry := 0; ttry < 90 && traps < maxTraps; ttry++){
+		tx := 1 + rngmod->range(r, w - 2);
+		ty := 1 + rngmod->range(r, h - 2);
+		if(grid[ty][tx] != byte '.')
+			continue;
+		# Keep spawn room safe from instant step-1 traps
+		if(tx >= rx[0] && tx < rx[0] + rw[0] && ty >= ry[0] && ty < ry[0] + rh[0])
+			continue;
+		grid[ty][tx] = byte '^';
+		traps++;
+	}
+
+	out := "";
+	for(y = 0; y < h; y++){
+		if(y > 0)
+			out += "\n";
+		out += string grid[y];
+	}
+	return out;
+}
+
+dungeonfloor(cat: ref Data->Catalog, id: string, trailseed, plv, ow, oh: int): ref Explore->Floor
+{
+	(baseid, sub) := parsefloorid(id);
+	f := datamod->findfloor(cat, baseid);
+	if(f == nil)
+		return nil;
+	if(trailseed == 0 || f.depth <= 0)
+		return tofloor(f);
+	subcnt := biomecount(trailseed, f.depth);
+	if(sub > subcnt)
+		sub = subcnt;
+	ad := absdepth(cat, trailseed, f.depth, sub);
+	w := ow;
+	h := oh;
+	if(w <= 0 || h <= 0){
+		if(plv < 1)
+			plv = 1;
+		# Scale dungeon size with party level & depth (15x11 at Lv1 up to 25x21 at Lv6+)
+		w = 15 + (plv - 1) * 2 + (ad / 3) * 2;
+		h = 11 + (plv - 1) * 2 + (ad / 3) * 2;
+		if(w > 25) w = 25;
+		if(h > 21) h = 21;
+	}
+	fseed := trailseed ^ (f.depth * 16r45D9F3B) ^ (sub * 16r119DE1F3);
+	if(fseed == 0)
+		fseed = ad * 997 + 13;
+	isBoss := (f.boss != "" && sub == subcnt);
+	hasFix := (f.fixedgroup != "" && sub == 1);
+	m := nethackmap(w, h, ad, hasFix, isBoss, fseed);
+	fname := f.name + " (B" + string ad + ")";
+	if(isBoss)
+		fname = f.name + " (B" + string ad + " Sanctum)";
+	return ref Explore->Floor(makefloorid(baseid, sub), fname, ad, w, h,
+		f.rate, f.calm, f.encounters, f.fixedgroup, f.chests, f.boss, m,
+		f.material, f.lightcolor, f.lightpower, f.lightrange, f.ambient,
+		f.fog, fseed, f.outdoor);
+}
+
 tofloor(f: ref Data->Floor): ref Explore->Floor
 {
 	if(f == nil)
@@ -94,6 +459,10 @@ loadrun(cat: ref Data->Catalog, dir: string): (ref State, string)
 	rng := rngmod->restore(run.rng);
 	if(rng == nil)
 		return (nil, "game: bad rng");
+	fs: ref Explore->FloorState;
+	for(l := run.floors; l != nil; l = tl l)
+		if((hd l).id == run.floor)
+			fs = hd l;
 	fl: ref Explore->Floor;
 	if(run.floor == "town"){
 		fl = townfloor(cat);
@@ -101,14 +470,16 @@ loadrun(cat: ref Data->Catalog, dir: string): (ref State, string)
 		(tfl, dsx, dsy, dex, dey) := trailfloor(run.trailseed,
 			run.trailmode);
 		fl = tfl;
-	}else
-		fl = tofloor(datamod->findfloor(cat, run.floor));
+	}else{
+		ow := 0; oh := 0;
+		if(fs != nil && len fs.seen > 0){
+			oh = len fs.seen;
+			ow = len fs.seen[0];
+		}
+		fl = dungeonfloor(cat, run.floor, run.trailseed, partylevel(run.party), ow, oh);
+	}
 	if(fl == nil)
 		return (nil, "game: unknown floor "+run.floor);
-	fs: ref Explore->FloorState;
-	for(l := run.floors; l != nil; l = tl l)
-		if((hd l).id == run.floor)
-			fs = hd l;
 	walk: ref Explore->Walk;
 	if(fs == nil)
 		walk = exploremod->new(fl);
@@ -328,7 +699,8 @@ bagtake(bag: list of (string, int), id: string, n: int): list of (string, int)
 recomputebonus(c: ref Rules->Character, cat: ref Data->Catalog)
 {
 	b := Rules->Stats(0, 0, 0, 0, 0);
-	ids := c.weapon :: c.armor :: c.charm :: nil;
+	ids := c.weapon :: c.armor :: c.charm :: c.helm :: c.boots ::
+		c.gloves :: c.ring :: c.amulet :: nil;
 	for(; ids != nil; ids = tl ids){
 		it := datamod->finditem(cat, hd ids);
 		if(it != nil){
@@ -354,20 +726,36 @@ equip(g: ref State, member: int, item: string): string
 	it := datamod->finditem(g.cat, item);
 	if(it == nil)
 		return "no such item";
-	if(it.slot != "weapon" && it.slot != "armor" && it.slot != "charm")
+	if(it.slot != "weapon" && it.slot != "armor" && it.slot != "charm" &&
+		it.slot != "helm" && it.slot != "boots" && it.slot != "gloves" &&
+		it.slot != "ring" && it.slot != "amulet")
 		return "item is not equipment";
 	if(bagcount(g.run.bag, item) <= 0)
 		return "item not carried";
 	old := "";
-	if(it.slot == "weapon") old = m.c.weapon;
-	if(it.slot == "armor") old = m.c.armor;
-	if(it.slot == "charm") old = m.c.charm;
+	case it.slot {
+	"weapon" =>	old = m.c.weapon;
+	"armor" =>	old = m.c.armor;
+	"charm" =>	old = m.c.charm;
+	"helm" =>	old = m.c.helm;
+	"boots" =>	old = m.c.boots;
+	"gloves" =>	old = m.c.gloves;
+	"ring" =>	old = m.c.ring;
+	"amulet" =>	old = m.c.amulet;
+	}
 	g.run.bag = bagtake(g.run.bag, item, 1);
 	if(old != "")
 		g.run.bag = bagadd(g.run.bag, old, 1);
-	if(it.slot == "weapon") m.c.weapon = item;
-	if(it.slot == "armor") m.c.armor = item;
-	if(it.slot == "charm") m.c.charm = item;
+	case it.slot {
+	"weapon" =>	m.c.weapon = item;
+	"armor" =>	m.c.armor = item;
+	"charm" =>	m.c.charm = item;
+	"helm" =>	m.c.helm = item;
+	"boots" =>	m.c.boots = item;
+	"gloves" =>	m.c.gloves = item;
+	"ring" =>	m.c.ring = item;
+	"amulet" =>	m.c.amulet = item;
+	}
 	recomputebonus(m.c, g.cat);
 	return nil;
 }
@@ -761,19 +1149,275 @@ descend(g: ref State): string
 	inits();
 	if(g == nil || g.walk == nil || g.walk.f == nil || g.cat == nil)
 		return "game: no run";
-	depth := 0;
-	f := datamod->findfloor(g.cat, g.walk.f.id);
-	if(f != nil)
-		depth = f.depth;
-	next := datamod->floorbydepth(g.cat, depth + 1);
-	if(next == nil)
-		return "game: no floor below "+g.walk.f.id;
-	w := exploremod->descend(g.walk, tofloor(next));
+	tseed := 0;
+	plv := 1;
+	if(g.run != nil){
+		tseed = g.run.trailseed;
+		plv = partylevel(g.run.party);
+	}
+	(baseid, sub) := parsefloorid(g.walk.f.id);
+	f := datamod->findfloor(g.cat, baseid);
+	nextid := "";
+	if(f == nil){
+		# Entering the vault from the trail -> first floor of biome 1
+		first := datamod->floorbydepth(g.cat, 1);
+		if(first == nil)
+			return "game: no floor below "+g.walk.f.id;
+		nextid = first.id;
+	}else{
+		subcnt := biomecount(tseed, f.depth);
+		if(sub < subcnt){
+			nextid = makefloorid(baseid, sub + 1);
+		}else{
+			next := datamod->floorbydepth(g.cat, f.depth + 1);
+			if(next == nil)
+				return "game: no floor below "+g.walk.f.id;
+			nextid = next.id;
+		}
+	}
+	nfl := dungeonfloor(g.cat, nextid, tseed, plv, 0, 0);
+	w := exploremod->descend(g.walk, nfl);
 	if(w == nil)
-		return "game: cannot descend to "+next.id;
+		return "game: cannot descend to "+nextid;
 	g.walk = w;
 	sync(g);
 	return nil;
+}
+
+search(g: ref State): ref Explore->Step
+{
+	inits();
+	if(g == nil || g.walk == nil)
+		return nil;
+	st := exploremod->search(g.walk);
+	if(st != nil && st.kind == Explore->SECRET)
+		sync(g);
+	return st;
+}
+
+trap(g: ref State, index: int): (string, int)
+{
+	inits();
+	if(g == nil || g.run == nil || g.walk == nil || g.walk.f == nil)
+		return ("", 0);
+	depth := g.walk.f.depth;
+	if(depth < 1)
+		depth = 1;
+	h := (g.walk.f.roomseed ^ (index * 16r45D9F3B)) & 16r7FFFFFFF;
+	# Wayfarer is the dedicated Wizardry trap specialist (spots & disarms traps!)
+	wayfarerName := "";
+	wayfarerLv := 0;
+	for(i := 0; i < len g.run.party; i++){
+		m := g.run.party[i];
+		if(m == nil || m.c == nil || m.c.hp <= 0)
+			continue;
+		if(m.c.calling == "Wayfarer" && m.c.level >= wayfarerLv){
+			wayfarerName = m.c.name;
+			wayfarerLv = m.c.level;
+		}
+	}
+	disarmChance := 0;
+	if(wayfarerName != ""){
+		disarmChance = 75 + wayfarerLv * 3;
+		if(disarmChance > 92)
+			disarmChance = 92;
+	}
+	if(wayfarerName != "" && (h % 100) < disarmChance){
+		xp := 15 + depth * 6;
+		salvage := 6 + depth * 3;
+		g.run.gold += salvage;
+		for(i = 0; i < len g.run.party; i++){
+			m := g.run.party[i];
+			if(m != nil && m.c != nil && m.c.hp > 0)
+				rulesmod->gainxp(m.c, xp);
+		}
+		sync(g);
+		return (wayfarerName + " (Wayfarer) disarmed a trap! (+" + string xp + " XP, +" + string salvage + "g)", 0);
+	}
+	kind := h % 4;
+	case kind {
+	0 =>
+		# Spike Pit: physical damage to party (clamped >= 1 HP)
+		dmg := 4 + depth * 2;
+		for(i = 0; i < len g.run.party; i++){
+			m := g.run.party[i];
+			if(m != nil && m.c != nil && m.c.hp > 1){
+				m.c.hp -= dmg;
+				if(m.c.hp < 1)
+					m.c.hp = 1;
+			}
+		}
+		sync(g);
+		return ("TRAP! A spike pit snaps beneath the party (-" + string dmg + " HP)!", 0);
+	1 =>
+		# Poison Dart: strikes a party member for HP + MP/PP sting
+		dmg := 5 + depth * 2;
+		victim := "";
+		for(i = 0; i < len g.run.party; i++){
+			m := g.run.party[(h + i) % len g.run.party];
+			if(m != nil && m.c != nil && m.c.hp > 1){
+				m.c.hp -= dmg;
+				if(m.c.hp < 1)
+					m.c.hp = 1;
+				if(m.c.magic > 3) m.c.magic -= 3; else m.c.magic = 0;
+				if(m.c.psycho > 3) m.c.psycho -= 3; else m.c.psycho = 0;
+				victim = m.c.name;
+				break;
+			}
+		}
+		sync(g);
+		return ("TRAP! A poison dart grazes " + victim + " (-" + string dmg + " HP, energy sapped)!", 0);
+	2 =>
+		# Classic Wizardry Teleporter Rune! Warp party to another open tile on the floor
+		rows := g.walk.rows;
+		bestx := g.walk.x;
+		besty := g.walk.y;
+		for(tries := 0; tries < 40; tries++){
+			tx := 1 + ((h + tries * 37) % (g.walk.f.width - 2));
+			ty := 1 + ((h / 7 + tries * 23) % (g.walk.f.height - 2));
+			if(ty >= 0 && ty < len rows && tx >= 0 && tx < len rows[ty] &&
+				rows[ty][tx] == '.' && (tx != g.walk.x || ty != g.walk.y)){
+				bestx = tx;
+				besty = ty;
+				break;
+			}
+		}
+		g.walk.x = bestx;
+		g.walk.y = besty;
+		exploremod->faceopen(g.walk);
+		sync(g);
+		return ("TRAP! A Wizardry teleporter rune warps the party across the floor!", 0);
+	* =>
+		# Alarm Glyph: summons an ambush!
+		sync(g);
+		return ("TRAP! An alarm glyph rings out — monsters converge!", 1);
+	}
+}
+
+shrine(g: ref State, index: int): string
+{
+	inits();
+	if(g == nil || g.run == nil || g.walk == nil || g.walk.f == nil)
+		return "";
+	depth := g.walk.f.depth;
+	if(depth < 1)
+		depth = 1;
+	h := (g.walk.f.roomseed ^ (index * 16r27D4EB2D)) & 16r7FFFFFFF;
+	kind := h % 3;
+	case kind {
+	0 =>
+		# Sanctuary Shrine: restores 35% HP & 50% MP/PP
+		for(i := 0; i < len g.run.party; i++){
+			m := g.run.party[i];
+			if(m == nil || m.c == nil || m.c.hp <= 0)
+				continue;
+			mhp := rulesmod->charmaxhp(m.c);
+			mmp := rulesmod->charmaxmagic(m.c);
+			mpp := rulesmod->charmaxpsycho(m.c);
+			m.c.hp += (mhp * 35) / 100 + 4;
+			if(m.c.hp > mhp) m.c.hp = mhp;
+			m.c.magic += (mmp / 2) + 3;
+			if(m.c.magic > mmp) m.c.magic = mmp;
+			m.c.psycho += (mpp / 2) + 3;
+			if(m.c.psycho > mpp) m.c.psycho = mpp;
+		}
+		sync(g);
+		return "SHRINE OF GRACE: Warm light restores the party's health, MP, and PP!";
+	1 =>
+		# Shrine of Valor: bonus XP & gold offering
+		xp := 25 + depth * 12;
+		gold := 18 + depth * 8;
+		g.run.gold += gold;
+		for(i := 0; i < len g.run.party; i++){
+			m := g.run.party[i];
+			if(m != nil && m.c != nil && m.c.hp > 0)
+				rulesmod->gainxp(m.c, xp);
+		}
+		sync(g);
+		return "SHRINE OF VALOR: Ancient runes bless the party (+" + string xp + " XP, +" + string gold + " gold)!";
+	* =>
+		# Dark Idol: blood toll for heavy gold & XP
+		xp := 35 + depth * 15;
+		gold := 45 + depth * 15;
+		g.run.gold += gold;
+		for(i := 0; i < len g.run.party; i++){
+			m := g.run.party[i];
+			if(m == nil || m.c == nil || m.c.hp <= 0)
+				continue;
+			mhp := rulesmod->charmaxhp(m.c);
+			toll := (mhp * 15) / 100;
+			if(toll < 2) toll = 2;
+			if(m.c.hp > toll) m.c.hp -= toll; else m.c.hp = 1;
+			rulesmod->gainxp(m.c, xp);
+		}
+		sync(g);
+		return "DARK SHRINE: It takes a drop of blood, granting +" + string gold + " gold and +" + string xp + " XP!";
+	}
+}
+
+fountain(g: ref State, index: int): (string, int)
+{
+	inits();
+	if(g == nil || g.run == nil || g.walk == nil || g.walk.f == nil)
+		return ("", 0);
+	depth := g.walk.f.depth;
+	if(depth < 1)
+		depth = 1;
+	h := (g.walk.f.roomseed ^ (index * 16r165667B1)) & 16r7FFFFFFF;
+	kind := h % 5;
+	case kind {
+	0 =>
+		# Blessing: Healing Spring (full HP)
+		for(i := 0; i < len g.run.party; i++){
+			m := g.run.party[i];
+			if(m != nil && m.c != nil && m.c.hp > 0)
+				m.c.hp = rulesmod->charmaxhp(m.c);
+		}
+		sync(g);
+		return ("FOUNTAIN BLESSING: Crystal water heals the party to full HP!", 0);
+	1 =>
+		# Blessing: Fount of Clarity (full MP & PP)
+		for(i := 0; i < len g.run.party; i++){
+			m := g.run.party[i];
+			if(m != nil && m.c != nil && m.c.hp > 0){
+				m.c.magic = rulesmod->charmaxmagic(m.c);
+				m.c.psycho = rulesmod->charmaxpsycho(m.c);
+			}
+		}
+		sync(g);
+		return ("FOUNTAIN BLESSING: Shimmering waters fully restore MP and PP!", 0);
+	2 =>
+		# Blessing: Golden Wellspring
+		gold := 32 + depth * 12;
+		g.run.gold += gold;
+		sync(g);
+		return ("FOUNTAIN BLESSING: You scoop +" + string gold + " gold coins from the clear basin!", 0);
+	3 =>
+		# Curse: Bitter Venom (-20% HP, leaves >= 1)
+		for(i := 0; i < len g.run.party; i++){
+			m := g.run.party[i];
+			if(m != nil && m.c != nil && m.c.hp > 1){
+				mhp := rulesmod->charmaxhp(m.c);
+				dmg := (mhp * 20) / 100;
+				if(dmg < 3) dmg = 3;
+				m.c.hp -= dmg;
+				if(m.c.hp < 1) m.c.hp = 1;
+			}
+		}
+		sync(g);
+		return ("FOUNTAIN CURSE! Bitter venom burns the party's throat (-20% HP)!", 1);
+	* =>
+		# Curse: Siphon Waters (-40% MP & PP)
+		for(i := 0; i < len g.run.party; i++){
+			m := g.run.party[i];
+			if(m != nil && m.c != nil && m.c.hp > 0){
+				m.c.magic = (m.c.magic * 60) / 100;
+				m.c.psycho = (m.c.psycho * 60) / 100;
+			}
+		}
+		sync(g);
+		return ("FOUNTAIN CURSE! Frigid water siphons 40% of the party's MP and PP!", 1);
+	}
 }
 
 recallskill(g: ref State): string

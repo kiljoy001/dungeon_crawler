@@ -9,4 +9,7 @@ Rumor9P: module
 
 	# 1 when /info says generation is finished.
 	done:	fn(info: string): int;
+
+	# Up-check: 1 when the LLM endpoint is mounted/reachable and ready.
+	ready:	fn(addr: string): int;
 };

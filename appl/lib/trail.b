@@ -35,13 +35,15 @@ generate(seed, w, h, mode: int): (string, int, int, int, int)
 			grid[y][x] = int '#';
 	}
 	if(mode == 0){
-		# Short, safe approach: a bend from the gate to the vault.
+		# Wide forest approach opening into a sunlit woodland clearing before the vault.
 		carve(grid, 1, 3);
 		carve(grid, 2, 3);
 		for(x = 2; x <= 7; x++)
 			carve(grid, x, 3);
+		# Open woodland clearing in the middle of the approach
 		for(y = 1; y <= 3; y++)
-			carve(grid, 7, y);
+			for(x = 3; x <= 7; x++)
+				carve(grid, x, y);
 		grid[3][1] = int 'H';
 		grid[3][2] = int 'E';
 		grid[1][7] = int '>';
@@ -99,6 +101,16 @@ generate(seed, w, h, mode: int): (string, int, int, int, int)
 		}
 		if(!found)
 			top--;
+	}
+	# Carve 3 NetHack-style open forest clearings (3x3 glens) inside the maze
+	if(w >= 13 && h >= 11){
+		for(rm := 0; rm < 3; rm++){
+			rx := 4 + (hash(seed, rm, 7) % (w - 8));
+			ry := 2 + (hash(seed, rm, 11) % (h - 6));
+			for(dy := 0; dy < 3; dy++)
+				for(dx := 0; dx < 3; dx++)
+					carve(grid, rx + dx, ry + dy);
+		}
 	}
 	# The town gate, entrance and a small chest alcove.
 	carve(grid, 1, ey);

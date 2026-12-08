@@ -28,6 +28,10 @@ Game: module
 	moveback:	fn(g: ref State): ref Explore->Step;
 	turn:	fn(g: ref State, d: int): int;
 	descend:	fn(g: ref State): string;
+	search:	fn(g: ref State): ref Explore->Step;
+	trap:	fn(g: ref State, index: int): (string, int);
+	shrine:	fn(g: ref State, index: int): string;
+	fountain:	fn(g: ref State, index: int): (string, int);
 	level:	fn(g: ref State, member, stat: int): int;
 	chest:	fn(g: ref State, item: string): string;
 	buy:	fn(g: ref State, item: string): string;

@@ -165,8 +165,8 @@ start(party: array of ref Member, enemies: array of ref Data->Enemy,
 		m := party[i];
 		if(m == nil || m.c == nil)
 			continue;
-		units[k] = ref Combatant(PARTY, i, m.c, m.abilities,
-			"", "", "", 0, 0, 0, 0, "");
+		units[k] = ref Combatant(PARTY, i, rulesmod->charmaxhp(m.c),
+			m.c, m.abilities, "", "", "", 0, 0, 0, 0, "");
 		k++;
 	}
 	for(i = 0; i < len enemies; i++){
@@ -186,7 +186,7 @@ start(party: array of ref Member, enemies: array of ref Data->Enemy,
 		c.hp = hp;
 		c.magic = rulesmod->charmaxmagic(c);
 		c.psycho = rulesmod->charmaxpsycho(c);
-		units[k] = ref Combatant(ENEMY, i, c, e.abilities,
+		units[k] = ref Combatant(ENEMY, i, hp, c, e.abilities,
 			e.ai, e.target, e.loot, e.xp, e.gmin, e.gmax, e.boss,
 			e.shape);
 		k++;
@@ -504,7 +504,27 @@ abilitytargets(st: ref State, actor: int, ab: ref Rules->Ability, target: int): 
 
 basicability(st: ref State, c: ref Rules->Character): ref Rules->Ability
 {
+	if(c.calling == "Emberwright")
+		return ref Rules->Ability("", "Ember spark", "magic", "intelligence", "one",
+			"", "", 5, 55, 0, 92, nil, "", "battle");
+	if(c.calling == "Bellringer")
+		return ref Rules->Ability("", "Toll spark", "psycho", "charisma", "one",
+			"", "", 4, 45, 0, 92, nil, "", "battle");
 	it := datamod->finditem(st.cat, c.weapon);
+	if(c.calling == "Warden"){
+		if(it != nil && it.power > 0)
+			return ref Rules->Ability("", it.name, "physical", "physical", "one",
+				"", "", it.power + 4, it.scale + 25, 0, 90, nil, "", "battle");
+		return ref Rules->Ability("", "heavy strike", "physical", "physical", "one",
+			"", "", 6, 70, 0, 90, nil, "", "battle");
+	}
+	if(c.calling == "Wayfarer"){
+		if(it != nil && it.power > 0)
+			return ref Rules->Ability("", it.name, "physical", "agility", "one",
+				"", "", it.power + 1, it.scale + 5, 0, 94, nil, "", "battle");
+		return ref Rules->Ability("", "quick feint", "physical", "agility", "one",
+			"", "", 4, 50, 0, 94, nil, "", "battle");
+	}
 	if(it != nil && it.power > 0)
 		return ref Rules->Ability("", it.name, "physical", it.stat, "one",
 			"", "", it.power, it.scale, 0, 90, nil, "", "battle");
@@ -543,8 +563,28 @@ damageto(st: ref State, actor: int, target: int, ab: ref Rules->Ability): list o
 	a := st.units[actor];
 	t := st.units[target];
 
-	# Ally/self abilities are effects, not damage.
+	# Ally/self abilities: heal if power > 0, plus apply any beneficial effect.
 	if(a.side == t.side){
+		if(ab.power > 0){
+			statv := 0;
+			si := rulesmod->statindex(ab.stat);
+			if(si >= 0)
+				statv = rulesmod->effective_stat(a.c, si);
+			heal := ab.power + (statv * ab.scale) / 100;
+			if(heal < 1)
+				heal = 1;
+			mhp := rulesmod->charmaxhp(t.c);
+			before := t.c.hp;
+			t.c.hp += heal;
+			if(t.c.hp > mhp)
+				t.c.hp = mhp;
+			gained := t.c.hp - before;
+			if(gained > 0){
+				evh := ev(EVHEAL, actor, target, gained, t.c.name + " +" + string gained + " HP");
+				logev(st, evh);
+				out = appendel(out, evh :: nil);
+			}
+		}
 		out = appendel(out, applyeffect(st, actor, target, ab));
 		return out;
 	}
@@ -657,6 +697,8 @@ resolve(st: ref State, actor: int, a: ref Action): list of ref Event
 		if(ab == nil)
 			return msg(st, "no such ability");
 		u.c.magic = max(0, u.c.magic - ab.cost);
+		if(ab.id == "soulfire-ruin")
+			u.c.psycho = max(0, u.c.psycho - ab.cost);
 		out := ev(EVRESOURCE, actor, actor, ab.cost, ab.name) :: nil;
 		for(tlist := abilitytargets(st, actor, ab, a.target); len tlist > 0;
 			tlist = tlist[1:]){
@@ -774,6 +816,8 @@ valid(st: ref State, a: ref Action): string
 			return "wrong ability class";
 		if(a.kind == MAGIC && st.units[actor].c.magic < ab.cost)
 			return "not enough magic";
+		if(a.kind == MAGIC && ab.id == "soulfire-ruin" && st.units[actor].c.psycho < ab.cost)
+			return "not enough psycho";
 		if(a.kind == PSYCHO && st.units[actor].c.psycho < ab.cost)
 			return "not enough psycho";
 		if(!rulesmod->canuse(st.units[actor].c, ab))

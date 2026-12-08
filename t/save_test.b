@@ -64,6 +64,13 @@ init(nil: ref Draw->Context, nil: list of string)
 	c.magic = 26;
 	c.psycho = 34;
 	c.weapon = "iron-shard";
+	c.armor = "boiled-hide";
+	c.charm = "ash-seal";
+	c.helm = "iron-cap";
+	c.boots = "mud-treads";
+	c.gloves = "scribe-wraps";
+	c.ring = "tin-band";
+	c.amulet = "ward-pendant";
 	c.bonus = Rules->Stats(0, 0, 2, 0, 0);
 	abilities := "cleave" :: "ember-lance" :: "dread-note" :: nil;
 	party := array[1] of ref Member;
@@ -104,6 +111,14 @@ init(nil: ref Draw->Context, nil: list of string)
 			t.asserteq(c2.stats.agility, 32, "stat");
 			t.asserteq(c2.bonus.willpower, 2, "equipment bonus");
 			t.asserteq(c2.hp, 31, "hp");
+			t.assertseq(c2.weapon, "iron-shard", "weapon slot");
+			t.assertseq(c2.armor, "boiled-hide", "armor slot");
+			t.assertseq(c2.charm, "ash-seal", "charm slot");
+			t.assertseq(c2.helm, "iron-cap", "helm slot");
+			t.assertseq(c2.boots, "mud-treads", "boots slot");
+			t.assertseq(c2.gloves, "scribe-wraps", "gloves slot");
+			t.assertseq(c2.ring, "tin-band", "ring slot");
+			t.assertseq(c2.amulet, "ward-pendant", "amulet slot");
 			t.assert(r2.party[0].abilities != nil, "abilities");
 			t.assertseq(hd r2.party[0].abilities, "cleave", "ability order first");
 			t.assertseq(hd tl r2.party[0].abilities, "ember-lance", "ability order second");

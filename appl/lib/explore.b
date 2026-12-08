@@ -60,7 +60,14 @@ reveal(w: ref Walk)
 			y := w.y + dy;
 			if(x < 0 || y < 0 || y >= len w.rows || x >= len w.rows[y])
 				continue;
-			w.state.seen[y] = setcell(w.state.seen[y], x, int w.rows[y][x]);
+			ch := int w.rows[y][x];
+			idx := y * w.f.width + x;
+			# Secret doors ('D') look like walls and traps ('^') look like floor until discovered
+			if(ch == 'D' && !opened(w, idx))
+				ch = '#';
+			else if(ch == '^' && !opened(w, idx))
+				ch = '.';
+			w.state.seen[y] = setcell(w.state.seen[y], x, ch);
 		}
 }
 
@@ -69,7 +76,7 @@ walkable(rows: array of string, x, y: int): int
 	if(y < 0 || y >= len rows || x < 0 || x >= len rows[y])
 		return 0;
 	c := int rows[y][x];
-	return c != '#' && c != '~';
+	return c != '#' && c != '~' && c != 'D';
 }
 
 new(f: ref Floor): ref Walk
@@ -222,17 +229,89 @@ newstate(f: ref Floor, st: ref FloorState, x, y, facing,
 	return ref Walk(f, rows, x, y, facing, st, steps, calm);
 }
 
+isopened(w: ref Walk, index: int): int
+{
+	return opened(w, index);
+}
+
+iswall(w: ref Walk, x, y: int): int
+{
+	if(y < 0 || y >= len w.rows || x < 0 || x >= len w.rows[y])
+		return 1;
+	c := w.rows[y][x];
+	if(c == 'D')
+		return !opened(w, y * w.f.width + x);
+	return c == '#' || c == '~';
+}
+
+search(w: ref Walk): ref Step
+{
+	if(w == nil)
+		return step(BLOCKED, -1, 1, "", "");
+	# Check the tile directly ahead first, then all 4 cardinal neighbors for secret doors ('D')
+	(fx, fy) := deltas(w.facing);
+	for(d := 0; d < 5; d++){
+		dx := 0;
+		dy := 0;
+		case d {
+		0 =>	dx = fx; dy = fy;
+		1 =>	dx = 0;  dy = -1;
+		2 =>	dx = 1;  dy = 0;
+		3 =>	dx = 0;  dy = 1;
+		4 =>	dx = -1; dy = 0;
+		}
+		nx := w.x + dx;
+		ny := w.y + dy;
+		if(ny < 0 || ny >= len w.rows || nx < 0 || nx >= len w.rows[ny])
+			continue;
+		if(w.rows[ny][nx] == 'D'){
+			idx := ny * w.f.width + nx;
+			if(!opened(w, idx)){
+				w.state.opened = idx :: w.state.opened;
+				reveal(w);
+				return step(SECRET, idx, 1, "", "");
+			}
+		}
+	}
+	return step(BLOCKED, -1, 1, "", "");
+}
+
+doorkind(c: int): int
+{
+	case c {
+	'H' =>	return TOWN;
+	'X' =>	return EXIT;
+	'S' =>	return SHOP;
+	'R' =>	return REST;
+	'G' =>	return GATE;
+	}
+	return -1;
+}
+
 move(w: ref Walk, dx, dy: int, roll: int): ref Step
 {
 	if(w == nil)
 		return step(BLOCKED, -1, 1, "", "");
 	nx := w.x + dx;
 	ny := w.y + dy;
+	# Purposeful doorway entry: only enter a door/shop/inn/gate/portal
+	# when standing on its threshold, facing the doorway wall, and stepping
+	# forward into it.  Never auto-enter just by walking past or backing up.
+	if(w.y >= 0 && w.y < len w.rows && w.x >= 0 && w.x < len w.rows[w.y]){
+		dk := doorkind(w.rows[w.y][w.x]);
+		if(dk >= 0 && iswall(w, nx, ny)){
+			(fx, fy) := deltas(w.facing);
+			if(dx == fx && dy == fy)
+				return step(dk, w.y * w.f.width + w.x, 1, "", "");
+		}
+	}
 	if(ny < 0 || ny >= len w.rows || nx < 0 || nx >= len w.rows[ny])
 		return step(BLOCKED, -1, 1, "", "");
 	cell := w.rows[ny][nx];
 	if(cell == '#' || cell == '~')
 		return step(BLOCKED, -1, 1, "", "");
+	if(cell == 'D' && !opened(w, ny * w.f.width + nx))
+		return step(BLOCKED, ny * w.f.width + nx, 1, "hollow", "");
 	w.x = nx;
 	w.y = ny;
 	reveal(w);
@@ -240,16 +319,8 @@ move(w: ref Walk, dx, dy: int, roll: int): ref Step
 	w.calm++;
 	index := ny * w.f.width + nx;
 
-	if(cell == 'H')
-		return step(TOWN, index, 1, "", "");
-	if(cell == 'X')
-		return step(EXIT, index, 1, "", "");
-	if(cell == 'S')
-		return step(SHOP, index, 1, "", "");
-	if(cell == 'R')
-		return step(REST, index, 1, "", "");
-	if(cell == 'G')
-		return step(GATE, index, 1, "", "");
+	if(doorkind(cell) >= 0)
+		return step(MOVED, index, 1, "", "");
 	if(cell == 'C' && !opened(w, index)){
 		w.state.opened = index :: w.state.opened;
 		return step(CHEST, index, 1, "loot", "");
@@ -265,6 +336,19 @@ move(w: ref Walk, dx, dy: int, roll: int): ref Step
 		return step(BOSS, index, 1, "", w.f.boss);
 	if(cell == '>')
 		return step(STAIRS, index, 1, "", "");
+	if(cell == '^' && !opened(w, index)){
+		w.state.opened = index :: w.state.opened;
+		reveal(w);
+		return step(TRAP, index, 1, "", "");
+	}
+	if(cell == 'A' && !opened(w, index)){
+		w.state.opened = index :: w.state.opened;
+		return step(SHRINE, index, 1, "", "");
+	}
+	if(cell == 'F' && !opened(w, index)){
+		w.state.opened = index :: w.state.opened;
+		return step(FOUNTAIN, index, 1, "", "");
+	}
 
 	if(w.f.rate > 0 && w.calm >= w.f.calm && roll % 100 < w.f.rate){
 		total := 0;

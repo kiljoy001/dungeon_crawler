@@ -178,6 +178,20 @@ init(nil: ref Draw->Context, nil: list of string)
 	l = ui->exploreLayout(1024, 600, 11, 7);
 	ui->drawExplore(b, l, walk, nil, 0, nil);
 	t.assert(len draw9->bytes(b) > 0, "explore draws");
+
+	# Turn-only minimap optimization: turning in place emits far fewer draw bytes
+	# than a full automap redraw when stepping to a new tile.
+	b = draw9->new(1024, 600);
+	ui->drawExploreMap(b, l, walk);
+	fullMapBytes := len draw9->bytes(b);
+	t.assert(fullMapBytes > 200, "full minimap draws");
+	walk.facing = (walk.facing + 1) % 4;
+	b = draw9->new(1024, 600);
+	ui->drawExploreMap(b, l, walk);
+	turnMapBytes := len draw9->bytes(b);
+	t.assert(turnMapBytes > 0 && turnMapBytes < fullMapBytes,
+		"turn-only minimap redraw is smaller than full automap");
+
 	b = draw9->new(600, 1024);
 	title := ui->titleLayout(600, 1024);
 	ui->drawTitle(b, title);

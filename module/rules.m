@@ -63,6 +63,7 @@ Rules: module
 		level, xp, points: int;
 		hp, magic, psycho: int;	# current pools
 		weapon, armor, charm: string;
+		helm, boots, gloves, ring, amulet: string;
 		effects: list of ref Applied;
 		guarding: int;
 		innate: string;

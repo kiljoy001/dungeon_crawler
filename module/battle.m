@@ -23,7 +23,7 @@ Battle: module
 
 	Combatant: adt
 	{
-		side, slot: int;
+		side, slot, maxhp: int;
 		c: ref Rules->Character;
 		abilities: list of string;
 		ai, target, loot: string;

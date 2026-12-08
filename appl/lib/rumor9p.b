@@ -53,31 +53,38 @@ ask(addr, world, persona, prompt: string): (string, string)
 		return (nil, "no Sys");
 	if(addr == "")
 		return (nil, "no 9P address");
-	(fd, conn) := sys->dial(addr, nil);
-	if(fd < 0)
-		return (nil, "dial: "+sys->sprint("%r"));
-	sys->create(MNT, Sys->OREAD, Sys->DMDIR|8r777);
-	if(sys->mount(conn.dfd, nil, MNT, Sys->MREPL, "") < 0)
-		return (nil, "mount: "+sys->sprint("%r"));
+	mounted := 0;
+	if(addr != "local"){
+		(fd, conn) := sys->dial(addr, nil);
+		if(fd < 0)
+			return (nil, "dial: "+sys->sprint("%r"));
+		sys->create(MNT, Sys->OREAD, Sys->DMDIR|8r777);
+		if(sys->mount(conn.dfd, nil, MNT, Sys->MREPL, "") < 0)
+			return (nil, "mount: "+sys->sprint("%r"));
+		mounted = 1;
+	}
 	err := writefile(MNT+"/world", world);
 	if(err == nil)
 		err = writefile(MNT+"/ctl", "sys "+persona);
 	if(err == nil)
 		err = writefile(MNT+"/prompt", prompt);
 	if(err != nil){
-		sys->unmount(MNT, nil);
+		if(mounted)
+			sys->unmount(MNT, nil);
 		return (nil, err);
 	}
 	(info, ierr) := readfile(MNT+"/info");
-	for(k := 0; k < 100; k++){
+	for(k := 0; k < 45; k++){
 		if(ierr == nil && done(info))
 			break;
 		sys->sleep(100);
 		(info, ierr) = readfile(MNT+"/info");
 	}
 	(text, terr) := readfile(MNT+"/stream");
-	sys->unmount(MNT, nil);
-	sys->remove(MNT);
+	if(mounted){
+		sys->unmount(MNT, nil);
+		sys->remove(MNT);
+	}
 	if(ierr == nil && !done(info))
 		return (nil, "generation incomplete");
 	if(terr != nil)
@@ -89,9 +96,26 @@ done(info: string): int
 {
 	if(info == "")
 		return 0;
-	if(contains(info, "GENERATING"))
+	if(contains(info, "OFFLINE") || contains(info, "GENERATING"))
 		return 0;
 	if(contains(info, "Status: IDLE"))
 		return 1;
 	return 0;
+}
+
+ready(addr: string): int
+{
+	sys = load Sys Sys->PATH;
+	if(sys == nil || addr == "")
+		return 0;
+	if(addr == "local"){
+		(info, err) := readfile(MNT+"/info");
+		if(err != nil)
+			return 0;
+		return done(info);
+	}
+	(fd, nil) := sys->dial(addr, nil);
+	if(fd < 0)
+		return 0;
+	return 1;
 }

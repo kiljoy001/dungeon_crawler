@@ -221,7 +221,7 @@ init(nil: ref Draw->Context, nil: list of string)
 	t.asserteq(hp1, hp2, "deterministic hp");
 	t.asserteq(hp1, 50, "golden seed 21 hp");
 	t.asserteq(res1, VICTORY, "golden seed 21 result");
-	t.asserteq(n1, 9, "golden seed 21 log length");
+	t.asserteq(n1, 10, "golden seed 21 log length");
 	t.asserteq(res1, res2, "deterministic result");
 	t.asserteq(n1, n2, "deterministic log length");
 	h3 := runscript(big 22);

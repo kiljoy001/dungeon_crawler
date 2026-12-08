@@ -153,4 +153,52 @@ id=dread-charm
 	tier=2
 	text="It makes the wearer harder to ignore."
 
+id=iron-helm
+	name=Iron helm
+	slot=helm
+	defense=1
+	willpower=1
+	stackable=0
+	price=16
+	tier=1
+	text="A dented kettle helm lined with felt."
+
+id=trail-boots
+	name=Trail boots
+	slot=boots
+	agility=2
+	stackable=0
+	price=18
+	tier=1
+	text="Soft-soled boots for quiet, quick steps."
+
+id=leather-gloves
+	name=Leather gloves
+	slot=gloves
+	physical=1
+	agility=1
+	stackable=0
+	price=15
+	tier=1
+	text="Reinforced palms for a steadier grip."
+
+id=brass-ring
+	name=Brass ring
+	slot=ring
+	intelligence=2
+	stackable=0
+	price=28
+	tier=2
+	text="Etched with a fine, warm sigil."
+
+id=ash-amulet
+	name=Ash amulet
+	slot=amulet
+	willpower=2
+	charisma=2
+	stackable=0
+	price=32
+	tier=2
+	text="A vial of vault ash on a silver chain."
+
 # end

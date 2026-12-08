@@ -127,11 +127,13 @@ abilities(f: ref State): list of string
 			continue;
 		if(f.cmd == Battle->MAGIC && ab.class != "magic")
 			continue;
-		if(f.cmd == Battle->PSYCHO && ab.class != "psycho")
+		if(f.cmd == Battle->PSYCHO && ab.class != "psycho" && ab.class != "physical")
 			continue;
 		if(f.cmd == Battle->MAGIC && u.c.magic < ab.cost)
 			continue;
-		if(f.cmd == Battle->PSYCHO && u.c.psycho < ab.cost)
+		if(f.cmd == Battle->MAGIC && ab.id == "soulfire-ruin" && u.c.psycho < ab.cost)
+			continue;
+		if(f.cmd == Battle->PSYCHO && ab.class == "psycho" && u.c.psycho < ab.cost)
 			continue;
 		if(!rulesmod->canuse(u.c, ab))
 			continue;
@@ -151,11 +153,13 @@ abilities(f: ref State): list of string
 			continue;
 		if(f.cmd == Battle->MAGIC && ab.class != "magic")
 			continue;
-		if(f.cmd == Battle->PSYCHO && ab.class != "psycho")
+		if(f.cmd == Battle->PSYCHO && ab.class != "psycho" && ab.class != "physical")
 			continue;
 		if(f.cmd == Battle->MAGIC && u.c.magic < ab.cost)
 			continue;
-		if(f.cmd == Battle->PSYCHO && u.c.psycho < ab.cost)
+		if(f.cmd == Battle->MAGIC && ab.id == "soulfire-ruin" && u.c.psycho < ab.cost)
+			continue;
+		if(f.cmd == Battle->PSYCHO && ab.class == "psycho" && u.c.psycho < ab.cost)
 			continue;
 		if(!rulesmod->canuse(u.c, ab))
 			continue;
@@ -309,7 +313,10 @@ ability(f: ref State, id: string): list of ref Battle->Event
 	if(ab.target == "self" || ab.target == "all-enemies" ||
 		ab.target == "all-allies"){
 		i := current(f);
-		return runaction(f, ref Battle->Action(f.cmd, id, "", i));
+		akind := f.cmd;
+		if(ab.class == "physical")
+			akind = Battle->ATTACK;
+		return runaction(f, ref Battle->Action(akind, id, "", i));
 	}
 	f.mode = TARGET;
 	f.message = "choose target";
@@ -353,7 +360,13 @@ target(f: ref State, i: int): list of ref Battle->Event
 		f.message = "bad target";
 		return evs;
 	}
-	return runaction(f, ref Battle->Action(f.cmd, f.ability, f.item, i));
+	akind := f.cmd;
+	if(f.ability != ""){
+		ab := datamod->findability(f.st.cat, f.ability);
+		if(ab != nil && ab.class == "physical")
+			akind = Battle->ATTACK;
+	}
+	return runaction(f, ref Battle->Action(akind, f.ability, f.item, i));
 }
 
 cancel(f: ref State): int

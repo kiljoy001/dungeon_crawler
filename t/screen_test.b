@@ -322,8 +322,13 @@ checkBag(t: ref T, l: ref BagLayout, w, h, n: int)
 	t.asserteq(len l.rows, n, "bag rows");
 	for(i := 0; i < n; i++)
 		t.asserteq(inrect(l.rows[i], w, h), 1, "bag row inside");
-	for(i = 0; i < 3; i++)
-		t.asserteq(inrect(l.equip[i], w, h), 1, "equipment row");
+	t.asserteq(len l.members, 4, "bag has 4 member tabs");
+	for(i = 0; i < 4; i++)
+		t.asserteq(inrect(l.members[i], w, h), 1, "bag member tab inside");
+	t.asserteq(len l.equip, 8, "bag has 8 equipment slots");
+	for(i = 0; i < 8; i++)
+		t.asserteq(inrect(l.equip[i], w, h), 1, "equipment slot inside");
+	t.asserteq(l.equip[4].x, l.equip[1].x, "boots centered under armor");
 }
 
 checkLog(t: ref T, l: ref LogLayout, w, h, n: int)

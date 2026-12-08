@@ -115,10 +115,13 @@ init(nil: ref Draw->Context, nil: list of string)
 	t.assert(t3 != nil, "second seed topic");
 	t.assert(q3 == 0 || q3 == 1, "second seed truth");
 
-	# The 9P client's /info predicate.
+	# The 9P client's /info predicate and up-check gating.
 	t.asserteq(r9->done("Status: IDLE\n"), 1, "info idle done");
 	t.asserteq(r9->done("Status: GENERATING\n"), 0, "info generating");
+	t.asserteq(r9->done("Status: OFFLINE\n"), 0, "info offline");
 	t.asserteq(r9->done(""), 0, "info empty");
+	t.asserteq(r9->ready(""), 0, "ready empty addr is 0");
+	t.asserteq(r9->ready("local"), 0, "ready local without mount is 0");
 
 	finish(t);
 }

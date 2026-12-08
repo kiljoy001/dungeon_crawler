@@ -2,7 +2,8 @@ Explore: module
 {
 	PATH: con "/dis/lib/vault/explore.dis";
 
-	BLOCKED, MOVED, CHEST, FIXED, BOSS, STAIRS, ENCOUNTER, TOWN, EXIT, SHOP, REST, GATE: con iota;
+	BLOCKED, MOVED, CHEST, FIXED, BOSS, STAIRS, ENCOUNTER, TOWN, EXIT, SHOP, REST, GATE,
+	TRAP, SHRINE, FOUNTAIN, SECRET: con iota;
 	NORTH, EAST, SOUTH, WEST: con iota;
 
 	Floor: adt
@@ -54,6 +55,8 @@ Explore: module
 	forward:	fn(w: ref Walk, roll: int): ref Step;
 	back:	fn(w: ref Walk, roll: int): ref Step;
 	move:	fn(w: ref Walk, dx, dy: int, roll: int): ref Step;
+	search:	fn(w: ref Walk): ref Step;
+	isopened:	fn(w: ref Walk, index: int): int;
 	markbattle:	fn(w: ref Walk, index: int, won: int);
 	markboss:	fn(w: ref Walk, won: int);
 };

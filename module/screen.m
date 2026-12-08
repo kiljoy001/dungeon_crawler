@@ -28,11 +28,13 @@ Screen: module
 		w, h: int;
 		header, body, entries, detail: Rect;
 		rows: array of Rect;
-		equip: array of Rect;	# weapon, armor, charm
+		equip: array of Rect;	# weapon, armor, charm, helm, boots, gloves, ring, amulet
 		use: Rect;
+		equipbtn: Rect;		# explicit EQUIP action button
+		members: array of Rect;	# party recipient tabs
 	};
 
-	B_SELECT, B_USE, B_EQUIP: con iota;
+	B_SELECT, B_USE, B_EQUIP, B_MEMBER: con iota;
 
 	BagAction: adt
 	{
@@ -117,6 +119,8 @@ Screen: module
 	drawBag:	fn(b: ref Draw9->Batch, l: ref BagLayout,
 			bag: list of (string, int), cat: ref Data->Catalog,
 			party: array of ref PartyMember, selected, member: int);
+	drawBagGold:	fn(b: ref Draw9->Batch, l: ref BagLayout, gold: int);
+	drawBagMsg:	fn(b: ref Draw9->Batch, l: ref BagLayout, msg: string);
 	tapBag:		fn(l: ref BagLayout, items, selected: int,
 			x, y: int): ref BagAction;
 

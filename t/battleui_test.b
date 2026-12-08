@@ -104,6 +104,39 @@ init(nil: ref Draw->Context, nil: list of string)
 	bui->tap(l, g, l.units[0].x+2, l.units[0].y+2);
 	t.assert(g.battle.units[0].c.hp > 10, "item heals");
 
+	# AoE ability kill resolves immediately from overlay and returns 2 (battle over).
+	g = mkstate("emberwright", "cinder-burst");
+	enemy = unitof(g, Battle->ENEMY);
+	t.assert(enemy >= 0, "aoe enemy unit");
+	if(enemy >= 0)
+		g.battle.units[enemy].c.hp = 1;
+	l = bui->layout(1024, 600, g.battle);
+	t.asserteq(bui->tap(l, g, l.commands[1].x+2, l.commands[1].y+2), 1,
+		"aoe magic list");
+	t.asserteq(flow->modeof(g.flow), Flow->ABILITY, "aoe ability mode");
+	rc := bui->tap(l, g, l.overlayrows[0].x+2, l.overlayrows[0].y+2);
+	t.asserteq(flow->modeof(g.flow), Flow->OVER, "aoe kill ends battle");
+	t.asserteq(rc, 2, "aoe kill tap returns 2");
+	# Tapping again while already Flow->OVER must still return 2 (never trap).
+	t.asserteq(bui->tap(l, g, l.commands[0].x+2, l.commands[0].y+2), 2,
+		"tap while OVER returns 2");
+
+	# Clicking BACK row in ability overlay cancels back to COMMAND.
+	g = mkstate("emberwright", "ember-lance");
+	l = bui->layout(1024, 600, g.battle);
+	bui->tap(l, g, l.commands[1].x+2, l.commands[1].y+2);
+	t.asserteq(flow->modeof(g.flow), Flow->ABILITY, "overlay open");
+	backrow := l.overlayrows[len l.overlayrows - 1];
+	t.asserteq(bui->tap(l, g, backrow.x+2, backrow.y+2), 1, "overlay back tap");
+	t.asserteq(flow->modeof(g.flow), Flow->COMMAND, "overlay cancelled");
+
+	# Clicking another bottom command directly from overlay switches cleanly.
+	bui->tap(l, g, l.commands[1].x+2, l.commands[1].y+2);
+	t.asserteq(flow->modeof(g.flow), Flow->ABILITY, "overlay reopen");
+	t.asserteq(bui->tap(l, g, l.commands[0].x+2, l.commands[0].y+2), 1,
+		"switch to attack from overlay");
+	t.asserteq(flow->modeof(g.flow), Flow->TARGET, "switched to target mode");
+
 	finish(t);
 }
 

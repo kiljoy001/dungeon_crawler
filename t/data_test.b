@@ -75,10 +75,10 @@ init(nil: ref Draw->Context, nil: list of string)
 		return;
 	}
 	t.assert(cat != nil, "catalog not nil");
-	t.asserteq(len cat.abilities, 10, "ten abilities");
+	t.asserteq(len cat.abilities, 15, "fifteen abilities");
 	t.asserteq(len cat.effects, 4, "four effects");
-	t.asserteq(len cat.items, 15, "fifteen items");
-	t.asserteq(len cat.enemies, 8, "eight enemies");
+	t.asserteq(len cat.items, 20, "twenty items");
+	t.asserteq(len cat.enemies, 14, "fourteen enemies");
 	t.asserteq(len cat.floors, 3, "three floors");
 	t.asserteq(len cat.encounters, 2, "two fixed encounters");
 	t.asserteq(len cat.callings, 4, "four callings");
@@ -111,7 +111,7 @@ init(nil: ref Draw->Context, nil: list of string)
 	warden := data->findcalling(cat, "warden");
 	t.assert(warden != nil, "find warden");
 	if(warden != nil){
-		t.asserteq(warden.stats.physical, 26, "warden physical");
+		t.asserteq(warden.stats.physical, 30, "warden physical");
 		t.asserteq(warden.stats.agility, 16, "warden agility");
 		t.assertseq(warden.ability, "cleave", "warden ability");
 		t.assertseq(hd warden.kit, "iron-shard", "warden kit weapon");
@@ -131,7 +131,7 @@ init(nil: ref Draw->Context, nil: list of string)
 	t.assert(bram != nil, "find name id");
 	if(bram != nil)
 		t.assertseq(bram.name, "Bram", "name id maps to text");
-	t.asserteq(len cat.npcs, 5, "five npcs");
+	t.asserteq(len cat.npcs, 8, "eight npcs");
 	t.asserteq(len cat.rumors, 12, "twelve rumor templates");
 	wardennpc := data->npcfor(cat, "upper-stair");
 	t.assert(wardennpc != nil, "npc for upper stair");

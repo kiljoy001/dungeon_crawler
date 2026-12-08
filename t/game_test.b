@@ -137,7 +137,7 @@ init(nil: ref Draw->Context, nil: list of string)
 		t.assertseq(cg.run.party[0].c.name, data->nameat(cat, 0),
 			"default first name");
 		t.assertseq(cg.run.party[0].c.innate, "cleave", "default first innate");
-		t.asserteq(cg.run.party[0].c.stats.physical, 26, "default first stats");
+		t.asserteq(cg.run.party[0].c.stats.physical, 30, "default first stats");
 		t.assertseq(cg.run.party[0].c.weapon, "iron-shard",
 			"default weapon auto-equipped");
 		t.asserteq(bagcount(cg.run.bag, "iron-shard"), 0,
@@ -294,8 +294,11 @@ init(nil: ref Draw->Context, nil: list of string)
 		t.assertseq(gt.walk.f.id, "trail", "on the trail");
 		gt.walk.facing = Explore->WEST;
 		ts := game->movefwd(gt);
+		t.assert(ts != nil && ts.kind == Explore->MOVED,
+			"step onto town gate threshold");
+		ts = game->movefwd(gt);
 		t.assert(ts != nil && ts.kind == Explore->TOWN,
-			"town gate step");
+			"town gate step through doorway");
 		t.assert(game->descend(gt) == nil, "trail descends");
 		t.assertseq(gt.walk.f.id, "upper-stair", "vault reached");
 
@@ -323,18 +326,21 @@ init(nil: ref Draw->Context, nil: list of string)
 		t.assert(game->entertown(gth) == nil, "enter town");
 		t.assertseq(gth.walk.f.id, "town", "town floor id");
 		t.assertseq(gth.run.floor, "town", "town saved as floor");
-		t.asserteq(gth.walk.x, 2, "town entrance x");
-		t.asserteq(gth.walk.y, 5, "town entrance y");
+		t.asserteq(gth.walk.x, 7, "town entrance x");
+		t.asserteq(gth.walk.y, 13, "town entrance y");
 		t.assert(gth.walk.f.rate > 0, "town has quiet encounters");
 		t.assert(gth.walk.f.encounters != nil, "townfolk encounters");
 
-		# Walk from beside the shop counter into the shop cell.
+		# Walk onto shop threshold, then step forward into shop door.
 		gth.walk.x = 2;
-		gth.walk.y = 2;
+		gth.walk.y = 5;
 		gth.walk.facing = Explore->WEST;
 		gs := game->move(gth, -1, 0);
+		t.assert(gs != nil && gs.kind == Explore->MOVED,
+			"town shop threshold");
+		gs = game->move(gth, -1, 0);
 		t.assert(gs != nil && gs.kind == Explore->SHOP,
-			"town shop cell");
+			"town shop door");
 
 		# The inn heals the party for 8 gold.
 		gth.run.gold = 20;
@@ -359,7 +365,7 @@ init(nil: ref Draw->Context, nil: list of string)
 		if(gtl != nil){
 			t.assertseq(gtl.walk.f.id, "town", "town reloaded");
 			t.asserteq(gtl.walk.x, 1, "town x kept");
-			t.asserteq(gtl.walk.y, 2, "town y kept");
+			t.asserteq(gtl.walk.y, 5, "town y kept");
 		}
 	}
 
@@ -458,6 +464,38 @@ init(nil: ref Draw->Context, nil: list of string)
 			t.asserteq(gm.walk.x, x, "corrupt load keeps position");
 		step = game->move(g, 1, 0);
 		t.assert(step != nil, "state still movable after corrupt load");
+	}
+
+	# Wizardry megadungeon: randomized sub-floors per biome, party-level sizing,
+	# traps (Wayfarer disarm), shrines, and fountains.
+	(gw, ew) := game->newrun(cat, big 77);
+	t.assert(gw != nil && ew == nil, "new run for wizardry megadungeon");
+	if(gw != nil){
+		t.assert(game->expedition(gw) == nil, "start wizardry expedition");
+		t.assert(game->descend(gw) == nil, "enter upper-stair B1");
+		t.assertseq(gw.walk.f.id, "upper-stair", "starts on upper-stair B1");
+		w1 := gw.walk.f.width;
+		h1 := gw.walk.f.height;
+		# Descend through the full randomized multi-floor biome stack
+		floors := 1;
+		while(game->descend(gw) == nil && floors < 20)
+			floors++;
+		t.assert(floors >= 6 && floors <= 12, "3 biomes expand to 6..12 floors");
+		# Raise party level to 5 and verify next expedition generates larger floors
+		for(pi := 0; pi < len gw.run.party; pi++)
+			if(gw.run.party[pi] != nil && gw.run.party[pi].c != nil)
+				gw.run.party[pi].c.level = 5;
+		t.assert(game->expedition(gw) == nil, "start lv5 expedition");
+		t.assert(game->descend(gw) == nil, "enter lv5 upper-stair B1");
+		t.assert(gw.walk.f.width > w1 && gw.walk.f.height > h1,
+			"higher party level produces larger dungeon floor");
+		# Exercise Wizardry shrine, fountain, and trap handlers
+		smsg := game->shrine(gw, 17);
+		t.assert(len smsg > 0, "shrine produces message");
+		(fmsg, nil) := game->fountain(gw, 23);
+		t.assert(len fmsg > 0, "fountain produces message");
+		(tmsg, nil) := game->trap(gw, 31);
+		t.assert(len tmsg > 0, "trap produces message");
 	}
 
 	clean();

@@ -1241,9 +1241,13 @@ automap(b: ref Draw9->Batch, x, y, w, h: int, walk: ref Explore->Walk)
 			case c {
 			'#' or '~' =>
 				colr = MAPWALL;
-			'+' =>
+			'+' or 'D' =>
 				colr = MAPDOOR;
-			'>' or 'T' or '!' or 'B' or 'H' or 'X' or 'C' or 'S' or 'R' or 'G' =>
+			'F' =>
+				colr = int 16r4CC8F0FF;
+			'^' =>
+				colr = int 16rD84A38FF;
+			'>' or 'T' or '!' or 'B' or 'H' or 'X' or 'C' or 'S' or 'R' or 'G' or 'A' =>
 				colr = MAPFEAT;
 			}
 			d9->rect(b, mx + xx*cell, my + yy*cell,

@@ -171,7 +171,10 @@ init(nil: ref Draw->Context, nil: list of string)
 
 	w = explore->newat(fl, 3, 5);
 	ret = explore->move(w, 1, 0, 12345);
-	t.asserteq(ret.kind, EXIT, "town exit trigger");
+	t.asserteq(ret.kind, MOVED, "stepping onto exit does not auto-exit");
+	w.facing = Explore->SOUTH;
+	ret = explore->move(w, 0, 1, 12345);
+	t.asserteq(ret.kind, EXIT, "town exit triggers when stepping into doorway");
 
 	w = explore->newat(fl, 7, 4);
 	ret = explore->move(w, 0, 1, 12345);
@@ -194,13 +197,28 @@ init(nil: ref Draw->Context, nil: list of string)
 	if(townf != nil){
 		w = explore->newat(townf, 2, 1);
 		ret = explore->move(w, 1, 0, 12345);
-		t.asserteq(ret.kind, SHOP, "shop cell trigger");
+		t.asserteq(ret.kind, MOVED, "walking past shop does not auto-enter");
+		w.facing = Explore->NORTH;
+		ret = explore->move(w, 0, -1, 12345);
+		t.asserteq(ret.kind, SHOP, "shop triggers when facing door and stepping in");
+
 		w = explore->newat(townf, 2, 3);
 		ret = explore->move(w, -1, 0, 12345);
-		t.asserteq(ret.kind, REST, "inn cell trigger");
+		t.asserteq(ret.kind, MOVED, "walking onto inn does not auto-enter");
+		w.facing = Explore->WEST;
+		ret = explore->move(w, -1, 0, 12345);
+		t.asserteq(ret.kind, REST, "inn triggers when facing door and stepping in");
+
 		w = explore->newat(townf, 4, 3);
 		ret = explore->move(w, 1, 0, 12345);
-		t.asserteq(ret.kind, GATE, "town gate trigger");
+		t.asserteq(ret.kind, MOVED, "walking onto gate does not auto-exit");
+		# Backing into the gate wall while facing away must not exit.
+		w.facing = Explore->WEST;
+		ret = explore->move(w, 1, 0, 12345);
+		t.asserteq(ret.kind, BLOCKED, "backing into gate is blocked");
+		w.facing = Explore->EAST;
+		ret = explore->move(w, 1, 0, 12345);
+		t.asserteq(ret.kind, GATE, "town gate triggers when facing gate and stepping in");
 	}
 
 	# Boss on the last floor.

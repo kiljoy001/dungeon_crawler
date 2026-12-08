@@ -241,6 +241,11 @@ encode(r: ref Run): string
 		put(e, "weapon", c.weapon);
 		put(e, "armor", c.armor);
 		put(e, "charm", c.charm);
+		put(e, "helm", c.helm);
+		put(e, "boots", c.boots);
+		put(e, "gloves", c.gloves);
+		put(e, "ring", c.ring);
+		put(e, "amulet", c.amulet);
 		put(e, "innate", c.innate);
 		put(e, "abilities", joinlist(m.abilities));
 		tab.entries = appendentry(tab.entries, e);
@@ -330,6 +335,11 @@ decodechar(e: ref Vtab->Entry): (ref Member, string)
 	c.weapon = vtab->get(e, "weapon");
 	c.armor = vtab->get(e, "armor");
 	c.charm = vtab->get(e, "charm");
+	c.helm = vtab->get(e, "helm");
+	c.boots = vtab->get(e, "boots");
+	c.gloves = vtab->get(e, "gloves");
+	c.ring = vtab->get(e, "ring");
+	c.amulet = vtab->get(e, "amulet");
 	c.effects = nil;
 	c.guarding = 0;
 	rulesmod->clampcurrent(c);
