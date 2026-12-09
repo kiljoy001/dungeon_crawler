@@ -1210,6 +1210,7 @@ run(g: ref Game->State)
 					drawnow = 1;
 			}else if(ev.kind == Input->TAP ||
 				ev.kind == Input->HOLD){
+				omode := mode;
 				ox := -1;
 				oy := -1;
 				ofacing := -1;
@@ -1231,9 +1232,9 @@ run(g: ref Game->State)
 					moved := g.walk.x != ox ||
 						g.walk.y != oy ||
 						g.walk.facing != ofacing;
-					if(moved || g.walk.f.id != ofloor || lastnotice != onotice){
+					if(mode != omode || moved || g.walk.f.id != ofloor || lastnotice != onotice){
 						writescene(g.walk);
-						if(moved && g.walk.f.id == ofloor)
+						if(mode == omode && moved && g.walk.f.id == ofloor)
 							mapdirty = 1;
 						else
 							drawnow = 1;
