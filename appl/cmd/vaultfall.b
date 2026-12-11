@@ -34,6 +34,10 @@ Vaultfall: module {
 	createCycleTest: fn(): int;
 	createSeedTest: fn(): int;
 	rumorTest: fn(g: ref Game->State): int;
+	talkTest: fn(g: ref Game->State): int;
+	townTalkTest: fn(g: ref Game->State): int;
+	addrTalkTest: fn(g: ref Game->State, addr: string): int;
+	talkText: fn(g: ref Game->State, addr: string): string;
 	titleTapTest: fn(g: ref Game->State, w, h, row: int): int;
 	menuTapTest: fn(g: ref Game->State, dir: string, w, h, row: int): int;
 	pendingTest: fn(): ref Game->State;
@@ -786,6 +790,74 @@ rumorTest(g: ref Game->State): int
 	if(rec2.text != rec.text)
 		return 0;
 	return 1;
+}
+
+# Test-only: run the real entrance talk path.  "" means no 9P address.
+talkTest(g: ref Game->State): int
+{
+	if(g == nil || g.walk == nil || g.run == nil)
+		return 0;
+	savedaddr := rumoraddr;
+	rumoraddr = "";
+	before := len g.run.rumors;
+	mode = EXPLORE;
+	screens = nil;
+	inspectat(g);
+	rumoraddr = savedaddr;
+	if(len g.run.rumors > before && mode == DIALOG)
+		return 1;
+	return 0;
+}
+
+# Test-only: run a townfolk encounter with no 9P address.
+townTalkTest(g: ref Game->State): int
+{
+	if(g == nil || g.walk == nil || g.run == nil)
+		return 0;
+	savedaddr := rumoraddr;
+	rumoraddr = "";
+	before := len g.run.rumors;
+	mode = EXPLORE;
+	screens = nil;
+	handlestep(g, ref Explore->Step(Explore->ENCOUNTER, 0, 1, "", "townfolk"));
+	rumoraddr = savedaddr;
+	if(len g.run.rumors > before && mode == DIALOG)
+		return 1;
+	return 0;
+}
+
+# Test-only: run the entrance talk path against a given address.
+addrTalkTest(g: ref Game->State, addr: string): int
+{
+	if(g == nil || g.walk == nil || g.run == nil)
+		return 0;
+	savedaddr := rumoraddr;
+	rumoraddr = addr;
+	before := len g.run.rumors;
+	mode = EXPLORE;
+	screens = nil;
+	inspectat(g);
+	rumoraddr = savedaddr;
+	if(len g.run.rumors > before && mode == DIALOG)
+		return 1;
+	return 0;
+}
+
+# Test-only: the dialog text produced by one entrance talk, or "".
+talkText(g: ref Game->State, addr: string): string
+{
+	if(g == nil || g.walk == nil || g.run == nil)
+		return "";
+	savedaddr := rumoraddr;
+	rumoraddr = addr;
+	mode = EXPLORE;
+	screens = nil;
+	dlg = nil;
+	inspectat(g);
+	rumoraddr = savedaddr;
+	if(mode != DIALOG || dlg == nil || dialogmod == nil)
+		return "";
+	return dialogmod->text(dlg);
 }
 
 modecode(): int
