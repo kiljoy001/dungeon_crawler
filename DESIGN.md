@@ -2148,6 +2148,11 @@ gesture survives the loss of the old map tap.  No new map tile, no new
 panel button and no new movement rule are needed.  `data/npcs.tab`
 maps an NPC to a floor id or `any`.
 
+Every talk path -- the entrance hold, the town inspect and the townfolk
+encounter -- starts a rumor whether or not a 9P address is set or
+reachable.  The address only chooses how the wording is produced; it
+never gates the talk.
+
 The entrance cell stays safe: the stranger does not block movement, no
 encounter fires on the entrance, and walking away from and back to the
 entrance never re-rolls the rumor.
@@ -2161,6 +2166,11 @@ from `data/rumors.tab`, a libtab table of templates keyed by topic kind
 and truth.  The fallback uses the same engine roll, so the game is fully
 playable with the server down.  The fallback never changes truth.
 
+Every talk path takes this fallback: the entrance hold, the town inspect
+and the townfolk encounter.  A configured address that cannot be
+dialled, mounted or prompted falls back the same way, as does a server
+whose `/info` never reaches `IDLE` or whose `/stream` is empty.
+
 ### 13.5 Saves
 
 `Save.Run` gains an optional `rumors` list of records
@@ -2168,4 +2178,6 @@ playable with the server down.  The fallback never changes truth.
 an additional `kind=rumor` entry.  Old saves have no such entries and
 decode with an empty list, so the existing party/bag/floors contract is
 unchanged.  A rumor for an NPC is reused from the save; it is not
-regenerated on load.
+regenerated on load, and it is reused on a live server too.  The
+transport never causes a re-roll or a second model call for an NPC that
+already has a rumor.
