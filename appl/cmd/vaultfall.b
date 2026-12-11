@@ -659,31 +659,26 @@ makerumor(g: ref Game->State): ref Rumor->Record
 	npc := picknpc(g);
 	if(npc == nil)
 		return nil;
-	if(rumoraddr == ""){
-		old := findrumor(g, npc.id);
-		if(old != nil)
-			return ref Rumor->Record(old.npcid, old.topic, old.text,
-				old.kind, old.truth);
-	}
+	old := findrumor(g, npc.id);
+	if(old != nil)
+		return ref Rumor->Record(old.npcid, old.topic, old.text,
+			old.kind, old.truth);
 	(t, truth) := rumor->choose(cat, g.walk, g.rng);
 	if(t == nil)
 		return nil;
 	text := "";
-	if(rumoraddr != ""){
-		if(rumor9p == nil || !rumor9p->ready(rumoraddr))
-			return nil;
+	if(rumoraddr != "" && rumor9p != nil && rumor9p->ready(rumoraddr)){
 		wctx := rumor->world(cat, g.walk, t, truth, npc,
 			partysummary(g)) + "\nnpc=" + npc.name +
 			"\nfloor=" + g.walk.f.name +
 			"\ntopic=" + t.name + storycontext(g);
 		(tx, err) := rumor9p->ask(rumoraddr, wctx,
 			npc.voice, rumor->request(t, npc));
-		if(err != nil || len tx == 0)
-			return nil;
-		text = tx;
-	}else{
-		text = rumor->fallback(cat, t, truth);
+		if(err == nil)
+			text = tx;
 	}
+	if(len text == 0)
+		text = rumor->fallback(cat, t, truth);
 	rec := rumor->record(npc.id, t, truth, text);
 	g.run.rumors = (ref Save->Rumor(rec.npcid, rec.topic, rec.text,
 		rec.kind, rec.truth)) :: g.run.rumors;
@@ -692,12 +687,9 @@ makerumor(g: ref Game->State): ref Rumor->Record
 
 startrumor(g: ref Game->State)
 {
-	if(rumoraddr != "" && (rumor9p == nil || !rumor9p->ready(rumoraddr)))
-		return;
 	rec := makerumor(g);
 	if(rec == nil){
-		if(rumoraddr == "")
-			logmsg("no one here");
+		logmsg("no one here");
 		return;
 	}
 	npc := picknpc(g);
@@ -733,10 +725,7 @@ inspectat(g: ref Game->State)
 	if(y >= 0 && y < len g.walk.rows && x >= 0 &&
 		x < len g.walk.rows[y] && g.walk.rows[y][x] == 'E' &&
 		g.walk.f.id != "town"){
-		if(rumoraddr != "" && rumor9p != nil && rumor9p->ready(rumoraddr))
-			startrumor(g);
-		else
-			logmsg("You search the stonework, finding nothing hidden.");
+		startrumor(g);
 	}else if(g.walk.f.id == "town"){
 		if(y >= 0 && y < len g.walk.rows && x >= 0 && x < len g.walk.rows[y]){
 			tc := g.walk.rows[y][x];
@@ -759,10 +748,7 @@ inspectat(g: ref Game->State)
 				return;
 			}
 		}
-		if(rumoraddr != "" && rumor9p != nil && rumor9p->ready(rumoraddr))
-			startrumor(g);
-		else
-			logmsg("inspect");
+		startrumor(g);
 	}else
 		logmsg("You search the walls, finding nothing hidden.");
 }
@@ -1389,9 +1375,7 @@ handlestep(g: ref Game->State, step: ref Explore->Step)
 		return;
 	if(step.kind == Explore->ENCOUNTER &&
 		g.walk.f.id == "town"){
-		# Only fire town rumor events when the LLM is actually up & ready.
-		if(rumoraddr != "" && rumor9p != nil && rumor9p->ready(rumoraddr))
-			startrumor(g);
+		startrumor(g);
 	}else if(step.kind == Explore->ENCOUNTER ||
 		step.kind == Explore->FIXED ||
 		step.kind == Explore->BOSS){

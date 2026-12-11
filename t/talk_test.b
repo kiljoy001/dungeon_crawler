@@ -65,7 +65,9 @@ init(nil: ref Draw->Context, nil: list of string)
 				t.asserteq(cmd->talkTest(g), 1,
 					"offline talk at the entrance starts a rumor");
 				# A configured but unreachable server must fall
-				# back too (DESIGN 13.4).
+				# back too (DESIGN 13.4).  Start clean so this
+				# is a first talk, not a reuse.
+				g.run.rumors = nil;
 				t.asserteq(cmd->addrTalkTest(g, deadaddr), 1,
 					"down 9P server falls back to a rumor");
 				# An existing rumor is reused on a configured
