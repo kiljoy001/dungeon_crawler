@@ -152,9 +152,24 @@ nethackmap(w, h, depth, hasFixed, hasBoss, seed: int): string
 		}
 		if(overlap)
 			continue;
+		# Shape variety: every third room is round, the next is an
+		# L (one corner stays rock), the rest are rectangles.  A big
+		# room gets a pillar for cover.  Centers stay open.
+		shape := nrooms % 3;
 		for(yy := y0; yy < y0 + hh; yy++)
-			for(xx := x0; xx < x0 + ww; xx++)
+			for(xx := x0; xx < x0 + ww; xx++){
+				if(shape == 0 && ww >= 4 && hh >= 4){
+					fx := real (xx - x0) / real (ww - 1) - 0.5;
+					fy := real (yy - y0) / real (hh - 1) - 0.5;
+					if(fx * fx + fy * fy > 0.25)
+						continue;
+				}
+				if(shape == 1 && xx >= x0 + ww - 2 && yy < y0 + 2)
+					continue;
 				grid[yy][xx] = byte '.';
+			}
+		if(ww >= 5 && hh >= 4 && x0 + 1 != x0 + ww / 2)
+			grid[y0 + 1][x0 + 1] = byte '#';
 		rx[nrooms] = x0;
 		ry[nrooms] = y0;
 		rw[nrooms] = ww;
@@ -342,6 +357,21 @@ nethackmap(w, h, depth, hasFixed, hasBoss, seed: int): string
 		}
 	}
 
+	# Rune-lever puzzle: seal the stairs behind 2 levers on bigger
+	# floors.  Stepping on a lever turns it (Explore->LEVER); the
+	# stair only opens when none are left.
+	if(nrooms >= 5){
+		placed := 0;
+		for(i := 1; i < nrooms - 1 && placed < 2; i++){
+			if(i == exi || i == ai)
+				continue;
+			if(grid[rcy[i]][rcx[i]] == byte '.'){
+				grid[rcy[i]][rcx[i]] = byte 'L';
+				placed++;
+			}
+		}
+	}
+
 	# Place 2..6 hidden Wizardry Traps ('^') in corridors & rooms away from start (E)
 	maxTraps := 2 + depth / 2 + (w - 15) / 4;
 	if(maxTraps > 6)
@@ -400,8 +430,26 @@ dungeonfloor(cat: ref Data->Catalog, id: string, trailseed, plv, ow, oh: int): r
 	fname := f.name + " (B" + string ad + ")";
 	if(isBoss)
 		fname = f.name + " (B" + string ad + " Sanctum)";
+	# The generator places its own 'C'/'T' chest cells, so the chest
+	# list must come from the generated map, not the static floor
+	# data.  Static indexes against a generated map made every
+	# generated 'T' chest report "empty chest".
+	gchests: list of (int, string);
+	{
+		gx := 0; gy := 0;
+		for(i := 0; i < len m; i++){
+			c := m[i];
+			if(c == '\n'){
+				gy++; gx = 0;
+				continue;
+			}
+			if(c == 'T' || c == 'C')
+				gchests = (gy * w + gx, "loot") :: gchests;
+			gx++;
+		}
+	}
 	return ref Explore->Floor(makefloorid(baseid, sub), fname, ad, w, h,
-		f.rate, f.calm, f.encounters, f.fixedgroup, f.chests, f.boss, m,
+		f.rate, f.calm, f.encounters, f.fixedgroup, gchests, f.boss, m,
 		f.material, f.lightcolor, f.lightpower, f.lightrange, f.ambient,
 		f.fog, fseed, f.outdoor);
 }

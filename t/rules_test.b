@@ -92,6 +92,13 @@ init(nil: ref Draw->Context, nil: list of string)
 	t.asserteq(rules->clamp(1000, 1, 99), 99, "clamp high");
 
 	# Character construction sets pools from permanent stats.
+	# Wayfarer is the crit calling: highest crit chance in the party.
+	wf := rules->newcharacter("Way", "wayfarer",
+		Stats(18, 26, 18, 20, 12), "slipstep");
+	wd0 := rules->newcharacter("Ward", "warden",
+		Stats(30, 16, 20, 14, 14), "cleave");
+	t.assert(rules->critchance(wf) > rules->critchance(wd0),
+		"wayfarer crit chance leads");
 	c := rules->newcharacter("Warden", "warden", w, "cleave");
 	t.assert(c != nil, "newcharacter");
 	t.asserteq(c.level, 1, "level one");
@@ -204,15 +211,20 @@ init(nil: ref Draw->Context, nil: list of string)
 	t.assert(wardeddam < plain, "ward reduces resolved damage");
 	rules->cleareffects(rat);
 
-	# Attack damage is deterministic within the variance band.
+	# Attack damage is deterministic within the variance band;
+	# critical hits (x1.5 here) form a second, higher band.
 	r := rng->new(big 7);
 	bad := 0;
+	crits := 0;
 	for(i := 0; i < 200; i++){
 		dam := rules->attackdamage(c, rat, cleave, r);
-		if(dam < 17 || dam > 20)
+		if(dam >= 25 && dam <= 30)
+			crits++;
+		else if(dam < 17 || dam > 20)
 			bad++;
 	}
 	t.asserteq(bad, 0, "damage variance band");
+	t.assert(crits > 0, "critical hits occur");
 	t.assert(rules->attackdamage(c, rat, cleave, r) > 0, "damage always positive");
 
 	# Effect chance uses the caster stat and target willpower.

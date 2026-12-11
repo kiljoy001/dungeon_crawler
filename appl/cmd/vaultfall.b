@@ -723,6 +723,24 @@ inspectat(g: ref Game->State)
 	y := g.walk.y;
 	x := g.walk.x;
 	if(y >= 0 && y < len g.walk.rows && x >= 0 &&
+		x < len g.walk.rows[y] && g.walk.rows[y][x] == '>' &&
+		g.walk.f.id != "town"){
+		# Inspect on the stair tile itself offers the descent, so
+		# the portal also works when the player taps Inspect
+		# instead of stepping forward onto it.
+		left := 0;
+		if(exploremod != nil)
+			left = exploremod->leversleft(g.walk);
+		if(left > 0){
+			logmsg("The way down is sealed. " + string left +
+				" rune-lever(s) still sleep.");
+			lastnotice = "SEALED — FIND THE LEVERS";
+		}else
+			askconfirm("The stair breathes cold air.  Descend?",
+				CA_DESCEND);
+		return;
+	}
+	if(y >= 0 && y < len g.walk.rows && x >= 0 &&
 		x < len g.walk.rows[y] && g.walk.rows[y][x] == 'E' &&
 		g.walk.f.id != "town"){
 		startrumor(g);
@@ -1400,6 +1418,22 @@ handlestep(g: ref Game->State, step: ref Explore->Step)
 			if(e != nil)
 				logmsg("autosave: "+e);
 		}
+	}else if(step.kind == Explore->LEVER){
+		if(step.item == "sealed"){
+			logmsg("The way down is sealed. " + string step.count +
+				" rune-lever(s) still sleep.");
+			lastnotice = "SEALED — FIND THE LEVERS (" +
+				string step.count + " LEFT)";
+		}else if(step.count > 0){
+			logmsg("A rune-lever clunks down. " + string step.count +
+				" to go.");
+			lastnotice = "LEVER TURNED — " + string step.count + " TO GO";
+		}else{
+			logmsg("The last lever turns. Stone grinds open below.");
+			lastnotice = "THE SEAL BREAKS — THE STAIR IS OPEN";
+		}
+		playsfx("secret", g.walk);
+		mapdirty = 1;
 	}else if(step.kind == Explore->GATE){
 		setout(g);
 	}else if(step.kind == Explore->EXIT){

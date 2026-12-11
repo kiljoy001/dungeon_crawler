@@ -112,6 +112,7 @@ Rules: module
 	defence:	fn(target: ref Character, class: string): int;
 	rawdamage:	fn(actor: ref Character, target: ref Character, a: ref Ability): int;
 	attackaccuracy:	fn(actor: ref Character, target: ref Character, a: ref Ability): int;
+	critchance:	fn(c: ref Character): int;
 	attackdamage:	fn(actor: ref Character, target: ref Character, a: ref Ability,
 				rng: ref Rng->State): int;
 

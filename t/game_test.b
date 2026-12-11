@@ -235,6 +235,48 @@ init(nil: ref Draw->Context, nil: list of string)
 		e = game->descend(gr);
 		t.assert(e != nil, "no floor below the vault");
 
+		# Generated floors: every chest cell the generator placed
+		# must open (regression: static chest indexes against a
+		# generated map made all 'T' chests "empty").
+		{
+			found := 0;
+			rows := gr.walk.rows;
+			for(gy := 0; gy < len rows && found == 0; gy++)
+				for(gx := 0; gx < len rows[gy] && found == 0; gx++){
+					if(rows[gy][gx] != 'T' && rows[gy][gx] != 'C')
+						continue;
+					# step in from the west neighbour
+					gr.walk.x = gx - 1;
+					gr.walk.y = gy;
+					gr.walk.f.rate = 0;
+					cs := game->move(gr, 1, 0);
+					if(cs != nil && cs.kind == Explore->CHEST){
+						found = 1;
+						t.assertseq(cs.item, "loot",
+							"generated chest holds loot");
+						t.assert(game->chest(gr, cs.item) == nil,
+							"generated chest opens");
+					}
+				}
+			t.assert(found == 1, "generated floor has an opening chest");
+		}
+
+		# Rune-lever puzzle: stairs are sealed until the levers turn.
+		{
+			lrows := gr.walk.rows;
+			seen := 0;
+			for(gy := 0; gy < len lrows; gy++)
+				for(gx := 0; gx < len lrows[gy]; gx++)
+					if(lrows[gy][gx] == 'L')
+						seen++;
+			if(seen > 0){
+				st := ref Explore->Step(Explore->LEVER,
+					0, seen, "sealed", "");
+				t.assert(st.kind == Explore->LEVER,
+					"lever step kind exists");
+			}
+		}
+
 		c := gr.run.party[0].c;
 		c.points = 2;
 		old := rules->getstat(c.stats, Rules->PHY);

@@ -392,6 +392,18 @@ attackaccuracy(actor: ref Character, target: ref Character, a: ref Ability): int
 	return clamp(base, 20, 98);
 }
 
+critchance(c: ref Character): int
+{
+	if(c == nil)
+		return 0;
+	ch := 5 + effective_stat(c, AGI) / 5;
+	if(c.calling == "wayfarer")
+		ch += 12;
+	if(ch > 60)
+		ch = 60;
+	return ch;
+}
+
 attackdamage(actor: ref Character, target: ref Character, a: ref Ability,
 	rng: ref Rng->State): int
 {
@@ -413,6 +425,18 @@ attackdamage(actor: ref Character, target: ref Character, a: ref Ability,
 		}
 	}
 	dmg := max(1, raw * variance / 100);
+	if(rng != nil){
+		# Critical hit draw, after the variance draw so the pinned
+		# sequence stays stable.  Wayfarers crit hardest.
+		rng.s = (MULT * rng.s + INC) % MOD;
+		croll := int ((rng.s >> 1) % big 100);
+		if(croll < critchance(actor)){
+			mult := 150;
+			if(actor != nil && actor.calling == "wayfarer")
+				mult = 175;
+			dmg = max(1, dmg * mult / 100);
+		}
+	}
 	w := ward(target);
 	if(w > 0)
 		dmg = max(1, dmg * (100 - w) / 100);

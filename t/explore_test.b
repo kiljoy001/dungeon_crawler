@@ -171,10 +171,10 @@ init(nil: ref Draw->Context, nil: list of string)
 
 	w = explore->newat(fl, 3, 5);
 	ret = explore->move(w, 1, 0, 12345);
-	t.asserteq(ret.kind, MOVED, "stepping onto exit does not auto-exit");
+	t.asserteq(ret.kind, EXIT, "waystone portal fires on step-on");
 	w.facing = Explore->SOUTH;
 	ret = explore->move(w, 0, 1, 12345);
-	t.asserteq(ret.kind, EXIT, "town exit triggers when stepping into doorway");
+	t.asserteq(ret.kind, EXIT, "waystone still offers exit from its tile");
 
 	w = explore->newat(fl, 7, 4);
 	ret = explore->move(w, 0, 1, 12345);
@@ -251,6 +251,41 @@ init(nil: ref Draw->Context, nil: list of string)
 	r1 := explore->move(w, 0, 1, 54321);
 	r2 := explore->move(w2, 0, 1, 54321);
 	t.assertseq(r1.encounter, r2.encounter, "deterministic encounter");
+
+	# Rune-lever puzzle: the stair is sealed until the lever turns.
+	lmap := "######\n#E..>#\n#.##.#\n#..L.#\n######";
+	lf := ref Explore->Floor("lever-test", "Levers", 1, 6, 5,
+		0, 0, nil, "", nil, "", lmap, "stone",
+		0, 20, 4, 170, 12, 7, 0);
+	lw := explore->newat(lf, 1, 1);
+	ret = explore->move(lw, 1, 0, 0);
+	ret = explore->move(lw, 1, 0, 0);
+	ret = explore->move(lw, 1, 0, 0);
+	t.asserteq(ret.kind, 16, "sealed stair reports LEVER");
+	t.assertseq(ret.item, "sealed", "sealed stair item");
+	ret = explore->move(lw, -1, 0, 0);
+	ret = explore->move(lw, -1, 0, 0);
+	ret = explore->move(lw, -1, 0, 0);
+	ret = explore->move(lw, 0, 1, 0);
+	ret = explore->move(lw, 0, 1, 0);
+	ret = explore->move(lw, 1, 0, 0);
+	ret = explore->move(lw, 1, 0, 0);
+	t.asserteq(ret.kind, 16, "stepping on lever reports LEVER");
+	t.asserteq(ret.count, 0, "last lever clears the seal");
+	ret = explore->move(lw, 1, 0, 0);
+	ret = explore->move(lw, 0, -1, 0);
+	ret = explore->move(lw, 0, -1, 0);
+	t.asserteq(ret.kind, STAIRS, "opened stair descends");
+
+	# Waystone portal fires on step-on, even at a room centre
+	# surrounded by floor (where the doorway rule can never fire).
+	pmap := "#####\n#EX.#\n#...#\n#####";
+	pf := ref Explore->Floor("portal-test", "Portal", 1, 5, 4,
+		0, 0, nil, "", nil, "", pmap, "stone",
+		0, 20, 4, 170, 12, 7, 0);
+	pw := explore->newat(pf, 1, 1);
+	ret = explore->move(pw, 1, 0, 0);
+	t.asserteq(ret.kind, EXIT, "waystone portal fires on step-on");
 
 	finish(t);
 }

@@ -193,6 +193,16 @@ cleared(w: ref Walk, index: int): int
 	return 0;
 }
 
+leversleft(w: ref Walk): int
+{
+	n := 0;
+	for(y := 0; y < len w.rows; y++)
+		for(x := 0; x < len w.rows[y]; x++)
+			if(w.rows[y][x] == 'L' && !opened(w, y * w.f.width + x))
+				n++;
+	return n;
+}
+
 chestitem(w: ref Walk, index: int): string
 {
 	for(l := w.f.chests; l != nil; l = tl l){
@@ -319,6 +329,13 @@ move(w: ref Walk, dx, dy: int, roll: int): ref Step
 	w.calm++;
 	index := ny * w.f.width + nx;
 
+	# The waystone portal ('X') fires on step-on.  Generated floors
+	# place it at a room centre, where the doorway rule (stand on
+	# the tile, then step into a wall) can never trigger because
+	# floor surrounds it — the portal looked dead.  Town doors
+	# (H/S/R/G) keep the doorway rule: they replace wall tiles.
+	if(cell == 'X')
+		return step(EXIT, index, 1, "", "");
 	if(doorkind(cell) >= 0)
 		return step(MOVED, index, 1, "", "");
 	if(cell == 'C' && !opened(w, index)){
@@ -334,8 +351,16 @@ move(w: ref Walk, dx, dy: int, roll: int): ref Step
 		return step(FIXED, index, 1, "", w.f.fixedgroup);
 	if(cell == 'B' && !w.state.bossdone)
 		return step(BOSS, index, 1, "", w.f.boss);
-	if(cell == '>')
+	if(cell == 'L' && !opened(w, index)){
+		w.state.opened = index :: w.state.opened;
+		return step(LEVER, index, leversleft(w), "", "");
+	}
+	if(cell == '>'){
+		left := leversleft(w);
+		if(left > 0)
+			return step(LEVER, index, left, "sealed", "");
 		return step(STAIRS, index, 1, "", "");
+	}
 	if(cell == '^' && !opened(w, index)){
 		w.state.opened = index :: w.state.opened;
 		reveal(w);
