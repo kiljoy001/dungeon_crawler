@@ -70,10 +70,10 @@ init(nil: ref Draw->Context, nil: list of string)
 				g.run.rumors = nil;
 				t.asserteq(cmd->addrTalkTest(g, deadaddr), 1,
 					"down 9P server falls back to a rumor");
-				# An existing rumor is reused on a configured
-				# address, even while the server is down: the
-				# second talk must not re-roll or add a record
-				# (DESIGN 13.5).
+				# Each NPC tells at most two rumors, never the
+				# same one twice: the second talk must tell a
+				# new rumor and add one record, and the third
+				# talk must add none.
 				g.run.rumors = nil;
 				txt1 := cmd->talkText(g, deadaddr);
 				t.assert(len txt1 > 0,
@@ -82,10 +82,15 @@ init(nil: ref Draw->Context, nil: list of string)
 				txt2 := cmd->talkText(g, deadaddr);
 				t.assert(len txt2 > 0,
 					"live-down second talk starts a rumor");
-				t.assertseq(txt2, txt1,
-					"live-down second talk reuses the first wording");
-				t.asserteq(len g.run.rumors, n,
-					"live-down second talk adds no record");
+				t.assert(txt2 != txt1,
+					"live-down second talk tells a new rumor");
+				t.asserteq(len g.run.rumors, n + 1,
+					"live-down second talk adds one record");
+				txt3 := cmd->talkText(g, deadaddr);
+				t.assert(len txt3 > 0,
+					"live-down third talk still answers");
+				t.asserteq(len g.run.rumors, n + 1,
+					"live-down third talk adds no record");
 				# Townfolk encounters are rumors, not battles,
 				# and must answer offline as well.
 				if(game->entertown(g) == nil)

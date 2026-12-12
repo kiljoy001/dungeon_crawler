@@ -74,6 +74,7 @@ partysel: int;
 logsel: int;
 loglines: list of string;
 dlg: ref Dialog->Runner;
+dlgpage: int;
 cat: ref Data->Catalog;
 nextgame: ref Game->State;
 quitting: int;
@@ -604,14 +605,27 @@ partysummary(g: ref Game->State): string
 	return out;
 }
 
-findrumor(g: ref Game->State, npcid: string): ref Save->Rumor
+rumorcount(g: ref Game->State, npcid: string): int
 {
 	if(g == nil || g.run == nil)
-		return nil;
+		return 0;
+	n := 0;
 	for(l := g.run.rumors; l != nil; l = tl l)
 		if((hd l).npcid == npcid)
-			return hd l;
-	return nil;
+			n++;
+	return n;
+}
+
+rumortold(g: ref Game->State, npcid, topic: string): int
+{
+	if(g == nil || g.run == nil)
+		return 0;
+	for(l := g.run.rumors; l != nil; l = tl l){
+		r := hd l;
+		if(r.npcid == npcid && r.topic == topic)
+			return 1;
+	}
+	return 0;
 }
 
 picknpc(g: ref Game->State): ref Data->NPC
@@ -632,7 +646,12 @@ picknpc(g: ref Game->State): ref Data->NPC
 			if(n != nil) return n;
 		}
 	}
-	return data->npcfor(cat, g.walk.f.id);
+	# Only an NPC who actually lives on this floor may speak here.
+	# Never invent a passing stranger for a floor with no resident.
+	for(l := cat.npcs; l != nil; l = tl l)
+		if((hd l).where == g.walk.f.id)
+			return hd l;
+	return nil;
 }
 
 storycontext(g: ref Game->State): string
@@ -659,11 +678,18 @@ makerumor(g: ref Game->State): ref Rumor->Record
 	npc := picknpc(g);
 	if(npc == nil)
 		return nil;
-	old := findrumor(g, npc.id);
-	if(old != nil)
-		return ref Rumor->Record(old.npcid, old.topic, old.text,
-			old.kind, old.truth);
+	# Each NPC knows at most two rumors, and never repeats a topic:
+	# after two tellings they have nothing more to say.
+	if(rumorcount(g, npc.id) >= 2)
+		return ref Rumor->Record(npc.id, "",
+			"I have told you all I know.  Ask another soul here.",
+			-1, 0);
 	(t, truth) := rumor->choose(cat, g.walk, g.rng);
+	tries := 0;
+	while(t != nil && rumortold(g, npc.id, t.name) && tries < 8){
+		(t, truth) = rumor->choose(cat, g.walk, g.rng);
+		tries++;
+	}
 	if(t == nil)
 		return nil;
 	text := "";
@@ -704,6 +730,7 @@ startrumor(g: ref Game->State)
 	}
 	logmsg(name + ": " + rec.text);
 	dlg = dialogmod->single(name+": "+rec.text);
+	dlgpage = 0;
 	pushscreen(DIALOG);
 }
 
@@ -788,10 +815,13 @@ rumorTest(g: ref Game->State): int
 		return 0;
 	}
 	rec2 := makerumor(g);
-	rumoraddr = savedaddr;
-	if(rec2 == nil || len g.run.rumors != 1)
+	if(rec2 == nil || len g.run.rumors != 2)
 		return 0;
-	if(rec2.text != rec.text)
+	if(rec2.text == rec.text)
+		return 0;
+	rec3 := makerumor(g);
+	rumoraddr = savedaddr;
+	if(rec3 == nil || len rec3.text == 0 || len g.run.rumors != 2)
 		return 0;
 	return 1;
 }
@@ -930,6 +960,7 @@ showabout()
 		return;
 	}
 	dlg = r;
+	dlgpage = 0;
 	pushscreen(DIALOG);
 }
 
@@ -2517,20 +2548,33 @@ drawDialog(b: ref Draw9->Batch, r: ref Dialog->Runner, w, h: int)
 	# Wrapped 2x dialogue prose to the right of the portrait
 	tx := px + pSize + 20;
 	tw := (bx + bw - 18) - tx;
-	maxcols := tw / 12;
-	if(maxcols < 16) maxcols = 16;
-	lines := wrap(bodytxt, maxcols);
+	# wrap() measures at scale 1 (6 px/char); the prose draws at
+	# scale 2 (12 px/char), so the wrap budget is half the box width.
+	lines := wrap(bodytxt, tw / 2);
+	per := (bh - 44) / 24;
+	if(per < 1) per = 1;
+	total := listlenstr(lines);
+	pages := (total + per - 1) / per;
+	if(pages < 1) pages = 1;
+	if(dlgpage >= pages) dlgpage = pages - 1;
+	if(dlgpage < 0) dlgpage = 0;
+	for(skip := dlgpage * per; skip > 0 && lines != nil; skip--)
+		lines = tl lines;
 	y := by + 18;
-	for(; lines != nil; lines = tl lines){
+	for(shown := 0; lines != nil && shown < per; shown++){
 		if(y + 18 > by + bh - 26)
 			break;
 		draw9->text(b, tx, y, 2, FG, hd lines);
+		lines = tl lines;
 		y += 24;
 	}
 
 	# Bottom-right JRPG continue indicator
 	if(n == 0){
 		hint := "TAP / ENTER TO CONTINUE  v";
+		if(dlgpage < pages - 1)
+			hint = "TAP / ENTER FOR MORE  v  " +
+				string (dlgpage + 1) + "/" + string pages;
 		hw := draw9->textwidth(hint, 1);
 		draw9->text(b, bx + bw - hw - 18, by + bh - 18, 1, GOLD, hint);
 	}
@@ -2549,12 +2593,29 @@ dialogTapRunner(r: ref Dialog->Runner, x, y, w, h: int): int
 			if(inside(l.rows[i], x, y)){
 				e := dialogmod->choose(r, i);
 				if(e != nil) logmsg(e);
+				dlgpage = 0;
 				return 1;
 			}
 		return 0;
 	}
 	if(dialogmod->done(r))
 		return -1;
+	# Turn the text-box page first when the node's prose overflows it,
+	# so a long rumor is read in full instead of cut off at the box edge.
+	{
+		l0 := dialogLayout(w, h, 0);
+		per := (l0.body.h - 44) / 24;
+		if(per < 1) per = 1;
+		(nil, pagetxt) := splitspeaker(dialogmod->text(r));
+		ptw := (l0.body.x + l0.body.w - 18) - (l0.body.x + 18 + 80 + 20);
+		plines := wrap(pagetxt, ptw / 2);
+		ppages := (listlenstr(plines) + per - 1) / per;
+		if(dlgpage < ppages - 1){
+			dlgpage++;
+			return 1;
+		}
+	}
+	dlgpage = 0;
 	e := dialogmod->advance(r);
 	if(e != nil) logmsg(e);
 	if(dialogmod->done(r))
@@ -2606,6 +2667,7 @@ startdialog(start: string)
 		return;
 	}
 	dlg = r;
+	dlgpage = 0;
 	pushscreen(DIALOG);
 }
 

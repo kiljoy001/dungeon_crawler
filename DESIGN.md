@@ -2056,8 +2056,8 @@ deviations from the sections above, for review:
 - **Live 9P verification.**  No reachable `bitnet9p` was configured, so
   the fallback path is verified headlessly.  A live narrator check and
   a server-side transcript remain.
-- **Rumor surface.**  One entrance NPC per floor, one reused rumor per
-  NPC, and no rumor log/history screen.
+- **Rumor surface.**  One resident NPC per floor, at most two rumors
+  per NPC with no topic repeated, and no rumor log/history screen.
 - **9P timeout.**  `Rumor9P` has no explicit connect/read timeout beyond
   the dial/transport; a black-holed address can stall the app.
 - **Creation confirmation.**  Begin starts the run immediately; there
@@ -2154,8 +2154,12 @@ reachable.  The address only chooses how the wording is produced; it
 never gates the talk.
 
 The entrance cell stays safe: the stranger does not block movement, no
-encounter fires on the entrance, and walking away from and back to the
-entrance never re-rolls the rumor.
+encounter fires on the entrance.  Each resident NPC tells at most two
+rumors, never the same topic twice; after that they have nothing more
+to say.  Only an NPC who actually lives on the current floor or in the
+current town zone may speak -- no passing stranger is invented for a
+floor with no resident.  Long rumor text is paged in the dialog box
+until it has all been shown.
 
 ### 13.4 Offline fallback
 
@@ -2177,7 +2181,6 @@ whose `/info` never reaches `IDLE` or whose `/stream` is empty.
 (`npcid`, `topic`, `text`, `truth`, `kind`).  Each record is encoded as
 an additional `kind=rumor` entry.  Old saves have no such entries and
 decode with an empty list, so the existing party/bag/floors contract is
-unchanged.  A rumor for an NPC is reused from the save; it is not
-regenerated on load, and it is reused on a live server too.  The
-transport never causes a re-roll or a second model call for an NPC that
-already has a rumor.
+unchanged.  Rumors an NPC has told are kept in the save, so the
+two-per-NPC limit and the no-repeat rule survive a reload.  The
+transport only changes how a new rumor's wording is produced.
