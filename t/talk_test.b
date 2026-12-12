@@ -13,6 +13,9 @@ include "game.m";
 	game: Game;
 	data: Data;
 
+include "history.m";
+	hist: History;
+
 TalkTest: module {
 	init: fn(ctxt: ref Draw->Context, args: list of string);
 };
@@ -23,6 +26,7 @@ Cmd: module {
 	townTalkTest: fn(g: ref Game->State): int;
 	addrTalkTest: fn(g: ref Game->State, addr: string): int;
 	talkText: fn(g: ref Game->State, addr: string): string;
+	purposeTest: fn(g: ref Game->State, npcid: string): string;
 };
 
 stderr: ref Sys->FD;
@@ -97,12 +101,58 @@ init(nil: ref Draw->Context, nil: list of string)
 					t.asserteq(cmd->townTalkTest(g), 1,
 						"offline townfolk encounter starts a rumor");
 					# The first town telling is a history hook:
-					# it names a lost relic and its floor.
+					# a relic lead or a keeper's gospel.
 					if(g.run.rumors != nil){
 						r := hd g.run.rumors;
 						t.assert(findsub(r.text, "sleeps in") >= 0 ||
-							findsub(r.text, "was lost in") >= 0,
-							"town first talk is a relic lead");
+							findsub(r.text, "was lost in") >= 0 ||
+							findsub(r.topic, "gospel:") >= 0 ||
+							findsub(r.topic, "turnin:") >= 0,
+							"town first talk is a history hook");
+					}
+					# Town NPCs have jobs.  The merchant buys a
+					# carried relic, the keeper rewards a return
+					# and then tells the chronicle in order, the
+					# guard trains for gold, and the villager
+					# tells the other version.
+					hist = load History History->PATH;
+					t.assert(hist != nil, "history loads for purposes");
+					if(hist != nil){
+						ch := hist->generate(cat, g.run.seed);
+						t.assert(ch != nil && ch.relics != nil,
+							"chronicle for purposes");
+						if(ch != nil && ch.relics != nil){
+							rl := hd ch.relics;
+							g.run.bag = (rl.itemid, 1) :: nil;
+							g.run.gold = 0;
+							pt := cmd->purposeTest(g, "town-merchant");
+							t.assert(findsub(pt, rl.name) >= 0,
+								"merchant names the relic");
+							t.assert(baghas(g, rl.itemid) == 0,
+								"merchant took the relic");
+							t.assert(g.run.gold > 0,
+								"merchant paid for the relic");
+							g.run.bag = (rl.itemid, 1) :: nil;
+							gold0 := g.run.gold;
+							pt = cmd->purposeTest(g, "threshold-keeper");
+							t.assert(findsub(pt, rl.name) >= 0,
+								"keeper names the returned relic");
+							t.assert(g.run.gold > gold0,
+								"keeper paid a reward");
+							pt = cmd->purposeTest(g, "threshold-keeper");
+							t.assert(len pt > 0,
+								"keeper then tells the chronicle");
+							g.run.gold = 100;
+							xp0 := g.run.party[0].c.xp;
+							pt = cmd->purposeTest(g, "town-guard");
+							t.asserteq(g.run.gold, 85,
+								"guard charges 15 gold");
+							t.assert(g.run.party[0].c.xp > xp0,
+								"training grants xp");
+							pt = cmd->purposeTest(g, "town-villager");
+							t.assert(findsub(pt, "otherwise") >= 0,
+								"villager tells it otherwise");
+						}
 					}
 				}
 			}
@@ -114,6 +164,18 @@ init(nil: ref Draw->Context, nil: list of string)
 	}
 	testing->summary(1, 1, 0);
 	raise "fail:talk tests failed";
+}
+
+baghas(g: ref Game->State, id: string): int
+{
+	if(g == nil || g.run == nil)
+		return 0;
+	for(l := g.run.bag; l != nil; l = tl l){
+		(it, n) := hd l;
+		if(it == id && n > 0)
+			return 1;
+	}
+	return 0;
 }
 
 findsub(s, p: string): int

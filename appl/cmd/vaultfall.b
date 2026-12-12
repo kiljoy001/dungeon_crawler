@@ -40,6 +40,7 @@ Vaultfall: module {
 	townTalkTest: fn(g: ref Game->State): int;
 	addrTalkTest: fn(g: ref Game->State, addr: string): int;
 	talkText: fn(g: ref Game->State, addr: string): string;
+	purposeTest: fn(g: ref Game->State, npcid: string): string;
 	titleTapTest: fn(g: ref Game->State, w, h, row: int): int;
 	menuTapTest: fn(g: ref Game->State, dir: string, w, h, row: int): int;
 	pendingTest: fn(): ref Game->State;
@@ -109,7 +110,7 @@ battlemod: Battle;
 rumor: Rumor;
 rumor9p: Rumor9P;
 history: History;
-	ITEM: import rumor;
+	ITEM, FEATURE: import rumor;
 rumoraddr: string;
 
 EXPLORE, BAG, LOG, BATTLE, DIALOG, PARTY, CREATE, TITLE, MENU, CONFIRM, LEVELUP, RUNEND, TOWN: con iota;
@@ -690,6 +691,219 @@ showtownline(g: ref Game->State)
 		logmsg(history->townline(ch));
 }
 
+baghas(g: ref Game->State, id: string): int
+{
+	if(g == nil || g.run == nil)
+		return 0;
+	for(l := g.run.bag; l != nil; l = tl l){
+		(it, n) := hd l;
+		if(it == id && n > 0)
+			return 1;
+	}
+	return 0;
+}
+
+marked(g: ref Game->State, who, topic: string): int
+{
+	if(g == nil || g.run == nil)
+		return 0;
+	for(l := g.run.rumors; l != nil; l = tl l){
+		r := hd l;
+		if(r.npcid == who && r.topic == topic)
+			return 1;
+	}
+	return 0;
+}
+
+mark(g: ref Game->State, who, topic: string)
+{
+	g.run.rumors = (ref Save->Rumor(who, topic, "",
+		FEATURE, 1)) :: g.run.rumors;
+}
+
+toldprefix(g: ref Game->State, npcid, prefix: string): int
+{
+	if(g == nil || g.run == nil)
+		return 0;
+	n := 0;
+	for(l := g.run.rumors; l != nil; l = tl l){
+		r := hd l;
+		if(r.npcid == npcid && len r.topic > len prefix &&
+			r.topic[0:len prefix] == prefix)
+			n++;
+	}
+	return n;
+}
+
+# Town NPCs have jobs.  Returns (text, topic, truth); empty text
+# means this NPC has no purpose answer right now and normal talk
+# takes over.  Purpose answers are work, not gossip.
+npcpurpose(g: ref Game->State, npc: ref Data->NPC): (string, string, int)
+{
+	if(g == nil || g.run == nil || npc == nil || cat == nil ||
+		history == nil)
+		return ("", "", 1);
+	ch := chronicle(g);
+	if(ch == nil)
+		return ("", "", 1);
+	case npc.id {
+	"threshold-keeper" =>
+		# He rewards a returned relic, then tells the
+		# chronicle in written order.
+		for(l := ch.relics; l != nil; l = tl l){
+			r := hd l;
+			if(len r.itemid > 0 && baghas(g, r.itemid) &&
+				!marked(g, "turnin", r.name)){
+				mark(g, "turnin", r.name);
+				reward := 40;
+				it := data->finditem(cat, r.itemid);
+				if(it != nil)
+					reward += it.price / 2;
+				g.run.gold += reward;
+				return ("You brought back the " + r.name +
+					".  It was " + r.warden +
+					"'s, lost in " + r.place +
+					".  Take this reward, and our thanks.",
+					"turnin:" + r.name, 1);
+			}
+		}
+		n := toldprefix(g, npc.id, "gospel:");
+		(gtopic, gtext) := history->gospelat(ch, n);
+		if(len gtext > 0)
+			return (gtext, gtopic, 1);
+	"town-guard" =>
+		# The watch trains the party for gold.
+		if(g.run.gold >= 15){
+			g.run.gold -= 15;
+			for(i := 0; i < len g.run.party; i++){
+				m := g.run.party[i];
+				if(m != nil && m.c != nil)
+					rules->gainxp(m.c, 30);
+			}
+			return ("The watch drills your party in the yard" +
+				" until the light fails.  Fifteen gold," +
+				" well spent.", "purpose:training", 1);
+		}
+		return ("Training with the watch costs 15 gold.  Come" +
+			" back with coin and we will drill the party.",
+			"purpose:training", 1);
+	"town-merchant" =>
+		# He buys relics over the odds.
+		for(l := ch.relics; l != nil; l = tl l){
+			r := hd l;
+			if(len r.itemid > 0 && baghas(g, r.itemid) &&
+				!marked(g, "sold", r.name)){
+				if(game->sell(g, r.itemid) == nil){
+					mark(g, "sold", r.name);
+					g.run.gold += 25;
+					return (npc.name + " turns the " +
+						r.name + " over twice.  '" +
+						r.affix + " work, and " +
+						r.warden + "'s own.  I pay" +
+						" over the odds for such" +
+						" pieces.'", "sold:" + r.name, 1);
+				}
+			}
+		}
+	"town-villager" =>
+		# She tells the other version of the chronicle.
+		n := toldprefix(g, npc.id, "gospel:");
+		(gtopic, gtext) := history->gospelat(ch, n);
+		if(len gtext > 0)
+			return ("They tell it otherwise at the inn: " +
+				gtext, gtopic, 0);
+	}
+	return ("", "", 1);
+}
+
+# Test-only: run one town NPC's purpose directly.
+purposeTest(g: ref Game->State, npcid: string): string
+{
+	if(g == nil || cat == nil)
+		return "";
+	for(l := cat.npcs; l != nil; l = tl l)
+		if((hd l).id == npcid){
+			(text, xtopic, xtruth) := npcpurpose(g, hd l);
+			xtopic = xtopic;
+			xtruth = xtruth;
+			return text;
+		}
+	return "";
+}
+
+# A shrine is an artifact of the chronicle: it tells one untold
+# gospel, preferring one set on this floor.
+shrinegospel(g: ref Game->State): string
+{
+	if(g == nil || g.run == nil || g.walk == nil || cat == nil ||
+		history == nil)
+		return "";
+	ch := chronicle(g);
+	if(ch == nil)
+		return "";
+	best := "";
+	besttopic := "";
+	anytext := "";
+	anytopic := "";
+	for(l := ch.wardens; l != nil; l = tl l){
+		w := hd l;
+		for(l2 := w.gospels; l2 != nil; l2 = tl l2){
+			gp := hd l2;
+			topic := "gospel:" + w.name + ":" + string gp.seq;
+			if(rumortold(g, "shrine", gp.text))
+				continue;
+			told := 0;
+			for(l3 := g.run.rumors; l3 != nil; l3 = tl l3)
+				if((hd l3).topic == topic)
+					told = 1;
+			if(told)
+				continue;
+			if(len anytext == 0){
+				anytext = gp.text;
+				anytopic = topic;
+			}
+			if(gp.place == g.walk.f.name){
+				best = gp.text;
+				besttopic = topic;
+			}
+		}
+	}
+	text := best;
+	topic := besttopic;
+	if(len text == 0){
+		text = anytext;
+		topic = anytopic;
+	}
+	if(len text == 0)
+		return "";
+	g.run.rumors = (ref Save->Rumor("shrine", topic, text,
+		FEATURE, 1)) :: g.run.rumors;
+	return text;
+}
+
+# A chest on a relic's floor holds the relic itself, once.
+claimrelic(g: ref Game->State)
+{
+	if(g == nil || g.run == nil || g.walk == nil || cat == nil ||
+		history == nil)
+		return;
+	ch := chronicle(g);
+	if(ch == nil)
+		return;
+	for(l := ch.relics; l != nil; l = tl l){
+		r := hd l;
+		if(r.site == g.walk.f.id && len r.itemid > 0 &&
+			!marked(g, "relic", r.name)){
+			if(game->chest(g, r.itemid) == nil){
+				mark(g, "relic", r.name);
+				logmsg("RELIC RECOVERED: " + r.name + " (" +
+					r.affix + "), lost by " + r.warden +
+					" in " + r.place + ".");
+			}
+		}
+	}
+}
+
 makerumor(g: ref Game->State): ref Rumor->Record
 {
 	if(g == nil || g.run == nil || g.walk == nil || cat == nil ||
@@ -698,6 +912,31 @@ makerumor(g: ref Game->State): ref Rumor->Record
 	npc := picknpc(g);
 	if(npc == nil)
 		return nil;
+	# Town NPCs have jobs, and a purpose answer is work, not
+	# gossip: it does not spend the two-rumor allowance.
+	(ptext, ptopic, ptruth) := npcpurpose(g, npc);
+	if(len ptext > 0){
+		pt := ref Rumor->Topic(FEATURE, ptopic, ptopic);
+		prec := rumor->record(npc.id, pt, ptruth, ptext);
+		g.run.rumors = (ref Save->Rumor(prec.npcid, prec.topic,
+			prec.text, prec.kind, prec.truth)) :: g.run.rumors;
+		return prec;
+	}
+	# A floor NPC's first telling is a gospel from the chronicle.
+	if(g.walk.f.id != "town" && rumorcount(g, npc.id) == 0){
+		ch := chronicle(g);
+		if(ch != nil){
+			(gtopic, gtext) := history->gospel(ch, g.rng);
+			if(len gtext > 0){
+				gt := ref Rumor->Topic(FEATURE, gtopic, gtopic);
+				grec := rumor->record(npc.id, gt, 1, gtext);
+				g.run.rumors = (ref Save->Rumor(grec.npcid,
+					grec.topic, grec.text, grec.kind,
+					grec.truth)) :: g.run.rumors;
+				return grec;
+			}
+		}
+	}
 	# Each NPC knows at most two rumors, and never repeats a topic:
 	# after two tellings they have nothing more to say.
 	if(rumorcount(g, npc.id) >= 2)
@@ -850,15 +1089,28 @@ rumorTest(g: ref Game->State): int
 		rumoraddr = savedaddr;
 		return 0;
 	}
+	# A turn-in talk also files a mark record, so count from here.
+	n1 := len g.run.rumors;
 	rec2 := makerumor(g);
-	if(rec2 == nil || len g.run.rumors != 2)
+	if(rec2 == nil || len g.run.rumors != n1 + 1)
 		return 0;
 	if(rec2.text == rec.text)
 		return 0;
 	rec3 := makerumor(g);
 	rumoraddr = savedaddr;
-	if(rec3 == nil || len rec3.text == 0 || len g.run.rumors != 2)
+	if(rec3 == nil || len rec3.text == 0)
 		return 0;
+	# The standing invariant: no NPC ever repeats a topic.
+	# (Floor NPCs stop at two rumors; the town keeper's job is
+	# to keep telling the chronicle in order.)
+	for(rl := g.run.rumors; rl != nil; rl = tl rl)
+		for(rl2 := tl rl; rl2 != nil; rl2 = tl rl2){
+			a := hd rl;
+			b := hd rl2;
+			if(a.npcid == b.npcid && len a.topic > 0 &&
+				a.topic == b.topic)
+				return 0;
+		}
 	return 1;
 }
 
@@ -1519,6 +1771,8 @@ handlestep(g: ref Game->State, step: ref Explore->Step)
 		gototown(g);
 	}else if(step.kind == Explore->CHEST){
 		e := game->chest(g, step.item);
+		if(e == nil)
+			claimrelic(g);
 		if(e != nil){
 			logmsg(e);
 		}else if(g.drops != nil){
@@ -1558,6 +1812,9 @@ handlestep(g: ref Game->State, step: ref Explore->Step)
 			logmsg(smsg);
 			lastnotice = smsg;
 		}
+		sg := shrinegospel(g);
+		if(sg != "")
+			logmsg("The shrine tells: " + sg);
 		playsfx("shrine", g.walk);
 	}else if(step.kind == Explore->FOUNTAIN){
 		(fmsg, isCurse) := game->fountain(g, step.index);

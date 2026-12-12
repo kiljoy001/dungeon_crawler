@@ -17,6 +17,7 @@ include "data.m";
 include "history.m";
 	hist: History;
 	Chronicle: import hist;
+	Gospel: import hist;
 
 HistoryTest: module {
 	init: fn(ctxt: ref Draw->Context, args: list of string);
@@ -124,6 +125,91 @@ init(nil: ref Draw->Context, nil: list of string)
 	(topic2, text2) := hist->lead(ch, rngstate(big 3));
 	t.assertseq(topic2, topic1, "lead topic deterministic");
 	t.assertseq(text2, text1, "lead text deterministic");
+
+	# Relics are placed: a real item, on a real floor, with the
+	# warden who lost it and a power drawn from that story.
+	for(l5 := ch.relics; l5 != nil; l5 = tl l5){
+		r := hd l5;
+		t.assert(len r.itemid > 0, "relic has an item id");
+		t.assert(data->finditem(cat, r.itemid) != nil,
+			"relic item exists");
+		t.assert(data->findfloor(cat, r.site) != nil,
+			"relic site is a floor");
+		t.assert(len r.warden > 0, "relic names its warden");
+		t.assert(len r.affix > 0, "relic has a power");
+	}
+
+	# Three wardens, each with a domain and a whole life: at least
+	# six gospels in order, each naming its warden, ending in death.
+	t.asserteq(len ch.wardens, 3, "three wardens");
+	wi := 0;
+	for(l6 := ch.wardens; l6 != nil; l6 = tl l6){
+		w := hd l6;
+		t.assert(w != nil && len w.name > 0, "warden named");
+		t.assert(w != nil && len w.domain > 0, "warden has a domain");
+		if(w == nil)
+			continue;
+		t.assert(len w.gospels >= 6, "warden life has gospels");
+		seq := 0;
+		last: ref Gospel;
+		for(l7 := w.gospels; l7 != nil; l7 = tl l7){
+			gp := hd l7;
+			t.assert(gp.seq > seq, "gospels in order");
+			seq = gp.seq;
+			t.assert(gp.year > 0, "gospel dated");
+			t.assert(len gp.place > 0, "gospel placed");
+			t.assert(findsub(gp.text, w.name) >= 0,
+				"gospel names its warden");
+			last = gp;
+		}
+		t.assert(last != nil && findsub(last.text, "died") >= 0,
+			"life ends in death");
+		wi++;
+	}
+
+	# Wardens are deterministic too.
+	ch4 := hist->generate(cat, big 7);
+	if(ch4 != nil && ch.wardens != nil && ch4.wardens != nil){
+		t.assertseq((hd ch4.wardens).name, (hd ch.wardens).name,
+			"first warden deterministic");
+		t.assertseq((hd ch4.wardens).domain, (hd ch.wardens).domain,
+			"first warden domain deterministic");
+		if((hd ch.wardens).gospels != nil &&
+			(hd ch4.wardens).gospels != nil)
+			t.assertseq((hd (hd ch4.wardens).gospels).text,
+				(hd (hd ch.wardens).gospels).text,
+				"first gospel deterministic");
+	}
+
+	# A told gospel is one of the written ones, under a gospel
+	# topic, and repeats from the same RNG state.
+	(gtopic, gtext) := hist->gospel(ch, rngstate(big 5));
+	t.assert(len gtopic > 7 && gtopic[0:7] == "gospel:", "gospel topic");
+	t.assert(len gtext > 0, "gospel text");
+	written := 0;
+	for(l8 := ch.wardens; l8 != nil; l8 = tl l8)
+		for(l9 := (hd l8).gospels; l9 != nil; l9 = tl l9)
+			if((hd l9).text == gtext)
+				written = 1;
+	t.assert(written, "told gospel is a written gospel");
+	(gtopic2, gtext2) := hist->gospel(ch, rngstate(big 5));
+	t.assertseq(gtopic2, gtopic, "gospel topic deterministic");
+	t.assertseq(gtext2, gtext, "gospel text deterministic");
+
+	# In written order: gospelat(0) is the first gospel of the
+	# first warden, gospelat(1) the next, and the well runs dry.
+	if(ch.wardens != nil && (hd ch.wardens).gospels != nil){
+		(atopic, atext) := hist->gospelat(ch, 0);
+		t.assertseq(atext, (hd (hd ch.wardens).gospels).text,
+			"gospelat 0 is the first gospel");
+		t.assert(len atopic > 7 && atopic[0:7] == "gospel:",
+			"gospelat topic");
+		(btopic, btext) := hist->gospelat(ch, 1);
+		t.assert(len btext > 0 && btext != atext,
+			"gospelat 1 is the next gospel");
+		(ztopic, etext) := hist->gospelat(ch, 100000);
+		t.assertseq(etext, "", "gospelat past the end is empty");
+	}
 
 	finish(t);
 }

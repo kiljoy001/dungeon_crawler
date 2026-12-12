@@ -36,6 +36,14 @@ problems := array[] of {
 	"the bell tolls some nights with no hand on the rope",
 };
 
+domains := array[] of {
+	"ash", "salt", "glass", "iron", "stars", "roots",
+};
+
+domainaffix := array[] of {
+	"Cinder", "Brine", "Bright", "Stout", "Keen", "Vicious",
+};
+
 pickname(cat: ref Data->Catalog, rng: ref Rng->State): string
 {
 	n := 0;
@@ -52,36 +60,52 @@ pickname(cat: ref Data->Catalog, rng: ref Rng->State): string
 	return "Nameless";
 }
 
-pickitemname(cat: ref Data->Catalog, rng: ref Rng->State): string
+pickitem(cat: ref Data->Catalog, rng: ref Rng->State): ref Rules->Item
 {
 	n := 0;
 	for(l := cat.items; l != nil; l = tl l)
 		n++;
 	if(n == 0)
-		return "relic";
+		return nil;
 	k := rngmod->range(rng, n);
 	for(l2 := cat.items; l2 != nil; l2 = tl l2){
 		if(k == 0)
-			return (hd l2).name;
+			return hd l2;
 		k--;
 	}
-	return "relic";
+	return nil;
 }
 
-pickfloorname(cat: ref Data->Catalog, rng: ref Rng->State): string
+pickfloor(cat: ref Data->Catalog, rng: ref Rng->State): ref Data->Floor
 {
 	n := 0;
 	for(l := cat.floors; l != nil; l = tl l)
 		n++;
 	if(n == 0)
-		return "the vault";
+		return nil;
 	k := rngmod->range(rng, n);
 	for(l2 := cat.floors; l2 != nil; l2 = tl l2){
+		if(k == 0)
+			return hd l2;
+		k--;
+	}
+	return nil;
+}
+
+pickenemyname(cat: ref Data->Catalog, rng: ref Rng->State): string
+{
+	n := 0;
+	for(l := cat.enemies; l != nil; l = tl l)
+		n++;
+	if(n == 0)
+		return "the dark";
+	k := rngmod->range(rng, n);
+	for(l2 := cat.enemies; l2 != nil; l2 = tl l2){
 		if(k == 0)
 			return (hd l2).name;
 		k--;
 	}
-	return "the vault";
+	return "the dark";
 }
 
 pickfrom(a: array of string, rng: ref Rng->State): string
@@ -89,6 +113,209 @@ pickfrom(a: array of string, rng: ref Rng->State): string
 	if(len a == 0)
 		return "";
 	return a[rngmod->range(rng, len a)];
+}
+
+# Domain-flavored practices, in the voice of the written game.
+practices(domain: string, rng: ref Rng->State): string
+{
+	opts: array of string;
+	case domain {
+	"ash" =>
+		opts = array[] of {"sifting the ash of the burned",
+			"keeping a coal alive all winter",
+			"reading omens in smoke"};
+	"salt" =>
+		opts = array[] of {"salting the roads against spirits",
+			"weighing brine in silver pans",
+			"curing meat for the deep floors"};
+	"glass" =>
+		opts = array[] of {"blowing glass eyes for the blind",
+			"listening through thin glass walls",
+			"polishing mirror shards"};
+	"iron" =>
+		opts = array[] of {"hammering cold iron at dawn",
+			"testing every blade on stone",
+			"counting nails before a siege"};
+	"stars" =>
+		opts = array[] of {"charting stars from the rooftops",
+			"naming comets for the dead",
+			"sailing by a covered sky"};
+	* =>
+		opts = array[] of {"tying knots in root fiber",
+			"listening to trees at night",
+			"marking doors with root signs"};
+	}
+	return pickfrom(opts, rng);
+}
+
+domainindex(domain: string): int
+{
+	for(i := 0; i < len domains; i++)
+		if(domains[i] == domain)
+			return i;
+	return 0;
+}
+
+appendg(l: list of ref Gospel, g: ref Gospel): list of ref Gospel
+{
+	if(l == nil)
+		return g :: nil;
+	return (hd l) :: appendg(tl l, g);
+}
+
+appendr(l: list of ref Relic, r: ref Relic): list of ref Relic
+{
+	if(l == nil)
+		return r :: nil;
+	return (hd l) :: appendr(tl l, r);
+}
+
+# One warden's life.  Events are chosen first; each then finds its
+# cause in the warden's state, or invents state to cause itself.
+makewarden(cat: ref Data->Catalog, rng: ref Rng->State,
+	year0: int): (ref Warden, list of ref Relic)
+{
+	name := pickname(cat, rng);
+	domain := domains[rngmod->range(rng, len domains)];
+	w := ref Warden(name, domain, "", "", "", nil);
+	place := "the vault";
+	fl := pickfloor(cat, rng);
+	if(fl != nil)
+		place = fl.name;
+	year := year0;
+	seq := 0;
+	relics: list of ref Relic;
+
+	# Origin.
+	seq++;
+	w.gospels = appendg(w.gospels, ref Gospel(seq, year, place,
+		"In " + string year + ", " + name + " came to " + place +
+		" with nothing but a gift for " + practices(domain, rng) +
+		".  The " + domain + " took to " + name +
+		" early, and never let go.", ""));
+
+	# The naming of the weapon.
+	year += 2 + rngmod->range(rng, 8);
+	it := pickitem(cat, rng);
+	wname := "a plain blade";
+	iid := "";
+	if(it != nil){
+		wname = name + "'s " + it.name;
+		iid = it.id;
+	}
+	w.weapon = wname;
+	seq++;
+	w.gospels = appendg(w.gospels, ref Gospel(seq, year, place,
+		"At " + place + ", " + name + " wielded " + wname +
+		" with such certainty that the vault itself seemed to" +
+		" approve.  It is known by that name still.", ""));
+
+	# The wandering years: events first, causes after.
+	n := 4 + rngmod->range(rng, 3);
+	for(i := 0; i < n; i++){
+		year += 3 + rngmod->range(rng, 9);
+		seq++;
+		kind := rngmod->range(rng, 6);
+		text := "";
+		grel := "";
+		case kind {
+		0 =>	# war, rationalized from state
+			cause: string;
+			if(len w.ally > 0)
+				cause = "to free the " + w.ally;
+			else{
+				w.ally = pickenemyname(cat, rng);
+				cause = "against the persecution of the " +
+					w.ally;
+			}
+			nfl := pickfloor(cat, rng);
+			if(nfl != nil)
+				place = nfl.name;
+			text = "Acting " + cause + ", " + name +
+				" led a company to " + place +
+				" and broke the power that held it.";
+			if(len w.weapon > 0 && rngmod->range(rng, 2) == 0){
+				text += "  There " + w.weapon + " was lost.";
+				grel = w.weapon;
+				relics = appendr(relics, ref Relic(w.weapon,
+					iid, place,
+					flid(cat, place), name,
+					domainaffix[domainindex(domain)]));
+				w.weapon = "";
+			}
+		1 =>	# a founding
+			nfl := pickfloor(cat, rng);
+			if(nfl != nil)
+				place = nfl.name;
+			text = name + " raised the first lamps in " +
+				place + " and set a watch over it, and the" +
+				" place has known keepers ever since.";
+		2 =>	# a befriending
+			w.ally = pickenemyname(cat, rng);
+			text = "Deep in " + place + ", " + name +
+				" treated with the " + w.ally +
+				" and came away their friend, which" +
+				" surprised everyone who knew " + name + ".";
+		3 =>	# a betrayal and a title
+			w.title = "the Twice-Forgiven";
+			text = name + " was betrayed at " + place +
+				" by a sworn friend, and forgave it twice," +
+				" and was called " + w.title +
+				" ever after.";
+		4 =>	# a renaming
+			text = "After the victory at " + place + ", the" +
+				" folk renamed it for " + name +
+				" for a generation, until the old name" +
+				" crept back.";
+		* =>	# a domain deed
+			if(len w.title == 0)
+				w.title = "the " +
+					pickfrom(array[] of {"Ashen",
+					"Patient", "Untitled", "Low",
+					"Quiet", "Last"}, rng);
+			text = name + ", deep in " +
+				practices(domain, rng) + " at " + place +
+				", was sought out by strangers who left" +
+				" changed and would not say how.";
+		}
+		w.gospels = appendg(w.gospels,
+			ref Gospel(seq, year, place, text, grel));
+	}
+
+	# A held weapon is set down for good: every warden leaves
+	# at least one relic in the world.
+	if(len w.weapon > 0){
+		year += 2 + rngmod->range(rng, 6);
+		seq++;
+		w.gospels = appendg(w.gospels, ref Gospel(seq, year, place,
+			"In " + string year + ", " + name + " laid " +
+			w.weapon + " down at " + place +
+			" and never took it up again.", w.weapon));
+		relics = appendr(relics, ref Relic(w.weapon, iid, place,
+			flid(cat, place), name,
+			domainaffix[domainindex(domain)]));
+		w.weapon = "";
+	}
+
+	# Death closes every life.
+	year += 5 + rngmod->range(rng, 20);
+	seq++;
+	title := w.title;
+	if(len title == 0)
+		title = "the Untitled";
+	w.gospels = appendg(w.gospels, ref Gospel(seq, year, place,
+		"In " + string year + ", " + name + ", " + title +
+		", died at " + place + ", and the " + domain +
+		" kept its own counsel.", ""));
+	return (w, relics);
+}
+
+flid(cat: ref Data->Catalog, floorname: string): string
+{
+	for(l := cat.floors; l != nil; l = tl l)
+		if((hd l).name == floorname)
+			return (hd l).id;
+	return "";
 }
 
 generate(cat: ref Data->Catalog, seed: big): ref Chronicle
@@ -116,45 +343,63 @@ generate(cat: ref Data->Catalog, seed: big): ref Chronicle
 		faction = (hd factions).name;
 
 	founder := pickname(cat, rng);
-	tradegood := pickitemname(cat, rng);
+	tit := pickitem(cat, rng);
+	tradegood := "salt pork";
+	if(tit != nil)
+		tradegood = tit.name;
 	problem := pickfrom(problems, rng);
 
+	# Three wardens in three ages; their lost weapons seed relics.
+	wardens: list of ref Warden;
 	relics: list of ref Relic;
+	year := 40;
 	for(i = 0; i < 3; i++){
-		rname := pickitemname(cat, rng);
-		place := pickfloorname(cat, rng);
-		dup := 0;
-		for(l := relics; l != nil; l = tl l)
-			if((hd l).name == rname && (hd l).place == place)
-				dup = 1;
-		if(!dup)
-			relics = ref Relic(rname, place) :: relics;
+		(w, wr) := makewarden(cat, rng, year);
+		wardens = appendw(wardens, w);
+		for(l := wr; l != nil; l = tl l)
+			relics = appendr(relics, hd l);
+		year += 90;
 	}
-	if(relics == nil)
-		relics = ref Relic(tradegood, pickfloorname(cat, rng)) :: nil;
 
-	year := 180 + rngmod->range(rng, 120);
+	# The town's own relic, lost before any living memory.
+	rfl := pickfloor(cat, rng);
+	if(tit != nil && rfl != nil)
+		relics = appendr(relics, ref Relic(tit.name, tit.id,
+			rfl.name, rfl.id, founder,
+			domainaffix[rngmod->range(rng, len domainaffix)]));
+	if(relics == nil)
+		relics = ref Relic(tradegood, "", town, "", founder,
+			"Keen") :: nil;
+
 	events: list of string;
-	events = (string year + ": " + founder + " raised " + town +
+	eyear := 180 + rngmod->range(rng, 120);
+	events = (string eyear + ": " + founder + " raised " + town +
 		" under the " + faction + ".") :: events;
-	year -= 20 + rngmod->range(rng, 40);
+	eyear -= 20 + rngmod->range(rng, 40);
 	if(factions != nil && tl factions != nil){
-		events = (string year + ": the " + faction + " made war on the " +
+		events = (string eyear + ": the " + faction + " made war on the " +
 			(hd tl factions).name + " over the " + tradegood +
 			" trade.") :: events;
 	}
-	year -= 20 + rngmod->range(rng, 40);
+	eyear -= 20 + rngmod->range(rng, 40);
 	if(relics != nil){
 		r := hd relics;
-		events = (string year + ": the " + r.name + " was lost in " +
+		events = (string eyear + ": the " + r.name + " was lost in " +
 			r.place + ", and no party has brought it home.") :: events;
 	}
-	year -= 10 + rngmod->range(rng, 30);
-	events = (string year + ": word reached " + town + " that " +
+	eyear -= 10 + rngmod->range(rng, 30);
+	events = (string eyear + ": word reached " + town + " that " +
 		problem + ".  It is true still.") :: events;
 
 	return ref Chronicle(town, founder, faction, tradegood, problem,
-		factions, relics, events);
+		factions, relics, events, wardens);
+}
+
+appendw(l: list of ref Warden, w: ref Warden): list of ref Warden
+{
+	if(l == nil)
+		return w :: nil;
+	return (hd l) :: appendw(tl l, w);
 }
 
 townline(ch: ref Chronicle): string
@@ -194,4 +439,55 @@ lead(ch: ref Chronicle, rng: ref Rng->State): (string, string)
 			" before my time.  Bring it home and " + ch.town +
 			" will remember your names.";
 	return ("relic:" + r.name, text);
+}
+
+gospel(ch: ref Chronicle, rng: ref Rng->State): (string, string)
+{
+	if(ch == nil || ch.wardens == nil || rng == nil)
+		return ("", "");
+	inits();
+	if(rngmod == nil)
+		return ("", "");
+	n := len ch.wardens;
+	k := rngmod->range(rng, n);
+	w: ref Warden;
+	for(l := ch.wardens; l != nil; l = tl l){
+		if(k == 0){
+			w = hd l;
+			break;
+		}
+		k--;
+	}
+	if(w == nil || w.gospels == nil)
+		return ("", "");
+	m := len w.gospels;
+	j := rngmod->range(rng, m);
+	for(l2 := w.gospels; l2 != nil; l2 = tl l2){
+		if(j == 0){
+			g := hd l2;
+			return ("gospel:" + w.name + ":" + string g.seq,
+				g.text);
+		}
+		j--;
+	}
+	return ("", "");
+}
+
+gospelat(ch: ref Chronicle, n: int): (string, string)
+{
+	if(ch == nil || n < 0)
+		return ("", "");
+	k := n;
+	for(l := ch.wardens; l != nil; l = tl l){
+		w := hd l;
+		for(l2 := w.gospels; l2 != nil; l2 = tl l2){
+			if(k == 0){
+				g := hd l2;
+				return ("gospel:" + w.name + ":" +
+					string g.seq, g.text);
+			}
+			k--;
+		}
+	}
+	return ("", "");
 }
