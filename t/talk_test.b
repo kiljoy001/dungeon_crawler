@@ -93,9 +93,18 @@ init(nil: ref Draw->Context, nil: list of string)
 					"live-down third talk adds no record");
 				# Townfolk encounters are rumors, not battles,
 				# and must answer offline as well.
-				if(game->entertown(g) == nil)
+				if(game->entertown(g) == nil){
 					t.asserteq(cmd->townTalkTest(g), 1,
 						"offline townfolk encounter starts a rumor");
+					# The first town telling is a history hook:
+					# it names a lost relic and its floor.
+					if(g.run.rumors != nil){
+						r := hd g.run.rumors;
+						t.assert(findsub(r.text, "sleeps in") >= 0 ||
+							findsub(r.text, "was lost in") >= 0,
+							"town first talk is a relic lead");
+					}
+				}
 			}
 		}
 	}
@@ -105,4 +114,14 @@ init(nil: ref Draw->Context, nil: list of string)
 	}
 	testing->summary(1, 1, 0);
 	raise "fail:talk tests failed";
+}
+
+findsub(s, p: string): int
+{
+	if(len p == 0)
+		return 0;
+	for(i := 0; i + len p <= len s; i++)
+		if(s[i:i+len p] == p)
+			return i;
+	return -1;
 }

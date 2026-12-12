@@ -11,6 +11,8 @@ include "rumor.m";
 
 include "rumor9p.m";
 
+include "history.m";
+
 include "draw9.m";
 
 include "input.m";
@@ -106,6 +108,8 @@ flowmod: Flow;
 battlemod: Battle;
 rumor: Rumor;
 rumor9p: Rumor9P;
+history: History;
+	ITEM: import rumor;
 rumoraddr: string;
 
 EXPLORE, BAG, LOG, BATTLE, DIALOG, PARTY, CREATE, TITLE, MENU, CONFIRM, LEVELUP, RUNEND, TOWN: con iota;
@@ -189,6 +193,7 @@ init(nil: ref Draw->Context, args: list of string)
 	screenmod = load Screen Screen->PATH;
 	rumor = load Rumor Rumor->PATH;
 	rumor9p = load Rumor9P Rumor9P->PATH;
+	history = load History History->PATH;
 	if(rumoraddr == "")
 		rumoraddr = getenv("VAULT_RUMOR9P");
 	if(data == nil || game == nil || exploremod == nil || rules == nil ||
@@ -432,7 +437,8 @@ beginrun()
 	if(e != nil){
 		logmsg(e);
 		sys->fprint(stderr, "vaultfall: beginrun: town: %s\n", e);
-	}
+	} else
+		showtownline(ng);
 	e = game->save(ng, savepath);
 	if(e != nil)
 		logmsg("autosave: "+e);
@@ -670,6 +676,20 @@ storycontext(g: ref Game->State): string
 	return out;
 }
 
+chronicle(g: ref Game->State): ref History->Chronicle
+{
+	if(g == nil || g.run == nil || cat == nil || history == nil)
+		return nil;
+	return history->generate(cat, g.run.seed);
+}
+
+showtownline(g: ref Game->State)
+{
+	ch := chronicle(g);
+	if(ch != nil)
+		logmsg(history->townline(ch));
+}
+
 makerumor(g: ref Game->State): ref Rumor->Record
 {
 	if(g == nil || g.run == nil || g.walk == nil || cat == nil ||
@@ -684,6 +704,22 @@ makerumor(g: ref Game->State): ref Rumor->Record
 		return ref Rumor->Record(npc.id, "",
 			"I have told you all I know.  Ask another soul here.",
 			-1, 0);
+	# In town, a first telling is a hook from the town chronicle:
+	# a lost relic and the floor it sleeps on.
+	if(g.walk.f.id == "town" && rumorcount(g, npc.id) == 0){
+		ch := chronicle(g);
+		if(ch != nil){
+			(ltopic, ltext) := history->lead(ch, g.rng);
+			if(len ltext > 0 && len ltopic > 6){
+				lt := ref Rumor->Topic(ITEM, ltopic, ltopic[6:]);
+				lrec := rumor->record(npc.id, lt, 1, ltext);
+				g.run.rumors = (ref Save->Rumor(lrec.npcid,
+					lrec.topic, lrec.text, lrec.kind,
+					lrec.truth)) :: g.run.rumors;
+				return lrec;
+			}
+		}
+	}
 	(t, truth) := rumor->choose(cat, g.walk, g.rng);
 	tries := 0;
 	while(t != nil && rumortold(g, npc.id, t.name) && tries < 8){
@@ -1914,7 +1950,7 @@ gototown(g: ref Game->State)
 	screens = nil;
 	townsel = 0;
 	townmsg = "";
-	logmsg("Threshold.");
+	showtownline(g);
 }
 
 setout(g: ref Game->State)
