@@ -76,6 +76,32 @@ pickitem(cat: ref Data->Catalog, rng: ref Rng->State): ref Rules->Item
 	return nil;
 }
 
+# Relics and named weapons are always gear (weapon, armor, or
+# charm): a consumable from a starter kit must never pass for one.
+pickgear(cat: ref Data->Catalog, rng: ref Rng->State): ref Rules->Item
+{
+	n := 0;
+	for(l := cat.items; l != nil; l = tl l){
+		it := hd l;
+		if(it.slot == "weapon" || it.slot == "armor" ||
+			it.slot == "charm")
+			n++;
+	}
+	if(n == 0)
+		return nil;
+	k := rngmod->range(rng, n);
+	for(l2 := cat.items; l2 != nil; l2 = tl l2){
+		it := hd l2;
+		if(it.slot != "weapon" && it.slot != "armor" &&
+			it.slot != "charm")
+			continue;
+		if(k == 0)
+			return it;
+		k--;
+	}
+	return nil;
+}
+
 pickfloor(cat: ref Data->Catalog, rng: ref Rng->State): ref Data->Floor
 {
 	n := 0;
@@ -196,7 +222,7 @@ makewarden(cat: ref Data->Catalog, rng: ref Rng->State,
 
 	# The naming of the weapon.
 	year += 2 + rngmod->range(rng, 8);
-	it := pickitem(cat, rng);
+	it := pickgear(cat, rng);
 	wname := "a plain blade";
 	iid := "";
 	if(it != nil){
@@ -363,8 +389,9 @@ generate(cat: ref Data->Catalog, seed: big): ref Chronicle
 
 	# The town's own relic, lost before any living memory.
 	rfl := pickfloor(cat, rng);
-	if(tit != nil && rfl != nil)
-		relics = appendr(relics, ref Relic(tit.name, tit.id,
+	gear := pickgear(cat, rng);
+	if(gear != nil && rfl != nil)
+		relics = appendr(relics, ref Relic(gear.name, gear.id,
 			rfl.name, rfl.id, founder,
 			domainaffix[rngmod->range(rng, len domainaffix)]));
 	if(relics == nil)

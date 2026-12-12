@@ -336,6 +336,10 @@ move(w: ref Walk, dx, dy: int, roll: int): ref Step
 	# (H/S/R/G) keep the doorway rule: they replace wall tiles.
 	if(cell == 'X')
 		return step(EXIT, index, 1, "", "");
+	# The inn rests on step-on, like a shrine: players step on
+	# the door and expect rest, not a second step into the wall.
+	if(cell == 'R')
+		return step(REST, index, 1, "", "");
 	if(doorkind(cell) >= 0)
 		return step(MOVED, index, 1, "", "");
 	if(cell == 'C' && !opened(w, index)){

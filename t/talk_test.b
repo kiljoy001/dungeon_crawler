@@ -123,7 +123,21 @@ init(nil: ref Draw->Context, nil: list of string)
 							"chronicle for purposes");
 						if(ch != nil && ch.relics != nil){
 							rl := hd ch.relics;
+							# An unclaimed copy proves nothing:
+							# the merchant will not buy it and
+							# the keeper will not reward it.
 							g.run.bag = (rl.itemid, 1) :: nil;
+							g.run.gold = 50;
+							pt0 := cmd->purposeTest(g, "town-merchant");
+							t.assertseq(pt0, "",
+								"merchant ignores an unclaimed relic");
+							t.assert(baghas(g, rl.itemid),
+								"unclaimed relic stays in the bag");
+							# A relic counts only once it was
+							# claimed from its floor: file the
+							# claim mark, as a chest would.
+							g.run.rumors = (ref Save->Rumor("relic",
+								rl.name, "", 1, 1)) :: g.run.rumors;
 							g.run.gold = 0;
 							pt := cmd->purposeTest(g, "town-merchant");
 							t.assert(findsub(pt, rl.name) >= 0,

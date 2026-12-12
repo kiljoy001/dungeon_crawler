@@ -261,6 +261,42 @@ init(nil: ref Draw->Context, nil: list of string)
 			t.assert(found == 1, "generated floor has an opening chest");
 		}
 
+		# Seed sweep: on every biome floor of many runs, every
+		# chest the generator placed must yield loot (player
+		# report: chests saying "no loot available").
+		{
+			for(seed := 1; seed <= 24; seed++){
+				(gs, es) := game->newrun(cat, big seed);
+				t.assert(gs != nil && es == nil,
+					"seed sweep run");
+				if(gs == nil)
+					continue;
+				opened := 0;
+				for(fl := 0; fl < 3; fl++){
+					rows := gs.walk.rows;
+					for(gy := 0; gy < len rows; gy++)
+					for(gx := 0; gx < len rows[gy]; gx++){
+						if(rows[gy][gx] != 'T' &&
+							rows[gy][gx] != 'C')
+							continue;
+						gs.walk.x = gx - 1;
+						gs.walk.y = gy;
+						gs.walk.f.rate = 0;
+						cs := game->move(gs, 1, 0);
+						if(cs != nil &&
+							cs.kind == Explore->CHEST){
+							opened++;
+							t.assert(game->chest(gs, cs.item) == nil,
+								"seed sweep chest loot");
+						}
+					}
+					if(fl < 2)
+						game->descend(gs);
+				}
+				t.assert(opened > 0, "seed sweep found chests");
+			}
+		}
+
 		# Rune-lever puzzle: stairs are sealed until the levers turn.
 		{
 			lrows := gr.walk.rows;
@@ -383,6 +419,18 @@ init(nil: ref Draw->Context, nil: list of string)
 		gs = game->move(gth, -1, 0);
 		t.assert(gs != nil && gs.kind == Explore->SHOP,
 			"town shop door");
+
+		# Stepping onto the inn cell itself rests the party:
+		# players step on the door, they do not know to then
+		# step into the wall behind it.
+		gth.walk.x = 12;
+		gth.walk.y = 5;
+		gth.walk.facing = Explore->EAST;
+		gs = game->move(gth, 1, 0);
+		t.assert(gs != nil && gs.kind == Explore->REST,
+			"stepping on the inn rests");
+		gth.walk.x = 1;
+		gth.walk.y = 5;
 
 		# The inn heals the party for 8 gold.
 		gth.run.gold = 20;

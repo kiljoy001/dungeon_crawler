@@ -204,10 +204,7 @@ init(nil: ref Draw->Context, nil: list of string)
 
 		w = explore->newat(townf, 2, 3);
 		ret = explore->move(w, -1, 0, 12345);
-		t.asserteq(ret.kind, MOVED, "walking onto inn does not auto-enter");
-		w.facing = Explore->WEST;
-		ret = explore->move(w, -1, 0, 12345);
-		t.asserteq(ret.kind, REST, "inn triggers when facing door and stepping in");
+		t.asserteq(ret.kind, REST, "walking onto inn rests at once");
 
 		w = explore->newat(townf, 4, 3);
 		ret = explore->move(w, 1, 0, 12345);

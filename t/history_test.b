@@ -127,12 +127,17 @@ init(nil: ref Draw->Context, nil: list of string)
 	t.assertseq(text2, text1, "lead text deterministic");
 
 	# Relics are placed: a real item, on a real floor, with the
-	# warden who lost it and a power drawn from that story.
+	# warden who lost it and a power drawn from that story.  A
+	# relic is always gear, never a consumable: a salve from the
+	# starter kit must not pass for a returned relic.
 	for(l5 := ch.relics; l5 != nil; l5 = tl l5){
 		r := hd l5;
 		t.assert(len r.itemid > 0, "relic has an item id");
-		t.assert(data->finditem(cat, r.itemid) != nil,
-			"relic item exists");
+		rit := data->finditem(cat, r.itemid);
+		t.assert(rit != nil, "relic item exists");
+		if(rit != nil)
+			t.assert(rit.slot == "weapon" || rit.slot == "armor" ||
+				rit.slot == "charm", "relic item is gear");
 		t.assert(data->findfloor(cat, r.site) != nil,
 			"relic site is a floor");
 		t.assert(len r.warden > 0, "relic names its warden");

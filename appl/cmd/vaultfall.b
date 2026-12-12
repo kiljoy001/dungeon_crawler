@@ -753,6 +753,7 @@ npcpurpose(g: ref Game->State, npc: ref Data->NPC): (string, string, int)
 		for(l := ch.relics; l != nil; l = tl l){
 			r := hd l;
 			if(len r.itemid > 0 && baghas(g, r.itemid) &&
+				marked(g, "relic", r.name) &&
 				!marked(g, "turnin", r.name)){
 				mark(g, "turnin", r.name);
 				reward := 40;
@@ -792,6 +793,7 @@ npcpurpose(g: ref Game->State, npc: ref Data->NPC): (string, string, int)
 		for(l := ch.relics; l != nil; l = tl l){
 			r := hd l;
 			if(len r.itemid > 0 && baghas(g, r.itemid) &&
+				marked(g, "relic", r.name) &&
 				!marked(g, "sold", r.name)){
 				if(game->sell(g, r.itemid) == nil){
 					mark(g, "sold", r.name);
