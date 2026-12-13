@@ -865,7 +865,7 @@ drawoutdoor(b: ref Draw9->Batch, x, y, w, h: int,
 		(x0, top0, sw, sh0) := strip(s, dist, col);
 		if(sw <= 0)
 			continue;
-		top := s.horizon - (2 * s.focal * S) / (10 * dist);
+		top := s.horizon - (45 * s.focal * S) / (100 * dist);
 		bot := s.horizon + (5 * s.focal * S) / (10 * dist);
 		if(top < 0)
 			top = 0;
