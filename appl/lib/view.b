@@ -851,8 +851,11 @@ drawoutdoor(b: ref Draw9->Batch, x, y, w, h: int,
 			linecol);
 	}
 
-	# Tree lines.  A tree is shorter than the wall height, so sky
-	# stays visible above the canopy.
+	# Tree lines, ez-tree growth profile: each tree cell grows a
+	# seeded silhouette - a tapered trunk, stratified branch
+	# slots, and one leaf cluster per branch end - instead of two
+	# flat colour bands.  A tree is shorter than the wall height,
+	# so sky stays visible above the canopy.
 	cols := s.cols;
 	for(col := 0; col < cols; col++){
 		ray := cast(walk, col, s);
@@ -870,28 +873,85 @@ drawoutdoor(b: ref Draw9->Batch, x, y, w, h: int,
 			bot = h;
 		if(bot <= top)
 			continue;
-		top += hash2(ray.mx, ray.my, f.roomseed) % 15 - 7;
-		if(top < 0)
-			top = 0;
-		mid := top + (bot - top) * 55 / 100;
+		th := bot - top;
+		seed := f.roomseed;
+		u := ray.u;
+		mid := top + th * 55 / 100;
 		canopy := materialimpl->colorflat(treemat, ray.u, S/3,
-			f.roomseed, f.ambient);
+			seed, f.ambient);
 		under := materialimpl->colorflat(treemat, ray.u, 3*S/4,
-			f.roomseed, f.ambient * 3 / 4);
+			seed, f.ambient * 3 / 4);
 		if(ray.side == 0){
 			canopy = scaleColor(canopy, 220);
 			under = scaleColor(under, 220);
 		}
 		canopy = tintcolor(canopy, tint0);
 		under = tintcolor(under, tint0);
-		d9->rect(b, x + x0, y + top, sw, mid - top, canopy);
-		d9->rect(b, x + x0, y + mid, sw, bot - mid, under);
-		if(hash2(ray.mx, ray.my, f.roomseed) % 4 == 0){
-			th := bot - top;
-			trunkH := th / 4;
-			if(trunkH > 3)
-				d9->rect(b, x + x0, y + bot - trunkH, sw,
-					trunkH, tintcolor(TRUNK, tint0));
+		trunkc := tintcolor(TRUNK, tint0);
+
+		# Leaf clusters at stratified branch slots; the canopy
+		# top follows the highest cluster covering this slice,
+		# with a rounded dome falloff toward each cluster edge.
+		ctop := top + th / 3;
+		ctone := canopy;
+		for(k := 0; k < 5; k++){
+			ck := (k * 2 + 1) * S / 10 +
+				(hash2(ray.mx + k, ray.my, seed) % 17 - 8);
+			rk := S / 5 + hash2(ray.mx, ray.my + k, seed) % (S / 8 + 1);
+			du := u - ck;
+			if(du < 0)
+				du = -du;
+			if(du < rk){
+				hk := top + hash2(ray.mx + k * 3, ray.my, seed) % (th / 5 + 1);
+				ct := hk + (bot - hk) * du * du / (rk * rk) * 7 / 10;
+				if(ct < ctop){
+					ctop = ct;
+					if(hash2(ray.mx, ray.my + k * 7, seed) % 2 == 0)
+						ctone = under;
+					else
+						ctone = canopy;
+				}
+			}
+		}
+		if(ctop < top)
+			ctop = top;
+		# Canopy body, with occasional sky gaps between clusters.
+		gap := hash2(ray.mx * 3 + u / (S / 16 + 1), ray.my, seed) % 11 == 0;
+		if(!gap && mid > ctop)
+			d9->rect(b, x + x0, y + ctop, sw, mid - ctop, ctone);
+		if(bot > mid)
+			d9->rect(b, x + x0, y + mid, sw, bot - mid, under);
+		# Branch bars running from the trunk out to each cluster.
+		for(bk := 0; bk < 5; bk++){
+			ck := (bk * 2 + 1) * S / 10 +
+				(hash2(ray.mx + bk, ray.my, seed) % 17 - 8);
+			span := ck - S / 2;
+			if(span < 0)
+				span = -span;
+			if(span < 8)
+				continue;
+			rel := u - S / 2;
+			if(rel < 0)
+				rel = -rel;
+			if(rel > span)
+				continue;
+			hk := top + hash2(ray.mx + bk * 3, ray.my, seed) % (th / 5 + 1);
+			yb := mid - (mid - hk) * rel / span;
+			bh := th / 60 + 1;
+			if(yb > ctop && yb < bot)
+				d9->rect(b, x + x0, y + yb, sw, bh, trunkc);
+		}
+		# Tapered trunk: wide at the ground, narrow at the canopy.
+		tc := S / 2 + (hash2(ray.mx, ray.my, seed) % 21 - 10);
+		dt := u - tc;
+		if(dt < 0)
+			dt = -dt;
+		if(dt <= S / 22 && bot > mid)
+			d9->rect(b, x + x0, y + mid, sw, bot - mid, trunkc);
+		if(dt <= S / 13){
+			mtop := mid - th / 10;
+			if(bot > mtop)
+				d9->rect(b, x + x0, y + mtop, sw, bot - mtop, trunkc);
 		}
 	}
 
