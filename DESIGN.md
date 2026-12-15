@@ -45,6 +45,10 @@ These are the author's, and the generators only echo them:
   it skips the walk and keeps the risk.  A portal **shows its far
   side**: looking into one frames the place it opens on, so the
   drop is a risk you can see before you take it.
+- The descent changes genre as it deepens.  The top is fantasy
+  stone and wood; below that, the old machines show through; and
+  the deepest floors are science-fiction horror, all cold metal,
+  bad light, and things grown where nothing should grow.
 - The deep floors have a **wandering danger**: a leak given shape,
   drifting the halls on its own path and passing through walls as
   if they were not there.  Doors and corners do not save you from

@@ -521,10 +521,27 @@ dungeonfloor(cat: ref Data->Catalog, id: string, trailseed, plv, ow, oh: int): r
 			gx++;
 		}
 	}
+	# The descent changes genre with depth: fantasy stone up
+	# top, then the old machines, then the deep wrong dark.
+	mat := f.material;
+	lcol := f.lightcolor;
+	amb := f.ambient;
+	fogv := f.fog;
+	if(ad >= 5){
+		mat = "metal";
+		lcol = -1882128385;	# 16r8FD0FFFF, cold machine light
+		amb = 40;
+		fogv = 104;
+	}
+	if(ad >= 7){
+		lcol = -1191206913;	# 16rB8FF9FFF, sick deep glow
+		amb = 24;
+		fogv = 132;
+	}
 	return ref Explore->Floor(makefloorid(baseid, sub), fname, ad, w, h,
 		f.rate, f.calm, f.encounters, f.fixedgroup, gchests, f.boss, m,
-		f.material, f.lightcolor, f.lightpower, f.lightrange, f.ambient,
-		f.fog, fseed, f.outdoor);
+		mat, lcol, f.lightpower, f.lightrange, amb,
+		fogv, fseed, f.outdoor);
 }
 
 tofloor(f: ref Data->Floor): ref Explore->Floor

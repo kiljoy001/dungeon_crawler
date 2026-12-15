@@ -2578,6 +2578,8 @@ playsfx(tag: string, w: ref Explore->Walk)
 
 floorkind(f: ref Explore->Floor): string
 {
+	if(f.depth >= 7)
+		return "abyss";
 	if(f.id == "town")
 		return "town";
 	if(f.outdoor)

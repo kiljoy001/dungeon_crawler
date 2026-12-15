@@ -58,6 +58,7 @@ init(nil: ref Draw->Context, nil: list of string)
 	firstw := 0;
 	sawladder := 0;
 	sawportal := 0;
+	sawgrade := 0;
 	deepw := 0;
 	for(d := 0; d < 8; d++){
 		f := g.walk.f;
@@ -83,6 +84,15 @@ init(nil: ref Draw->Context, nil: list of string)
 		if(d == 0)
 			firstw = f.width;
 		deepw = f.width;
+		# The look changes genre with depth: deep floors are
+		# machine metal under bad light.
+		if(f.depth >= 5){
+			sawgrade = 1;
+			t.assertseq(f.material, "metal",
+				"deep floors are machine metal");
+			t.assert(f.ambient <= 40,
+				"deep floors are darker");
+		}
 
 		# Vertical room: a ladder pair, and the far end is a
 		# gallery no corridor reaches.
@@ -119,6 +129,7 @@ init(nil: ref Draw->Context, nil: list of string)
 	t.assert(deepw > firstw, "deeper floors sprawl wider");
 	t.assert(sawladder, "some floor has a vertical room");
 	t.assert(sawportal, "some floor has a deep portal");
+	t.assert(sawgrade, "the walk reaches the graded depths");
 
 	# Wandering leaks: none shallow, at least one deep, and
 	# the drift moves as steps pass.  When its cell and the
