@@ -1053,6 +1053,22 @@ inspectat(g: ref Game->State)
 	}
 	y := g.walk.y;
 	x := g.walk.x;
+	# Portals are entered on purpose: Inspect while standing
+	# in the frame.  The waystone asks nothing (the way out is
+	# always yours); the vortex asks before it drops you.
+	if(y >= 0 && y < len g.walk.rows && x >= 0 &&
+		x < len g.walk.rows[y] && exploremod != nil){
+		ast := exploremod->activate(g.walk);
+		if(ast != nil && ast.kind == Explore->EXIT){
+			handlestep(g, ast);
+			return;
+		}
+		if(ast != nil && ast.kind == Explore->DEEPPORTAL){
+			askconfirm("The portal shows a deeper dark.  " +
+				"Drop two floors?", CA_DEEPDROP);
+			return;
+		}
+	}
 	if(y >= 0 && y < len g.walk.rows && x >= 0 &&
 		x < len g.walk.rows[y] && g.walk.rows[y][x] == '>' &&
 		g.walk.f.id != "town"){
@@ -1752,6 +1768,15 @@ handlestep(g: ref Game->State, step: ref Explore->Step)
 {
 	if(step == nil)
 		return;
+	if(step.kind == Explore->MOVED && g.walk != nil &&
+		g.walk.y >= 0 && g.walk.y < len g.walk.rows &&
+		g.walk.x >= 0 && g.walk.x < len g.walk.rows[g.walk.y]){
+		pc := g.walk.rows[g.walk.y][g.walk.x];
+		if(pc == 'X')
+			lastnotice = "WAYSTONE — INSPECT TO LEAVE";
+		else if(pc == 'P')
+			lastnotice = "VORTEX — INSPECT TO DROP";
+	}
 	if(step.kind == Explore->ENCOUNTER &&
 		g.walk.f.id == "town"){
 		startrumor(g);

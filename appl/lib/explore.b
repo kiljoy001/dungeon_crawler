@@ -379,13 +379,12 @@ move(w: ref Walk, dx, dy: int, roll: int): ref Step
 	w.calm++;
 	index := ny * w.f.width + nx;
 
-	# The waystone portal ('X') fires on step-on.  Generated floors
-	# place it at a room centre, where the doorway rule (stand on
-	# the tile, then step into a wall) can never trigger because
-	# floor surrounds it — the portal looked dead.  Town doors
+	# Portals never fire on step-on.  Stepping into a waystone
+	# or a vortex only stands the party in its frame; entering
+	# is a choice, made with Inspect (see activate).  Town doors
 	# (H/S/R/G) keep the doorway rule: they replace wall tiles.
-	if(cell == 'X')
-		return step(EXIT, index, 1, "", "");
+	if(cell == 'X' || cell == 'P')
+		return step(MOVED, index, 1, "", "");
 	# The inn rests on step-on, like a shrine: players step on
 	# the door and expect rest, not a second step into the wall.
 	if(cell == 'R')
@@ -425,9 +424,7 @@ move(w: ref Walk, dx, dy: int, roll: int): ref Step
 				}
 		return step(MOVED, index, 1, "", "");
 	}
-	# A deep portal drops you two floors, sight unseen.
-	if(cell == 'P')
-		return step(DEEPPORTAL, index, 1, "", "");
+	# (Deep portals also wait for activate; see below.)
 	if(cell == '>'){
 		left := leversleft(w);
 		if(left > 0)
@@ -494,6 +491,22 @@ move(w: ref Walk, dx, dy: int, roll: int): ref Step
 		}
 	}
 	return step(MOVED, index, 1, "", "");
+}
+
+# What the party is standing in, used on purpose: a waystone
+# offers the way out, a vortex offers the drop, and plain
+# floor offers nothing.  Portals are entered by choice only.
+activate(w: ref Walk): ref Step
+{
+	if(w == nil || w.y < 0 || w.y >= len w.rows ||
+		w.x < 0 || w.x >= len w.rows[w.y])
+		return nil;
+	index := w.y * w.f.width + w.x;
+	case w.rows[w.y][w.x] {
+	'X' =>	return step(EXIT, index, 1, "", "");
+	'P' =>	return step(DEEPPORTAL, index, 1, "", "");
+	}
+	return nil;
 }
 
 markbattle(w: ref Walk, index: int, won: int)

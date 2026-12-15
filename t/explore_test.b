@@ -171,10 +171,9 @@ init(nil: ref Draw->Context, nil: list of string)
 
 	w = explore->newat(fl, 3, 5);
 	ret = explore->move(w, 1, 0, 12345);
-	t.asserteq(ret.kind, EXIT, "waystone portal fires on step-on");
-	w.facing = Explore->SOUTH;
-	ret = explore->move(w, 0, 1, 12345);
-	t.asserteq(ret.kind, EXIT, "waystone still offers exit from its tile");
+	t.asserteq(ret.kind, MOVED, "waystone does not fire on step-on");
+	ret = explore->activate(w);
+	t.asserteq(ret.kind, EXIT, "waystone offers exit when activated");
 
 	w = explore->newat(fl, 7, 4);
 	ret = explore->move(w, 0, 1, 12345);
@@ -274,15 +273,18 @@ init(nil: ref Draw->Context, nil: list of string)
 	ret = explore->move(lw, 0, -1, 0);
 	t.asserteq(ret.kind, STAIRS, "opened stair descends");
 
-	# Waystone portal fires on step-on, even at a room centre
-	# surrounded by floor (where the doorway rule can never fire).
+	# A waystone at a room centre, surrounded by floor, still
+	# does not fire on step-on; the party stands in it and
+	# chooses with activate.
 	pmap := "#####\n#EX.#\n#...#\n#####";
 	pf := ref Explore->Floor("portal-test", "Portal", 1, 5, 4,
 		0, 0, nil, "", nil, "", pmap, "stone",
 		0, 20, 4, 170, 12, 7, 0);
 	pw := explore->newat(pf, 1, 1);
 	ret = explore->move(pw, 1, 0, 0);
-	t.asserteq(ret.kind, EXIT, "waystone portal fires on step-on");
+	t.asserteq(ret.kind, MOVED, "waystone does not fire on step-on");
+	ret = explore->activate(pw);
+	t.asserteq(ret.kind, EXIT, "activated waystone offers exit");
 
 	finish(t);
 }

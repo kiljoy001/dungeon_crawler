@@ -13,7 +13,7 @@ include "game.m";
 	game: Game;
 	data: Data;
 	explore: Explore;
-	CLIMB, DEEPPORTAL, ENCOUNTER: import explore;
+	CLIMB, DEEPPORTAL, ENCOUNTER, MOVED, EXIT: import explore;
 
 DungeonTest: module {
 	init: fn(ctxt: ref Draw->Context, args: list of string);
@@ -121,6 +121,38 @@ init(nil: ref Draw->Context, nil: list of string)
 			sawportal = 1;
 			t.assert(reaches(rows, vis, 'P'),
 				"the deep portal is reachable");
+			# Stepping into the vortex is not entering it:
+			# the party stands in the frame and chooses.
+			pw := explore->new(f);
+			pidx := findcell(rows, 'P');
+			(ax2, ay2) := beside(rows, f.width, f.height, pidx);
+			pw.x = ax2;
+			pw.y = ay2;
+			st := explore->move(pw, pidx % f.width - ax2,
+				pidx / f.width - ay2, 0);
+			t.assert(st != nil && st.kind == MOVED,
+				"stepping into a portal does not fire it");
+			t.asserteq(pw.y * f.width + pw.x, pidx,
+				"the party stands in the portal");
+			st = explore->activate(pw);
+			t.assert(st != nil && st.kind == DEEPPORTAL,
+				"activating a deep portal offers the drop");
+		}
+		if(countc(f.map, 'X') >= 1){
+			xw := explore->new(f);
+			xidx := findcell(rows, 'X');
+			(ax3, ay3) := beside(rows, f.width, f.height, xidx);
+			xw.x = ax3;
+			xw.y = ay3;
+			st := explore->move(xw, xidx % f.width - ax3,
+				xidx / f.width - ay3, 0);
+			t.assert(st != nil && st.kind == MOVED,
+				"stepping onto a waystone does not fire it");
+			st = explore->activate(xw);
+			t.assert(st != nil && st.kind == EXIT,
+				"activating a waystone offers the way out");
+			t.assert(explore->activate(explore->new(f)) == nil,
+				"plain floor activates nothing");
 		}
 		e := game->descend(g);
 		if(e != nil)
@@ -259,6 +291,15 @@ flood(rows: array of string, w, h, ladder: int): array of int
 		}
 	}
 	return vis;
+}
+
+findcell(rows: array of string, c: int): int
+{
+	for(y := 0; y < len rows; y++)
+		for(x := 0; x < len rows[y]; x++)
+			if(rows[y][x] == c)
+				return y * len rows[y] + x;
+	return -1;
 }
 
 upair(rows: array of string, w, h: int): (int, int)

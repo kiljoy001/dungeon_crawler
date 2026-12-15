@@ -60,6 +60,7 @@ Explore: module
 	leversleft:	fn(w: ref Walk): int;
 	leakcount:	fn(w: ref Walk): int;
 	leakpos:	fn(w: ref Walk, k: int): (int, int);
+	activate:	fn(w: ref Walk): ref Step;
 	markbattle:	fn(w: ref Walk, index: int, won: int);
 	markboss:	fn(w: ref Walk, won: int);
 };
