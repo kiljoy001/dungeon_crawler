@@ -221,10 +221,15 @@ leakcount(w: ref Walk): int
 # cells that pays no mind to the corridors between them.
 leakpos(w: ref Walk, k: int): (int, int)
 {
+	cells: list of int;
+	arr: array of int;
+	n := 0;
+	i := 0;
+	st := 0;
+	pk := 0;
+	idx := 0;
 	if(w == nil || leakcount(w) == 0)
 		return (-1, -1);
-	cells: list of int;
-	n := 0;
 	for(y := 0; y < len w.rows; y++)
 		for(x := 0; x < len w.rows[y]; x++)
 			if(w.rows[y][x] == '.' || w.rows[y][x] == 'E'){
@@ -233,19 +238,18 @@ leakpos(w: ref Walk, k: int): (int, int)
 			}
 	if(n == 0)
 		return (-1, -1);
-	arr := array[n] of int;
-	i := n - 1;
+	arr = array[n] of int;
+	i = n - 1;
 	for(l := cells; l != nil; l = tl l){
 		arr[i] = hd l;
 		i--;
 	}
-	st := w.f.roomseed * 1103515245 + k * 12345 + 6789;
-	pick := 0;
+	st = w.f.roomseed * 1103515245 + k * 12345 + 6789;
 	for(s := 0; s <= w.steps; s++){
 		st = st * 1103515245 + 12345;
-		pick = (st >> 16) & 16r7FFF;
+		pk = (st >> 16) & 16r7FFF;
 	}
-	idx := arr[pick % n];
+	idx = arr[pk % n];
 	return (idx % w.f.width, idx / w.f.width);
 }
 
