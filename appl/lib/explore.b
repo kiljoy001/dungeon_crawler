@@ -359,6 +359,25 @@ move(w: ref Walk, dx, dy: int, roll: int): ref Step
 		w.state.opened = index :: w.state.opened;
 		return step(LEVER, index, leversleft(w), "", "");
 	}
+	# A ladder joins its pair: the gallery end of a vertical
+	# room.  Stepping on one end climbs to the other.
+	if(cell == 'U'){
+		for(yy := 0; yy < len w.rows; yy++)
+			for(xx := 0; xx < len w.rows[yy]; xx++)
+				if(w.rows[yy][xx] == 'U' &&
+					(xx != nx || yy != ny)){
+					w.x = xx;
+					w.y = yy;
+					reveal(w);
+					return step(CLIMB,
+						yy * w.f.width + xx,
+						1, "", "");
+				}
+		return step(MOVED, index, 1, "", "");
+	}
+	# A deep portal drops you two floors, sight unseen.
+	if(cell == 'P')
+		return step(DEEPPORTAL, index, 1, "", "");
 	if(cell == '>'){
 		left := leversleft(w);
 		if(left > 0)

@@ -121,12 +121,25 @@ nethackmap(w, h, depth, hasFixed, hasBoss, seed: int): string
 			grid[y][x] = byte '#';
 	}
 
-	# Scale room count with map size (6 rooms on compact floors up to 12 on sprawling Lv7+ floors)
-	maxrooms := 6 + (w - 15) / 2 + (h - 11) / 4;
-	if(maxrooms < 5)
-		maxrooms = 5;
-	if(maxrooms > 13)
-		maxrooms = 13;
+	# Daggerfall-style block assembly: the floor is a lattice
+	# of blocks, and most blocks hold one room fitted inside
+	# them.  Deeper floors get more blocks, so the sprawl
+	# grows with depth instead of being drawn by hand.
+	cols := (w - 2) / 6;
+	rowsn := (h - 2) / 5;
+	if(cols < 1)
+		cols = 1;
+	if(rowsn < 1)
+		rowsn = 1;
+	# Stretch the pitch so the lattice fills the floor and
+	# no band of dead rock is left at the far edge.
+	pitchx := (w - 2) / cols;
+	pitchy := (h - 2) / rowsn;
+	maxrooms := cols * rowsn;
+	if(maxrooms < 3)
+		maxrooms = 3;
+	if(maxrooms > 20)
+		maxrooms = 20;
 	rx := array[maxrooms] of int;
 	ry := array[maxrooms] of int;
 	rw := array[maxrooms] of int;
@@ -135,49 +148,29 @@ nethackmap(w, h, depth, hasFixed, hasBoss, seed: int): string
 	rcy := array[maxrooms] of int;
 	nrooms := 0;
 
-	for(tries := 0; tries < 95 && nrooms < maxrooms; tries++){
-		ww := 3 + rngmod->range(r, 3);	# 3..5 wide
-		hh := 3 + rngmod->range(r, 2);	# 3..4 tall
-		if(w - ww - 2 < 1 || h - hh - 2 < 1)
-			break;
-		x0 := 1 + rngmod->range(r, w - ww - 1);
-		y0 := 1 + rngmod->range(r, h - hh - 1);
-		overlap := 0;
-		for(i := 0; i < nrooms; i++){
-			if(x0 <= rx[i] + rw[i] && x0 + ww >= rx[i] &&
-				y0 <= ry[i] + rh[i] && y0 + hh >= ry[i]){
-				overlap = 1;
-				break;
-			}
+	for(by := 0; by < rowsn && nrooms < maxrooms; by++)
+		for(bx := 0; bx < cols && nrooms < maxrooms; bx++){
+			# One block in six stays solid rock, so the
+			# lattice reads as a place, not a grid.
+			if(nrooms > 0 && rngmod->range(r, 6) == 0)
+				continue;
+			ww := 4 + rngmod->range(r, 2);	# 4..5 wide
+			hh := 3 + rngmod->range(r, 2);	# 3..4 tall
+			x0 := 1 + bx * pitchx + rngmod->range(r, pitchx - ww);
+			y0 := 1 + by * pitchy + rngmod->range(r, pitchy - hh);
+			for(yy := y0; yy < y0 + hh; yy++)
+				for(xx := x0; xx < x0 + ww; xx++)
+					grid[yy][xx] = byte '.';
+			if(ww >= 5 && hh >= 4)
+				grid[y0 + 1][x0 + 1] = byte '#';
+			rx[nrooms] = x0;
+			ry[nrooms] = y0;
+			rw[nrooms] = ww;
+			rh[nrooms] = hh;
+			rcx[nrooms] = x0 + ww / 2;
+			rcy[nrooms] = y0 + hh / 2;
+			nrooms++;
 		}
-		if(overlap)
-			continue;
-		# Shape variety: every third room is round, the next is an
-		# L (one corner stays rock), the rest are rectangles.  A big
-		# room gets a pillar for cover.  Centers stay open.
-		shape := nrooms % 3;
-		for(yy := y0; yy < y0 + hh; yy++)
-			for(xx := x0; xx < x0 + ww; xx++){
-				if(shape == 0 && ww >= 4 && hh >= 4){
-					fx := real (xx - x0) / real (ww - 1) - 0.5;
-					fy := real (yy - y0) / real (hh - 1) - 0.5;
-					if(fx * fx + fy * fy > 0.25)
-						continue;
-				}
-				if(shape == 1 && xx >= x0 + ww - 2 && yy < y0 + 2)
-					continue;
-				grid[yy][xx] = byte '.';
-			}
-		if(ww >= 5 && hh >= 4 && x0 + 1 != x0 + ww / 2)
-			grid[y0 + 1][x0 + 1] = byte '#';
-		rx[nrooms] = x0;
-		ry[nrooms] = y0;
-		rw[nrooms] = ww;
-		rh[nrooms] = hh;
-		rcx[nrooms] = x0 + ww / 2;
-		rcy[nrooms] = y0 + hh / 2;
-		nrooms++;
-	}
 
 	# Guarantee at least 3 rooms even on unusual seeds
 	if(nrooms < 3){
@@ -372,6 +365,84 @@ nethackmap(w, h, depth, hasFixed, hasBoss, seed: int): string
 		}
 	}
 
+	# Vertical room (absolute depth 2 and down): a gallery
+	# carved into solid rock, joined to a pit room by a ladder
+	# pair ('U') and by nothing else.  The gallery keeps a
+	# chest for whoever climbs.
+	if(depth >= 2 && nrooms >= 4){
+		placed := 0;
+		for(gy0 := 1; gy0 + 5 < h - 1 && !placed; gy0++)
+			for(gx0 := 1; gx0 + 6 < w - 1 && !placed; gx0++){
+				solid := 1;
+				for(yy := gy0; yy < gy0 + 5 && solid; yy++)
+					for(xx := gx0; xx < gx0 + 6; xx++)
+						if(grid[yy][xx] != byte '#')
+							solid = 0;
+				if(!solid)
+					continue;
+				# The pit end needs a free floor cell
+				# in a middle room first.
+				pi := nrooms / 2;
+				px := -1;
+				py := -1;
+				for(qy := ry[pi]; qy < ry[pi] + rh[pi] && px < 0; qy++)
+					for(qx := rx[pi]; qx < rx[pi] + rw[pi]; qx++)
+						if(grid[qy][qx] == byte '.'){
+							px = qx;
+							py = qy;
+							break;
+						}
+				if(px < 0)
+					continue;
+				for(ay := gy0 + 1; ay < gy0 + 4; ay++)
+					for(ax := gx0 + 1; ax < gx0 + 5; ax++)
+						grid[ay][ax] = byte '.';
+				grid[gy0 + 2][gx0 + 2] = byte 'U';
+				grid[gy0 + 1][gx0 + 4] = byte 'T';
+				grid[py][px] = byte 'U';
+				placed = 1;
+			}
+		# Fallback: split a wide room with a wall row.  The
+		# strip above the wall is the gallery, and the ladder
+		# pair is the only way across the wall.
+		if(!placed){
+			for(i := 1; i < nrooms - 1 && !placed; i++){
+				if(rw[i] < 5 || rh[i] < 4)
+					continue;
+				if(grid[rcy[i]][rcx[i]] != byte '.')
+					continue;
+				# The strip must not touch open floor
+				# outside the room, or it is no gallery.
+				sealed := 1;
+				for(xx := rx[i]; xx < rx[i] + rw[i]; xx++)
+					if(grid[ry[i] - 1][xx] != byte '#')
+						sealed = 0;
+				if(grid[ry[i]][rx[i] - 1] != byte '#' ||
+					grid[ry[i]][rx[i] + rw[i]] != byte '#')
+					sealed = 0;
+				if(!sealed)
+					continue;
+				for(xx = rx[i]; xx < rx[i] + rw[i]; xx++)
+					grid[ry[i] + 1][xx] = byte '#';
+				grid[ry[i]][rcx[i]] = byte 'U';
+				grid[ry[i] + 2][rcx[i]] = byte 'U';
+				grid[ry[i]][rx[i]] = byte 'T';
+				placed = 1;
+			}
+		}
+	}
+
+	# A deep portal (absolute depth 3 and down, never on a boss
+	# floor): one room keeps a way down that skips a floor.
+	if(depth >= 3 && !hasBoss){
+		for(i := nrooms - 2; i >= 1; i--){
+			if(grid[rcy[i]][rcx[i]] == byte '.'){
+				grid[rcy[i]][rcx[i]] = byte 'P';
+				break;
+			}
+		}
+	}
+
 	# Place 2..6 hidden Wizardry Traps ('^') in corridors & rooms away from start (E)
 	maxTraps := 2 + depth / 2 + (w - 15) / 4;
 	if(maxTraps > 6)
@@ -413,13 +484,15 @@ dungeonfloor(cat: ref Data->Catalog, id: string, trailseed, plv, ow, oh: int): r
 	w := ow;
 	h := oh;
 	if(w <= 0 || h <= 0){
+		# The sprawl is depth: each floor down is wider than
+		# the one above it, and a stronger party is shown a
+		# somewhat wider pit.  Depth leads; level follows.
 		if(plv < 1)
 			plv = 1;
-		# Scale dungeon size with party level & depth (15x11 at Lv1 up to 25x21 at Lv6+)
-		w = 15 + (plv - 1) * 2 + (ad / 3) * 2;
-		h = 11 + (plv - 1) * 2 + (ad / 3) * 2;
-		if(w > 25) w = 25;
-		if(h > 21) h = 21;
+		w = 15 + (ad - 1) * 4 + (plv - 1);
+		h = 11 + (ad - 1) * 3 + (plv - 1);
+		if(w > 39) w = 39;
+		if(h > 29) h = 29;
 	}
 	fseed := trailseed ^ (f.depth * 16r45D9F3B) ^ (sub * 16r119DE1F3);
 	if(fseed == 0)
@@ -1260,6 +1333,16 @@ descend(g: ref State): string
 	g.walk = w;
 	sync(g);
 	return nil;
+}
+
+# A deep portal's drop: two floors down in one step, into a
+# floor the party has not scouted.
+deepdrop(g: ref State): string
+{
+	e := descend(g);
+	if(e != nil)
+		return e;
+	return descend(g);
 }
 
 search(g: ref State): ref Explore->Step

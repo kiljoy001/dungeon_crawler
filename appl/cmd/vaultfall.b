@@ -116,7 +116,7 @@ history: History;
 rumoraddr: string;
 
 EXPLORE, BAG, LOG, BATTLE, DIALOG, PARTY, CREATE, TITLE, MENU, CONFIRM, LEVELUP, RUNEND, TOWN: con iota;
-CA_SAVE, CA_LOAD, CA_DESCEND: con iota;
+CA_SAVE, CA_LOAD, CA_DESCEND, CA_DEEPDROP: con iota;
 
 BG:	con int 16r0B0E14FF;
 CARD:	con int 16r1A2230FF;
@@ -1365,6 +1365,19 @@ confirmTap(g: ref Game->State, x, y, w, h: int)
 		logmsg("descended to "+g.walk.f.name);
 		mode = EXPLORE;
 		screens = nil;
+	CA_DEEPDROP =>
+		e := game->deepdrop(g);
+		if(e != nil){
+			logmsg(e);
+			popscreen();
+			return;
+		}
+		e = game->save(g, savepath);
+		if(e != nil)
+			logmsg("autosave: "+e);
+		logmsg("the deep portal drops you to "+g.walk.f.name);
+		mode = EXPLORE;
+		screens = nil;
 	}
 }
 
@@ -1856,6 +1869,11 @@ handlestep(g: ref Game->State, step: ref Explore->Step)
 			playsfx("fountain", g.walk);
 	}else if(step.kind == Explore->STAIRS)
 		askconfirm("The stair breathes cold air.  Descend?", CA_DESCEND);
+	else if(step.kind == Explore->DEEPPORTAL)
+		askconfirm("The portal shows a deeper dark.  Drop two floors?",
+			CA_DEEPDROP);
+	else if(step.kind == Explore->CLIMB)
+		logmsg("You climb the ladder, slow and exposed.");
 	else if(step.kind == Explore->BLOCKED){
 		if(step.item == "hollow")
 			lastnotice = "HOLLOW WALL — PRESS E / SPACE TO SEARCH";

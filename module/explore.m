@@ -3,7 +3,7 @@ Explore: module
 	PATH: con "/dis/lib/vault/explore.dis";
 
 	BLOCKED, MOVED, CHEST, FIXED, BOSS, STAIRS, ENCOUNTER, TOWN, EXIT, SHOP, REST, GATE,
-	TRAP, SHRINE, FOUNTAIN, SECRET, LEVER: con iota;
+	TRAP, SHRINE, FOUNTAIN, SECRET, LEVER, CLIMB, DEEPPORTAL: con iota;
 	NORTH, EAST, SOUTH, WEST: con iota;
 
 	Floor: adt

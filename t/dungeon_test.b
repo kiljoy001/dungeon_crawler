@@ -1,0 +1,267 @@
+implement DungeonTest;
+
+include "sys.m";
+	sys: Sys;
+
+include "draw.m";
+
+include "testing.m";
+	testing: Testing;
+	T: import testing;
+
+include "game.m";
+	game: Game;
+	data: Data;
+	explore: Explore;
+	CLIMB, DEEPPORTAL: import explore;
+
+DungeonTest: module {
+	init: fn(ctxt: ref Draw->Context, args: list of string);
+};
+
+stderr: ref Sys->FD;
+cat: ref Data->Catalog;
+
+init(nil: ref Draw->Context, nil: list of string)
+{
+	sys = load Sys Sys->PATH;
+	stderr = sys->fildes(2);
+	testing = load Testing Testing->PATH;
+	data = load Data Data->PATH;
+	explore = load Explore Explore->PATH;
+	game = load Game Game->PATH;
+	if(testing == nil || data == nil || explore == nil || game == nil){
+		sys->fprint(stderr, "dungeon_test: cannot load a module: %r\n");
+		raise "fail:load";
+	}
+	testing->init();
+	t := testing->newT("dungeon");
+	(cat, err) := data->loaddir("/data");
+	if(err != nil){
+		t.assert(0, "load /data: "+err);
+		finish(t);
+		return;
+	}
+
+	(g, ge) := game->newrun(cat, big 31);
+	t.assert(ge == nil, "new run");
+	if(ge != nil || g == nil){
+		finish(t);
+		return;
+	}
+	t.assert(game->expedition(g) == nil, "expedition starts");
+	t.assert(game->descend(g) == nil, "enter the first floor");
+
+	# Walk down eight floors.  Every generated floor must be
+	# whole: right shape, entry and exit present, and the way
+	# out reachable from the way in.
+	firstw := 0;
+	sawladder := 0;
+	sawportal := 0;
+	deepw := 0;
+	for(d := 0; d < 8; d++){
+		f := g.walk.f;
+		t.assert(f != nil, "floor present");
+		if(f == nil)
+			break;
+		rows := splitrows(f.map);
+		t.asserteq(len rows, f.height, "map height matches");
+		badrow := 0;
+		for(y := 0; y < len rows; y++)
+			if(len rows[y] != f.width)
+				badrow = 1;
+		t.assert(!badrow, "map width matches");
+		t.assert(countc(f.map, 'E') >= 1, "floor has an entry");
+		t.assert(countc(f.map, 'X') >= 1, "floor has a waystone");
+		t.assert(countc(f.map, '>') + countc(f.map, 'B') >= 1,
+			"floor has a way down");
+		vis := flood(rows, f.width, f.height, 0);
+		t.assert(reaches(rows, vis, '>') || reaches(rows, vis, 'B'),
+			"the way down is reachable");
+		t.assert(reaches(rows, vis, 'X'),
+			"the waystone is reachable");
+		if(d == 0)
+			firstw = f.width;
+		deepw = f.width;
+
+		# Vertical room: a ladder pair, and the far end is a
+		# gallery no corridor reaches.
+		if(countc(f.map, 'U') == 2){
+			sawladder = 1;
+			(u1, u2) := upair(rows, f.width, f.height);
+			t.assert(vis[u1] != vis[u2],
+				"gallery is ladder-only");
+			vis2 := flood(rows, f.width, f.height, 1);
+			t.assert(vis2[u2], "ladder joins the gallery");
+			if(u1 >= 0){
+				w := explore->new(f);
+				(ax, ay) := beside(rows, f.width, f.height, u1);
+				w.x = ax;
+				w.y = ay;
+				st := explore->move(w,
+					u1 % f.width - ax,
+					u1 / f.width - ay, 0);
+				t.assert(st != nil && st.kind == CLIMB,
+					"stepping on a ladder climbs");
+				t.asserteq(w.y * f.width + w.x, u2,
+					"the climb lands at the other ladder");
+			}
+		}
+		if(countc(f.map, 'P') >= 1){
+			sawportal = 1;
+			t.assert(reaches(rows, vis, 'P'),
+				"the deep portal is reachable");
+		}
+		e := game->descend(g);
+		if(e != nil)
+			break;	# the bottom of the pit, for this seed
+	}
+	t.assert(deepw > firstw, "deeper floors sprawl wider");
+	t.assert(sawladder, "some floor has a vertical room");
+	t.assert(sawportal, "some floor has a deep portal");
+
+	# A deep drop skips a floor: two levels deeper, in one step.
+	(g2, ge2) := game->newrun(cat, big 37);
+	t.assert(ge2 == nil, "second run");
+	if(ge2 == nil && g2 != nil){
+		game->expedition(g2);
+		game->descend(g2);
+		d0 := g2.walk.f.depth;
+		e := game->deepdrop(g2);
+		t.assert(e == nil, "deep drop works");
+		t.asserteq(g2.walk.f.depth, d0 + 2,
+			"deep drop goes two floors down");
+	}
+
+	finish(t);
+}
+
+splitrows(m: string): array of string
+{
+	n := 1;
+	for(i := 0; i < len m; i++)
+		if(m[i] == '\n')
+			n++;
+	rows := array[n] of string;
+	k := 0;
+	start := 0;
+	for(i = 0; i <= len m; i++){
+		if(i == len m || m[i] == '\n'){
+			rows[k] = m[start:i];
+			k++;
+			start = i + 1;
+		}
+	}
+	return rows;
+}
+
+countc(m: string, c: int): int
+{
+	n := 0;
+	for(i := 0; i < len m; i++)
+		if(m[i] == c)
+			n++;
+	return n;
+}
+
+walkable(c: int): int
+{
+	return c != '#' && c != '~';
+}
+
+# Flood from 'E'.  With ladder=1 the two 'U' cells are joined.
+flood(rows: array of string, w, h, ladder: int): array of int
+{
+	vis := array[w * h] of int;
+	for(i := 0; i < w * h; i++)
+		vis[i] = 0;
+	(u1, u2) := upair(rows, w, h);
+	start := -1;
+	for(y := 0; y < h && start < 0; y++)
+		for(x := 0; x < w; x++)
+			if(rows[y][x] == 'E')
+				start = y * w + x;
+	if(start < 0)
+		return vis;
+	stack := start :: nil;
+	vis[start] = 1;
+	while(stack != nil){
+		cur := hd stack;
+		stack = tl stack;
+		cx := cur % w;
+		cy := cur / w;
+		if(ladder && cur == u1 && u2 >= 0 && !vis[u2]){
+			vis[u2] = 1;
+			stack = u2 :: stack;
+		}
+		if(ladder && cur == u2 && u1 >= 0 && !vis[u1]){
+			vis[u1] = 1;
+			stack = u1 :: stack;
+		}
+		dx := array[4] of {0, 1, 0, -1};
+		dy := array[4] of {-1, 0, 1, 0};
+		for(d := 0; d < 4; d++){
+			nx := cx + dx[d];
+			ny := cy + dy[d];
+			if(nx < 0 || ny < 0 || nx >= w || ny >= h)
+				continue;
+			ni := ny * w + nx;
+			if(!vis[ni] && walkable(rows[ny][nx])){
+				vis[ni] = 1;
+				stack = ni :: stack;
+			}
+		}
+	}
+	return vis;
+}
+
+upair(rows: array of string, w, h: int): (int, int)
+{
+	u1 := -1;
+	u2 := -1;
+	for(y := 0; y < h; y++)
+		for(x := 0; x < w; x++)
+			if(rows[y][x] == 'U'){
+				if(u1 < 0)
+					u1 = y * w + x;
+				else
+					u2 = y * w + x;
+			}
+	return (u1, u2);
+}
+
+beside(rows: array of string, w, h, idx: int): (int, int)
+{
+	cx := idx % w;
+	cy := idx / w;
+	dx := array[4] of {0, 1, 0, -1};
+	dy := array[4] of {-1, 0, 1, 0};
+	for(d := 0; d < 4; d++){
+		nx := cx + dx[d];
+		ny := cy + dy[d];
+		if(nx >= 0 && ny >= 0 && nx < w && ny < h &&
+			walkable(rows[ny][nx]) && rows[ny][nx] != 'U')
+			return (nx, ny);
+	}
+	return (cx, cy);
+}
+
+reaches(rows: array of string, vis: array of int, c: int): int
+{
+	for(y := 0; y < len rows; y++)
+		for(x := 0; x < len rows[y]; x++)
+			if(rows[y][x] == c && y * len rows[y] + x >= 0 &&
+				vis[y * len rows[y] + x])
+				return 1;
+	return 0;
+}
+
+finish(t: ref T)
+{
+	if(testing->done(t)){
+		testing->summary(1, 0, 0);
+		return;
+	}
+	testing->summary(1, 1, 0);
+	raise "fail:dungeon tests failed";
+}

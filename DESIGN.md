@@ -54,6 +54,11 @@ These are the author's, and the generators only echo them:
 The generation method (events first, causes found after in shared
 state) may be borrowed.  The world, names, and text may not.
 
+**Frozen.**  These facts are settled; new systems wait until the
+build below is walkable.  Build order: (1) the Daggerfall-style
+block generator, sized by depth; (2) vertical rooms with ladders;
+(3) deep portals that show their far side; (4) wandering leaks.
+
 ## 1. What this is
 
 A small first-person party RPG crawler that runs as a Dis application
