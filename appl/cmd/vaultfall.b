@@ -63,6 +63,7 @@ use3d: int;
 mapdirty: int;
 fxseq: int;
 fxtag: string;
+fxability: string;
 fxenemies: int;
 fxdmg: int;
 sfxseq: int;
@@ -2026,6 +2027,7 @@ battleTap(g: ref Game->State, x, y, w, h: int)
 	if(g == nil || g.flow == nil || g.battle == nil)
 		return;
 	prevcmd := g.flow.cmd;
+	prevability := g.flow.ability;
 	prevlog := g.battle.log;
 	prevactor := battlemod->current(g.battle);
 	isBellringer := 0;
@@ -2076,6 +2078,28 @@ battleTap(g: ref Game->State, x, y, w, h: int)
 			Battle->ITEM =>		fxtag = "item";
 			Battle->GUARD =>	fxtag = "guard";
 			* =>			fxtag = "hit";
+			}
+		}
+		# Name the move for its own visual: the player's chosen
+		# skill, or the enemy's attack from the new events.
+		fxability = "";
+		if(prevactor >= 0 && prevactor < len g.battle.units &&
+			g.battle.units[prevactor] != nil){
+			if(g.battle.units[prevactor].side == Battle->PARTY){
+				if(prevcmd == Battle->MAGIC ||
+					prevcmd == Battle->PSYCHO)
+					fxability = prevability;
+			}else{
+				for(al := g.battle.log; al != nil && al != prevlog;
+					al = tl al){
+					aev := hd al;
+					if(aev != nil && aev.actor == prevactor &&
+						(aev.kind == Battle->EVDAMAGE ||
+						aev.kind == Battle->EVMISS)){
+						fxability = aev.text;
+						break;
+					}
+				}
 			}
 		}
 		# Record which living enemy slot(s) actually attacked during this turn
@@ -2452,8 +2476,11 @@ writebattlescene(g: ref Game->State)
 	}
 	if(erow == "")
 		erow = ".";
-	if(fxseq > 0 && fxtag != "")
+	if(fxseq > 0 && fxtag != ""){
 		kind += ":" + fxtag + ":" + string fxseq + ":" + string fxenemies + ":" + string fxdmg;
+		if(fxability != "")
+			kind += ":" + fxability;
+	}
 	text := sys->sprint("kind %s\nmap %d 1\nrow %s\ncamera 0 1550 2800 0 0\nlight 0 2600 2200 1000 720 380 1000\n",
 		kind, len erow, erow);
 	by := array of byte text;

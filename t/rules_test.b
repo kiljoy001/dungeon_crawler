@@ -227,6 +227,25 @@ init(nil: ref Draw->Context, nil: list of string)
 	t.assert(crits > 0, "critical hits occur");
 	t.assert(rules->attackdamage(c, rat, cleave, r) > 0, "damage always positive");
 
+	# The game names callings by display name ("Wayfarer");
+	# the crit bonus must answer to that too, not only the id.
+	wf2 := rules->newcharacter("Way", "Wayfarer",
+		Stats(18, 26, 18, 20, 12), "slipstep");
+	t.asserteq(rules->critchance(wf2), rules->critchance(wf),
+		"crit chance answers to calling name and id alike");
+	t.assert(rules->critchance(wf2) >= 20,
+		"wayfarer crit chance is the class bonus, not agility alone");
+
+	# Damage reports whether it critted, so the battle can say so.
+	flags := 0;
+	r2 := rng->new(big 7);
+	for(j := 0; j < 200; j++){
+		(dm, ic) := rules->attackdamagecrit(wf2, rat, cleave, r2);
+		if(ic && dm > 0)
+			flags++;
+	}
+	t.assert(flags > 0, "crits are reported, not silent");
+
 	# Effect chance uses the caster stat and target willpower.
 	ch := rules->effectchance(fear, 26, rat);
 	t.asserteq(ch, 40 + 13 - 4, "effect chance");

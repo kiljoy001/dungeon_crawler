@@ -259,6 +259,48 @@ init(nil: ref Draw->Context, nil: list of string)
 		t.assert(bled, "hound rend leaves the target bleeding");
 	}
 
+	# The Wayfarer fights with two blades: one basic attack
+	# is two strikes, and critical hits are announced.
+	{
+		(wp, we) := oneway(31);
+		ws := battle->start(wp, we, cat, bag(0), rng->new(big 31));
+		ws.units[1].c.hp = 600;
+		t.asserteq(battle->current(ws), 0, "wayfarer acts first");
+		ev := battle->act(ws, ref Action(ATTACK, "", "", 1));
+		strikes := 0;
+		for(el := ev; el != nil; el = tl el){
+			k := (hd el).kind;
+			if(k == EVDAMAGE || k == EVMISS)
+				strikes++;
+		}
+		t.asserteq(strikes, 2, "wayfarer basic attack strikes twice");
+
+		(vp, ve) := onerat(37);
+		vs2 := battle->start(vp, ve, cat, bag(0), rng->new(big 37));
+		vs2.units[1].c.hp = 600;
+		ev = battle->act(vs2, ref Action(ATTACK, "", "", 1));
+		strikes = 0;
+		for(el = ev; el != nil; el = tl el){
+			k := (hd el).kind;
+			if(k == EVDAMAGE || k == EVMISS)
+				strikes++;
+		}
+		t.asserteq(strikes, 1, "other callings strike once");
+
+		called := 0;
+		for(s := 1; s <= 20; s++){
+			(cp, ce) := oneway(s);
+			cs := battle->start(cp, ce, cat, bag(0), rng->new(big s));
+			cs.units[1].c.hp = 600;
+			ev2 := battle->act(cs, ref Action(ATTACK, "", "", 1));
+			for(el = ev2; el != nil; el = tl el)
+				if((hd el).kind == EVMESSAGE &&
+					(hd el).text == "critical hit")
+					called = 1;
+		}
+		t.assert(called, "a critical hit is announced in battle");
+	}
+
 	# Defeat.
 	(dw, de) := weakboss(13);
 	ds := battle->start(dw, de, cat, bag(0), rng->new(big 13));
@@ -273,7 +315,7 @@ init(nil: ref Draw->Context, nil: list of string)
 	t.asserteq(hp1, hp2, "deterministic hp");
 	t.asserteq(hp1, 49, "golden seed 21 hp");
 	t.asserteq(res1, VICTORY, "golden seed 21 result");
-	t.asserteq(n1, 12, "golden seed 21 log length");
+	t.asserteq(n1, 13, "golden seed 21 log length");
 	t.asserteq(res1, res2, "deterministic result");
 	t.asserteq(n1, n2, "deterministic log length");
 	h3 := runscript(big 22);
@@ -317,6 +359,16 @@ bag(n: int): ref Bag
 	if(n > 0)
 		battle->bagadd(b, "salve", n);
 	return b;
+}
+
+oneway(seed: int): (array of ref Member, array of ref Data->Enemy)
+{
+	m := array[1] of ref Member;
+	m[0] = ref Member(rules->newcharacter("Way", "Wayfarer",
+		Rules->Stats(18, 26, 18, 20, 12), "slipstep"), "slipstep" :: nil);
+	e := array[1] of ref Data->Enemy;
+	e[0] = data->findenemy(cat, "grout-rat");
+	return (m, e);
 }
 
 onehound(seed: int): (array of ref Member, array of ref Data->Enemy)

@@ -557,6 +557,12 @@ applyeffect(st: ref State, actor: int, target: int, ab: ref Rules->Ability): lis
 
 damageto(st: ref State, actor: int, target: int, ab: ref Rules->Ability): list of ref Event
 {
+	return damagetop(st, actor, target, ab, 1000);
+}
+
+damagetop(st: ref State, actor: int, target: int, ab: ref Rules->Ability,
+	permille: int): list of ref Event
+{
 	out: list of ref Event;
 	if(!unitok(st, target) || st.units[target].c.hp <= 0)
 		return out;
@@ -595,11 +601,18 @@ damageto(st: ref State, actor: int, target: int, ab: ref Rules->Ability): list o
 		logev(st, e);
 		return e :: nil;
 	}
-	dmg := rulesmod->attackdamage(a.c, t.c, ab, st.rng);
+	(dmg, iscrit) := rulesmod->attackdamagecrit(a.c, t.c, ab, st.rng);
+	if(permille < 1000)
+		dmg = max(1, dmg * permille / 1000);
 	t.c.hp = max(0, t.c.hp - dmg);
 	e := ev(EVDAMAGE, actor, target, dmg, ab.name);
 	logev(st, e);
 	out = appendel(out, e :: nil);
+	if(iscrit){
+		ce := ev(EVMESSAGE, actor, target, 0, "critical hit");
+		logev(st, ce);
+		out = appendel(out, ce :: nil);
+	}
 	if(t.c.hp <= 0){
 		rulesmod->cleareffects(t.c);
 		e = ev(EVDOWN, actor, target, 0, t.c.name);
@@ -691,7 +704,31 @@ resolve(st: ref State, actor: int, a: ref Action): list of ref Event
 			if(found != nil)
 				ab = found;
 		}
-		return damageto(st, actor, a.target, ab);
+		out := damageto(st, actor, a.target, ab);
+		# The Wayfarer fights with two blades: a basic attack
+		# is a main-hand strike and an off-hand strike at 55%,
+		# each rolled on its own.  If the first blade drops
+		# the target, the second finds another living foe.
+		if(a.ability == "" && ab.class == "physical" &&
+			rulesmod->classmatch("wayfarer", u.c.calling)){
+			t2 := a.target;
+			if(t2 < 0 || t2 >= len st.units ||
+				st.units[t2] == nil || st.units[t2].c.hp <= 0){
+				t2 = -1;
+				for(i := 0; i < len st.units; i++){
+					tu := st.units[i];
+					if(tu != nil && tu.side != u.side &&
+						tu.c.hp > 0){
+						t2 = i;
+						break;
+					}
+				}
+			}
+			if(t2 >= 0)
+				out = appendel(out,
+					damagetop(st, actor, t2, ab, 550));
+		}
+		return out;
 	MAGIC =>
 		ab := datamod->findability(st.cat, a.ability);
 		if(ab == nil)
