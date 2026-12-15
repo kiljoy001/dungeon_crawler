@@ -185,6 +185,19 @@ appendentry(l: list of ref Vtab->Entry, e: ref Vtab->Entry): list of ref Vtab->E
 	return hd l :: appendentry(tl l, e);
 }
 
+# FNV-1a over the serialised text, decimal.  Covers every field,
+# so a torn or edited save is refused instead of loading wrong.
+checksum(s: string): string
+{
+	h: big = big 2166136261;
+	b := array of byte s;
+	for(i := 0; i < len b; i++){
+		h = h ^ big int b[i];
+		h = (h * big 16777619) & big 4294967295;
+	}
+	return string h;
+}
+
 # ---- encode -------------------------------------------------------
 
 encode(r: ref Run): string
@@ -307,6 +320,11 @@ encode(r: ref Run): string
 		put(e, "truth", string rr.truth);
 		tab.entries = appendentry(tab.entries, e);
 	}
+	# Stamp the checksum last: hash the text with the field
+	# blank, then write the hash into the same field.
+	put(meta, "checksum", "");
+	blank := vtab->serialise(tab);
+	put(meta, "checksum", checksum(blank));
 	return vtab->serialise(tab);
 }
 
@@ -360,6 +378,14 @@ decode(text: string): (ref Run, string)
 	version := atoi(vtab->get(meta, "version"));
 	if(version < 1 || version > VERSION)
 		return (nil, "save: unsupported version "+string version);
+	if(version >= 4){
+		want := vtab->get(meta, "checksum");
+		if(want == "")
+			return (nil, "save: missing checksum");
+		vtab->set(meta, "checksum", "");
+		if(checksum(vtab->serialise(tab)) != want)
+			return (nil, "save: checksum mismatch");
+	}
 	rngs := vtab->get(meta, "rng");
 	r := rngmod->restore(rngs);
 	if(r == nil)

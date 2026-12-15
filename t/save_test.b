@@ -179,7 +179,7 @@ init(nil: ref Draw->Context, nil: list of string)
 	t.assert(r6 != nil && e5 == nil, "load without cur");
 
 	# A version-1 save has no facing or trail and loads as north.
-	old := replacefirst(text, "version=3", "version=1");
+	old := replacefirst(text, "version=4", "version=1");
 	old = replacefirst(old, "\tfacing=2\n", "");
 	old = replacefirst(old, "\ttrailseed=0\n", "");
 	old = replacefirst(old, "\ttrailmode=0\n", "");
@@ -189,7 +189,7 @@ init(nil: ref Draw->Context, nil: list of string)
 		t.asserteq(r8.facing, 0, "version 1 faces north");
 
 	# A version-2 save has facing but no trail fields.
-	old = replacefirst(text, "version=3", "version=2");
+	old = replacefirst(text, "version=4", "version=2");
 	old = replacefirst(old, "\ttrailseed=0\n", "");
 	old = replacefirst(old, "\ttrailmode=0\n", "");
 	(r8b, e7b) := save->decode(old);
@@ -203,7 +203,7 @@ init(nil: ref Draw->Context, nil: list of string)
 	t.assert(r9 == nil && e8 != nil, "bad facing refused");
 
 	# Newer schema is refused.
-	bad = replacefirst(text, "version=3", "version=4");
+	bad = replacefirst(text, "version=4", "version=5");
 	(r7, e6) := save->decode(bad);
 	t.assert(r7 == nil && e6 != nil, "newer version refused");
 
@@ -221,6 +221,30 @@ init(nil: ref Draw->Context, nil: list of string)
 		if(rm.rumors != nil)
 			t.assertseq((hd rm.rumors).text, "", "marker text stays empty");
 	}
+
+	# A version-3 save (written before checksums) still loads.
+	old3 := replacefirst(text, "version=4", "version=3");
+	(r12, e12) := save->decode(old3);
+	t.assert(r12 != nil && e12 == nil, "version 3 save loads");
+	if(r12 != nil)
+		t.asserteq(r12.facing, 2, "version 3 keeps facing");
+
+	# A tampered payload is refused, not loaded with wrong state.
+	bad = replacefirst(text, "gold=37", "gold=38");
+	(r10, e9) := save->decode(bad);
+	t.assert(r10 == nil && e9 != nil, "tampered gold refused");
+
+	# A tampered current slot falls back to the older slot.
+	run.gold = 40;
+	t.assert(save->store(dir, run) == nil, "store third");
+	run.gold = 41;
+	t.assert(save->store(dir, run) == nil, "store fourth");
+	cur = readint(dir+"/save.cur");
+	slotpath := dir+"/save."+string cur;
+	writefile(slotpath, replacefirst(readtext(slotpath), "gold=41", "gold=99"));
+	(r11, e10) := save->loaddir(dir);
+	t.assert(r11 != nil && e10 == nil, "tampered slot falls back");
+	if(r11 != nil) t.asserteq(r11.gold, 40, "fallback after tamper gold");
 
 	clean();
 	finish(t);
@@ -256,6 +280,18 @@ readint(path: string): int
 		v = v * 10 + (c - '0');
 	}
 	return v;
+}
+
+readtext(path: string): string
+{
+	fd := sys->open(path, Sys->OREAD);
+	if(fd == nil)
+		return "";
+	buf := array[65536] of byte;
+	n := sys->read(fd, buf, len buf);
+	if(n <= 0)
+		return "";
+	return string buf[0:n];
 }
 
 writefile(path, s: string)

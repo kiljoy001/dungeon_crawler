@@ -5,7 +5,7 @@ include "explore.m";
 Save: module
 {
 	PATH: con "/dis/lib/vault/save.dis";
-	VERSION: con 3;
+	VERSION: con 4;
 
 	Member: adt
 	{
