@@ -19,7 +19,7 @@ include "battle.m";
 	PARTY, ENEMY: import battle;
 	ONGOING, VICTORY, DEFEAT, FLED: import battle;
 	ATTACK, MAGIC, PSYCHO, ITEM, GUARD, FLEE: import battle;
-	EVDAMAGE, EVMESSAGE, EVHIT, EVMISS: import battle;
+	EVDAMAGE, EVMESSAGE, EVHIT, EVMISS, EVEFFECT: import battle;
 
 BattleTest: module {
 	init: fn(ctxt: ref Draw->Context, args: list of string);
@@ -207,6 +207,58 @@ init(nil: ref Draw->Context, nil: list of string)
 	t.assert(vs.units[0].c.xp > 0, "victory xp");
 	t.assert(len vs.log > 0, "victory log");
 
+	# Every enemy carries a set of attacks, not one strike:
+	# at least two abilities each, all of them real.
+	for(el := cat.enemies; el != nil; el = tl el){
+		e := hd el;
+		n := 0;
+		for(al := e.abilities; al != nil; al = tl al){
+			n++;
+			t.assert(data->findability(cat, hd al) != nil,
+				"enemy ability exists: "+hd al);
+		}
+		t.assert(n >= 2, "enemy has a set of attacks: "+e.id);
+	}
+
+	# In a real fight the briar-hound uses more than one of
+	# them, and its rend leaves the target bleeding.
+	{
+		names: list of string;
+		bled := 0;
+		for(s := 1; s <= 30; s++){
+			(hw, he) := onehound(s);
+			hs := battle->start(hw, he, cat, bag(0), rng->new(big s));
+			if(hs == nil)
+				continue;
+			hs.units[0].c.hp = 600;
+			hs.units[1].c.hp = 600;
+			for(i := 0; i < 40 && battle->result(hs) == ONGOING; i++){
+				cur := battle->current(hs);
+				if(cur < 0)
+					break;
+				if(battle->side(hs, cur) == PARTY){
+					battle->act(hs, ref Action(GUARD, "", "", cur));
+				}else{
+					ev := battle->enemyact(hs);
+					for(evl := ev; evl != nil; evl = tl evl){
+						ee := hd evl;
+						if(ee.kind == EVDAMAGE ||
+							ee.kind == EVMISS)
+							names = addname(names, ee.text);
+						if(ee.kind == EVEFFECT &&
+							ee.text == "bleed")
+							bled = 1;
+					}
+				}
+			}
+		}
+		t.assert(countnames(names) >= 2,
+			"hound uses a set of attacks, not one strike");
+		t.assert(hasname(names, "Rend") || hasname(names, "Maul"),
+			"hound uses a heavy or rending attack");
+		t.assert(bled, "hound rend leaves the target bleeding");
+	}
+
 	# Defeat.
 	(dw, de) := weakboss(13);
 	ds := battle->start(dw, de, cat, bag(0), rng->new(big 13));
@@ -219,16 +271,16 @@ init(nil: ref Draw->Context, nil: list of string)
 	(hp1, res1, n1) := h1;
 	(hp2, res2, n2) := h2;
 	t.asserteq(hp1, hp2, "deterministic hp");
-	t.asserteq(hp1, 50, "golden seed 21 hp");
+	t.asserteq(hp1, 49, "golden seed 21 hp");
 	t.asserteq(res1, VICTORY, "golden seed 21 result");
-	t.asserteq(n1, 9, "golden seed 21 log length");
+	t.asserteq(n1, 12, "golden seed 21 log length");
 	t.asserteq(res1, res2, "deterministic result");
 	t.asserteq(n1, n2, "deterministic log length");
 	h3 := runscript(big 22);
 	(hp3, res3, n3) := h3;
 	t.asserteq(hp3, 50, "golden seed 22 hp");
 	t.asserteq(res3, VICTORY, "golden seed 22 result");
-	t.asserteq(n3, 9, "golden seed 22 log length");
+	t.asserteq(n3, 12, "golden seed 22 log length");
 
 	# The enemy AI takes a turn and produces events.
 	(aw, ae2) := onerat(17);
@@ -265,6 +317,39 @@ bag(n: int): ref Bag
 	if(n > 0)
 		battle->bagadd(b, "salve", n);
 	return b;
+}
+
+onehound(seed: int): (array of ref Member, array of ref Data->Enemy)
+{
+	m := array[1] of ref Member;
+	m[0] = ref Member(rules->newcharacter("Warden", "warden",
+		Rules->Stats(26, 16, 20, 14, 14), "cleave"), "cleave" :: nil);
+	e := array[1] of ref Data->Enemy;
+	e[0] = data->findenemy(cat, "briar-hound");
+	return (m, e);
+}
+
+hasname(l: list of string, s: string): int
+{
+	for(l2 := l; l2 != nil; l2 = tl l2)
+		if(hd l2 == s)
+			return 1;
+	return 0;
+}
+
+addname(l: list of string, s: string): list of string
+{
+	if(hasname(l, s))
+		return l;
+	return s :: l;
+}
+
+countnames(l: list of string): int
+{
+	n := 0;
+	for(l2 := l; l2 != nil; l2 = tl l2)
+		n++;
+	return n;
 }
 
 onerat(seed: int): (array of ref Member, array of ref Data->Enemy)

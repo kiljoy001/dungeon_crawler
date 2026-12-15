@@ -881,21 +881,92 @@ act(st: ref State, a: ref Action): list of ref Event
 	return out;
 }
 
+haseffectid(c: ref Rules->Character, id: string): int
+{
+	if(c == nil)
+		return 0;
+	for(l := c.effects; l != nil; l = tl l)
+		if((hd l).id == id)
+			return 1;
+	return 0;
+}
+
+# An enemy fights with its whole set, not its first usable
+# attack: open with an effect the target is not already
+# carrying, ward yourself when hurt, and otherwise vary.
 chooseability(st: ref State, actor: int): ref Rules->Ability
 {
 	u := st.units[actor];
+	usable: list of ref Rules->Ability;
 	for(l := u.abilities; l != nil; l = tl l){
 		ab := datamod->findability(st.cat, hd l);
 		if(ab == nil)
 			continue;
-		if(ab.class == "magic" && u.c.magic >= ab.cost)
-			return ab;
-		if(ab.class == "psycho" && u.c.psycho >= ab.cost)
-			return ab;
-		if(ab.class == "physical" && ab.cost == 0)
-			return ab;
+		if(ab.class == "magic" && u.c.magic < ab.cost)
+			continue;
+		if(ab.class == "psycho" && u.c.psycho < ab.cost)
+			continue;
+		if(ab.class == "physical" && ab.cost != 0)
+			continue;
+		usable = ab :: usable;
 	}
-	return nil;
+	if(usable == nil)
+		return nil;
+	# Ward yourself when hurt and not already warded.
+	if(u.c.hp * 2 < rulesmod->charmaxhp(u.c) &&
+		rngmod->range(st.rng, 100) < 60){
+		for(l2 := usable; l2 != nil; l2 = tl l2){
+			ab := hd l2;
+			if((ab.target == "ally" || ab.target == "self") &&
+				len ab.effect > 0 &&
+				!haseffectid(u.c, ab.effect))
+				return ab;
+		}
+	}
+	# Prefer an effect the target does not already carry.
+	opp := chooseopp(st, actor, u.target);
+	if(opp >= 0 && rngmod->range(st.rng, 100) < 70){
+		fresh: list of ref Rules->Ability;
+		for(l3 := usable; l3 != nil; l3 = tl l3){
+			ab := hd l3;
+			if(len ab.effect > 0 && ab.target != "ally" &&
+				ab.target != "self" &&
+				ab.target != "all-allies" &&
+				!haseffectid(st.units[opp].c, ab.effect))
+				fresh = ab :: fresh;
+		}
+		if(fresh != nil){
+			n := 0;
+			for(l4 := fresh; l4 != nil; l4 = tl l4)
+				n++;
+			k := rngmod->range(st.rng, n);
+			for(l5 := fresh; l5 != nil; l5 = tl l5){
+				if(k == 0)
+					return hd l5;
+				k--;
+			}
+		}
+	}
+	# Otherwise vary among the offensive attacks.
+	off: list of ref Rules->Ability;
+	for(l6 := usable; l6 != nil; l6 = tl l6){
+		ab := hd l6;
+		if(ab.target != "ally" && ab.target != "self" &&
+			ab.target != "all-allies")
+			off = ab :: off;
+	}
+	if(off == nil)
+		off = usable;
+	n := 0;
+	for(l7 := off; l7 != nil; l7 = tl l7)
+		n++;
+	k := rngmod->range(st.rng, n);
+	for(l8 := off; l8 != nil; l8 = tl l8){
+		if(k == 0)
+			return hd l8;
+		k--;
+	}
+	return hd off;
 }
 
 aichoose(st: ref State, actor: int): ref Action

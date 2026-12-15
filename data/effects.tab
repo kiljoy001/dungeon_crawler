@@ -49,4 +49,14 @@ id=dazed
 	chance=35
 	text="Loses the next turn."
 
+id=bleed
+	name=Bleeding
+	kind=dot
+	stat=
+	delta=0
+	magnitude=2
+	turns=3
+	chance=45
+	text="Loses blood at the start of each turn."
+
 # end

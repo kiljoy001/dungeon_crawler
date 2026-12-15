@@ -219,4 +219,76 @@ id=sanctuary-bell
 	owner=Bellringer
 	text="A clear, resonant toll that knits wounds across the entire party."
 
+id=rend
+	name=Rend
+	class=physical
+	stat=physical
+	power=4
+	scale=45
+	cost=0
+	accuracy=88
+	target=one
+	effect=bleed
+	text="Tears a wound that keeps bleeding."
+
+id=maul
+	name=Maul
+	class=physical
+	stat=physical
+	power=7
+	scale=60
+	cost=0
+	accuracy=82
+	target=one
+	effect=dazed
+	text="A crushing hit that may leave the target dazed."
+
+id=coil
+	name=Coil
+	class=physical
+	stat=physical
+	power=3
+	scale=45
+	cost=0
+	accuracy=90
+	target=one
+	effect=dazed
+	text="It wraps and squeezes the breath out."
+
+id=latch
+	name=Latch
+	class=physical
+	stat=physical
+	power=2
+	scale=35
+	cost=0
+	accuracy=92
+	target=one
+	effect=bleed
+	text="It fastens on and opens a vein."
+
+id=screech
+	name=Screech
+	class=psycho
+	stat=charisma
+	power=3
+	scale=50
+	cost=4
+	accuracy=90
+	target=one
+	effect=fear
+	text="A cry that may break the target's nerve."
+
+id=dust-wing
+	name=Dust wing
+	class=psycho
+	stat=charisma
+	power=2
+	scale=40
+	cost=3
+	accuracy=90
+	target=one
+	effect=dazed
+	text="A cloud of wing dust that may leave the target dazed."
+
 # end
