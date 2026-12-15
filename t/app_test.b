@@ -35,6 +35,7 @@ Cmd: module {
 	menuTapTest: fn(g: ref Game->State, dir: string, w, h, row: int): int;
 	pendingTest: fn(): ref Game->State;
 	confirmTapTest: fn(g: ref Game->State, w, h, choice: int): int;
+	fxClearTest: fn(): int;
 };
 
 ntext: con "schema=dialog\n"+
@@ -198,6 +199,10 @@ init(nil: ref Draw->Context, nil: list of string)
 		t.asserteq(cmd->stackTest(), 1, "screen stack push/pop");
 	if(cmd != nil)
 		t.asserteq(cmd->uiTest(1024, 600), 1, "app ui module dispatch");
+	# A stale battle fx tag must not survive into the next
+	# battle (it fired a phantom spell at battle start).
+	t.assert(cmd->fxClearTest() == 1, "battle start clears stale fx");
+
 	finish(t);
 }
 

@@ -46,6 +46,7 @@ Vaultfall: module {
 	menuTapTest: fn(g: ref Game->State, dir: string, w, h, row: int): int;
 	pendingTest: fn(): ref Game->State;
 	confirmTapTest: fn(g: ref Game->State, w, h, choice: int): int;
+	fxClearTest: fn(): int;
 };
 
 stderr: ref Sys->FD;
@@ -1785,6 +1786,7 @@ handlestep(g: ref Game->State, step: ref Explore->Step)
 		step.kind == Explore->BOSS){
 		if(step.item == "leak")
 			logmsg("A leak has drifted through the walls onto you.");
+		clearfx();
 		e := game->startbattle(g, step);
 		if(e == nil)
 			pushscreen(BATTLE);
@@ -1869,6 +1871,7 @@ handlestep(g: ref Game->State, step: ref Explore->Step)
 		if(ambush && g.walk != nil && g.walk.f != nil && g.walk.f.encounters != nil){
 			(eid, nil) := hd g.walk.f.encounters;
 			ast := ref Explore->Step(Explore->ENCOUNTER, step.index, 2, "", eid);
+			clearfx();
 			e := game->startbattle(g, ast);
 			if(e == nil){
 				mode = BATTLE;
@@ -2404,6 +2407,7 @@ showend(g: ref Game->State)
 
 finishbattle(g: ref Game->State)
 {
+	clearfx();
 	res := game->endbattle(g);
 	if(res == Battle->VICTORY && g != nil && g.run != nil &&
 		g.run.complete){
@@ -2492,6 +2496,31 @@ shapecode(id, s: string, targeted: int): int
 	if(targeted)
 		c = c - 'a' + 'A';
 	return c;
+}
+
+# Drop any battle fx tag from the last fight.  The scene kind
+# carries fxtag/fxseq to the web view, and fxseq also advances
+# outside battle (level-up taps), so a surviving tag fired a
+# phantom spell on the first frame of the next battle.
+clearfx()
+{
+	fxseq++;
+	fxtag = "";
+	fxability = "";
+	fxenemies = 0;
+	fxdmg = 0;
+}
+
+fxClearTest(): int
+{
+	fxtag = "hit";
+	fxability = "cleave";
+	fxenemies = 3;
+	fxdmg = 12;
+	old := fxseq;
+	clearfx();
+	return fxtag == "" && fxability == "" && fxenemies == 0 &&
+		fxdmg == 0 && fxseq != old;
 }
 
 writebattlescene(g: ref Game->State)
