@@ -329,6 +329,25 @@ requirementmet(c: ref Character, reqs: list of (string, int)): int
 	return 1;
 }
 
+# Ability owners name a calling ("Emberwright"); characters
+# may carry the calling's name or its id ("emberwright").
+classmatch(owner, calling: string): int
+{
+	if(len owner != len calling)
+		return 0;
+	for(i := 0; i < len owner; i++){
+		a := owner[i];
+		b := calling[i];
+		if(a >= 'A' && a <= 'Z')
+			a += 'a' - 'A';
+		if(b >= 'A' && b <= 'Z')
+			b += 'a' - 'A';
+		if(a != b)
+			return 0;
+	}
+	return 1;
+}
+
 canuse(c: ref Character, a: ref Ability): int
 {
 	if(c == nil || a == nil)

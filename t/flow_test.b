@@ -128,6 +128,60 @@ init(nil: ref Draw->Context, nil: list of string)
 	t.assert(st.units[1].c.hp > 0, "revive raises ally");
 	t.asserteq(battle->bagcount(st.bag, "revive-tonic"), 0, "revive consumed");
 
+	# Each calling has its own kit: it sees its signature
+	# skills, never another calling's, however its stats grow.
+	{
+		wk := kitof("Warden", Rules->Stats(30, 16, 20, 14, 14), "cleave");
+		t.assert(hasstr(wk, "cleave") && hasstr(wk, "sunder") &&
+			hasstr(wk, "ash-ward") && hasstr(wk, "iron-oath"),
+			"warden kit: cleave, sunder, ash-ward, iron-oath");
+		t.assert(!hasstr(wk, "ember-lance") && !hasstr(wk, "dread-note") &&
+			!hasstr(wk, "slipstep") && !hasstr(wk, "sanctuary-bell"),
+			"warden sees no other calling's skills");
+		wf := kitof("Wayfarer", Rules->Stats(18, 26, 18, 20, 12), "slipstep");
+		t.assert(hasstr(wf, "slipstep") && hasstr(wf, "phantom-rend") &&
+			hasstr(wf, "windspirit"),
+			"wayfarer kit: slipstep, phantom-rend, windspirit: " +
+			kitstr(wf));
+		t.assert(!hasstr(wf, "cleave") && !hasstr(wf, "ember-lance") &&
+			!hasstr(wf, "dread-note"),
+			"wayfarer sees no other calling's skills");
+		ew := kitof("Emberwright", Rules->Stats(12, 16, 20, 22, 26), "ember-lance");
+		t.assert(hasstr(ew, "ember-lance") && hasstr(ew, "cinder-burst") &&
+			hasstr(ew, "soulfire-ruin"),
+			"emberwright kit: ember-lance, cinder-burst, soulfire-ruin: " +
+			kitstr(ew));
+		t.assert(!hasstr(ew, "cleave") && !hasstr(ew, "dread-note") &&
+			!hasstr(ew, "hollow-chime") && !hasstr(ew, "slipstep"),
+			"emberwright sees no other calling's skills");
+		br := kitof("Bellringer", Rules->Stats(12, 18, 22, 30, 14), "dread-note");
+		t.assert(hasstr(br, "dread-note") && hasstr(br, "hollow-chime") &&
+			hasstr(br, "sanctuary-bell"),
+			"bellringer kit: dread-note, hollow-chime, sanctuary-bell");
+		t.assert(!hasstr(br, "ember-lance") && !hasstr(br, "cleave") &&
+			!hasstr(br, "slipstep") && !hasstr(br, "iron-oath"),
+			"bellringer sees no other calling's skills");
+
+		# One late skill per calling, earned by growing the
+		# calling's own stat past its starting value.
+		t.assert(!hasstr(wf, "throat-cut"), "throat-cut locked at first");
+		t.assert(hasstr(kitof("Wayfarer",
+			Rules->Stats(18, 30, 18, 20, 12), "slipstep"), "throat-cut"),
+			"throat-cut opens at agility 30");
+		t.assert(!hasstr(ew, "immolate"), "immolate locked at first");
+		t.assert(hasstr(kitof("Emberwright",
+			Rules->Stats(12, 16, 20, 22, 30), "ember-lance"), "immolate"),
+			"immolate opens at intelligence 30");
+		t.assert(!hasstr(br, "requiem"), "requiem locked at first");
+		t.assert(hasstr(kitof("Bellringer",
+			Rules->Stats(12, 18, 22, 34, 14), "dread-note"), "requiem"),
+			"requiem opens at charisma 34");
+		t.assert(!hasstr(wk, "last-stand"), "last-stand locked at first");
+		t.assert(hasstr(kitof("Warden",
+			Rules->Stats(30, 16, 26, 14, 14), "cleave"), "last-stand"),
+			"last-stand opens at willpower 26");
+	}
+
 	# Back cancels an unfinished command.
 	st = fight("warden", "cleave");
 	f = flow->new(st);
@@ -136,6 +190,35 @@ init(nil: ref Draw->Context, nil: list of string)
 	t.asserteq(flow->cancel(f), flow->COMMAND, "cancel keeps command");
 
 	finish(t);
+}
+
+kitstr(l: list of string): string
+{
+	out := "";
+	for(l2 := l; l2 != nil; l2 = tl l2)
+		out += hd l2 + " ";
+	return out;
+}
+
+# The union of the magic and psycho menus for one fresh
+# character: everything that calling can pick in a fight.
+kitof(class: string, s: Rules->Stats, innate: string): list of string
+{
+	cc := rules->newcharacter("Tester", class, s, innate);
+	p := array[1] of ref Battle->Member;
+	p[0] = ref Battle->Member(cc, innate :: nil);
+	e := array[1] of ref Data->Enemy;
+	e[0] = data->findenemy(cat, "grout-rat");
+	out: list of string;
+	for(cmd := Battle->MAGIC; cmd <= Battle->PSYCHO; cmd++){
+		st := battle->start(p, e, cat, battle->newbag(), rng->new(big 5));
+		f := flow->new(st);
+		flow->command(f, cmd);
+		for(l := flow->abilities(f); l != nil; l = tl l)
+			if(!hasstr(out, hd l))
+				out = hd l :: out;
+	}
+	return out;
 }
 
 fight2(): ref Battle->State

@@ -107,6 +107,7 @@ Rules: module
 
 	requirementmet:	fn(c: ref Character, reqs: list of (string, int)): int;
 	canuse:	fn(c: ref Character, a: ref Ability): int;
+	classmatch:	fn(owner, calling: string): int;
 
 	attackpower:	fn(actor: ref Character, a: ref Ability): int;
 	defence:	fn(target: ref Character, class: string): int;

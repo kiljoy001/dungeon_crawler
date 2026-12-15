@@ -752,7 +752,7 @@ drawParty(b: ref d9->Batch, l: ref PartyLayout,
 		col := GOLD;
 		dcol := FG;
 		locked := !rulesmod->canuse(c, ab);
-		if(ab.owner != "" && ab.owner != c.calling){
+		if(ab.owner != "" && !rulesmod->classmatch(ab.owner, c.calling)){
 			s += " (" + ab.owner + ")";
 			locked = 1;
 		}

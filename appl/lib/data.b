@@ -207,7 +207,7 @@ parsereq(s: string): list of (string, int)
 	out: list of (string, int);
 	if(len s == 0)
 		return nil;
-	(n, toks) := sys->tokenize(s, ",");
+	(n, toks) := sys->tokenize(s, ", ");
 	for(; toks != nil; toks = tl toks){
 		(nn, parts) := sys->tokenize(hd toks, ":");
 		if(nn == 2){

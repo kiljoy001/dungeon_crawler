@@ -123,7 +123,7 @@ abilities(f: ref State): list of string
 			continue;
 		if(ab.scope == "explore")
 			continue;
-		if(ab.owner != "" && ab.owner != u.c.calling)
+		if(ab.owner != "" && !rulesmod->classmatch(ab.owner, u.c.calling))
 			continue;
 		if(f.cmd == Battle->MAGIC && ab.class != "magic")
 			continue;
@@ -146,7 +146,7 @@ abilities(f: ref State): list of string
 			continue;
 		if(ab.scope == "explore")
 			continue;
-		if(ab.owner != "" && ab.owner != u.c.calling)
+		if(ab.owner != "" && !rulesmod->classmatch(ab.owner, u.c.calling))
 			continue;
 		# No requirement and no innate link means enemy-only (bite).
 		if(ab.requires == nil && u.c.innate != ab.id)

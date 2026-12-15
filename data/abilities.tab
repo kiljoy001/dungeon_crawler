@@ -25,6 +25,7 @@ id=ash-ward
 	target=ally
 	effect=warded
 	requires=willpower:16
+	owner=Warden
 	text="A dull film of ash turns aside a blow."
 
 id=ember-lance
@@ -38,6 +39,7 @@ id=ember-lance
 	target=one
 	effect=sear
 	requires=intelligence:18
+	owner=Emberwright
 	text="A line of heat.  May leave the target searing."
 
 id=dread-note
@@ -51,6 +53,7 @@ id=dread-note
 	target=one
 	effect=fear
 	requires=charisma:18
+	owner=Bellringer
 	text="A note below hearing.  May break the target's nerve."
 
 id=bite
@@ -91,6 +94,7 @@ id=cinder-burst
 	target=all-enemies
 	effect=sear
 	requires=intelligence:20
+	owner=Emberwright
 	text="A ring of sparks; every enemy may catch."
 
 id=hollow-chime
@@ -104,6 +108,7 @@ id=hollow-chime
 	target=all-enemies
 	effect=dazed
 	requires=charisma:20
+	owner=Bellringer
 	text="A tone that makes the next moment hard to hold."
 
 id=sunder
@@ -290,5 +295,61 @@ id=dust-wing
 	target=one
 	effect=dazed
 	text="A cloud of wing dust that may leave the target dazed."
+
+id=throat-cut
+	name=Throat cut
+	class=physical
+	stat=agility
+	power=8
+	scale=85
+	cost=0
+	accuracy=94
+	target=one
+	effect=bleed
+	requires=agility:30
+	owner=Wayfarer
+	text="A low cut at the tendon; the wound keeps weeping."
+
+id=immolate
+	name=Immolate
+	class=magic
+	stat=intelligence
+	power=11
+	scale=85
+	cost=8
+	accuracy=90
+	target=one
+	effect=sear
+	requires=intelligence:30
+	owner=Emberwright
+	text="One foe, wrapped in white fire."
+
+id=requiem
+	name=Requiem
+	class=psycho
+	stat=charisma
+	power=9
+	scale=80
+	cost=8
+	accuracy=88
+	target=one
+	effect=fear
+	requires=charisma:34
+	owner=Bellringer
+	text="The last note of a funeral, sung for the living."
+
+id=last-stand
+	name=Last stand
+	class=magic
+	stat=willpower
+	power=12
+	scale=55
+	cost=6
+	accuracy=100
+	target=self
+	effect=warded
+	requires=willpower:26
+	owner=Warden
+	text="Plants both feet; mends and wards the self."
 
 # end
