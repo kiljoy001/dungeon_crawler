@@ -203,6 +203,52 @@ leversleft(w: ref Walk): int
 	return n;
 }
 
+# Wandering leaks: none above absolute depth 4, one from 4,
+# two from 6.  The deep floors are where the seals are old.
+leakcount(w: ref Walk): int
+{
+	if(w == nil || w.f == nil || w.f.outdoor)
+		return 0;
+	if(w.f.depth >= 6)
+		return 2;
+	if(w.f.depth >= 4)
+		return 1;
+	return 0;
+}
+
+# A leak's cell at the walk's current step count.  It drifts
+# through walls, so its path is a seeded walk over the open
+# cells that pays no mind to the corridors between them.
+leakpos(w: ref Walk, k: int): (int, int)
+{
+	if(w == nil || leakcount(w) == 0)
+		return (-1, -1);
+	cells: list of int;
+	n := 0;
+	for(y := 0; y < len w.rows; y++)
+		for(x := 0; x < len w.rows[y]; x++)
+			if(w.rows[y][x] == '.' || w.rows[y][x] == 'E'){
+				cells = (y * w.f.width + x) :: cells;
+				n++;
+			}
+	if(n == 0)
+		return (-1, -1);
+	arr := array[n] of int;
+	i := n - 1;
+	for(l := cells; l != nil; l = tl l){
+		arr[i] = hd l;
+		i--;
+	}
+	st := w.f.roomseed * 1103515245 + k * 12345 + 6789;
+	pick := 0;
+	for(s := 0; s <= w.steps; s++){
+		st = st * 1103515245 + 12345;
+		pick = (st >> 16) & 16r7FFF;
+	}
+	idx := arr[pick % n];
+	return (idx % w.f.width, idx / w.f.width);
+}
+
 chestitem(w: ref Walk, index: int): string
 {
 	for(l := w.f.chests; l != nil; l = tl l){
@@ -396,6 +442,29 @@ move(w: ref Walk, dx, dy: int, roll: int): ref Step
 	if(cell == 'F' && !opened(w, index)){
 		w.state.opened = index :: w.state.opened;
 		return step(FOUNTAIN, index, 1, "", "");
+	}
+
+	# A wandering leak that has drifted onto the party's cell
+	# is a fight with whatever the floor breeds.
+	for(k := 0; k < leakcount(w); k++){
+		(lx, ly) := leakpos(w, k);
+		if(lx == w.x && ly == w.y && w.f.encounters != nil){
+			total := 0;
+			for(l := w.f.encounters; l != nil; l = tl l)
+				total += (hd l).t1;
+			if(total > 0){
+				sel := (roll / 100) % total;
+				for(l = w.f.encounters; l != nil; l = tl l){
+					(eid, weight) := hd l;
+					if(sel < weight){
+						w.calm = 0;
+						return step(ENCOUNTER,
+							index, 1, "leak", eid);
+					}
+					sel -= weight;
+				}
+			}
+		}
 	}
 
 	if(w.f.rate > 0 && w.calm >= w.f.calm && roll % 100 < w.f.rate){

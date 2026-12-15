@@ -13,7 +13,7 @@ include "game.m";
 	game: Game;
 	data: Data;
 	explore: Explore;
-	CLIMB, DEEPPORTAL: import explore;
+	CLIMB, DEEPPORTAL, ENCOUNTER: import explore;
 
 DungeonTest: module {
 	init: fn(ctxt: ref Draw->Context, args: list of string);
@@ -119,6 +119,41 @@ init(nil: ref Draw->Context, nil: list of string)
 	t.assert(deepw > firstw, "deeper floors sprawl wider");
 	t.assert(sawladder, "some floor has a vertical room");
 	t.assert(sawportal, "some floor has a deep portal");
+
+	# Wandering leaks: none shallow, at least one deep, and
+	# the drift moves as steps pass.  When its cell and the
+	# party's cell meet, it is a fight, not a message.
+	t.assert(explore->leakcount(g.walk) >= 1,
+		"a deep floor has a wandering leak");
+	{
+		w := explore->new(g.walk.f);
+		(x1, y1) := explore->leakpos(w, 0);
+		t.assert(x1 >= 0 && y1 >= 0, "leak has a position");
+		distinct := 0;
+		px := x1;
+		py := y1;
+		for(s := 2; s <= 7; s++){
+			w.steps = s;
+			(x2, y2) := explore->leakpos(w, 0);
+			if(x2 != px || y2 != py)
+				distinct = 1;
+			px = x2;
+			py = y2;
+		}
+		t.assert(distinct, "the leak drifts as steps pass");
+		# Stand next to where it will be, then step in.
+		w.steps = 4;
+		(tx, ty) := explore->leakpos(w, 0);
+		rows := splitrows(g.walk.f.map);
+		(ax, ay) := beside(rows, g.walk.f.width,
+			g.walk.f.height, ty * g.walk.f.width + tx);
+		w.x = ax;
+		w.y = ay;
+		w.steps = 3;
+		st := explore->move(w, tx - ax, ty - ay, 0);
+		t.assert(st != nil && st.kind == ENCOUNTER &&
+			st.item == "leak", "the leak catches you");
+	}
 
 	# A deep drop skips a floor: two levels deeper, in one step.
 	(g2, ge2) := game->newrun(cat, big 37);

@@ -1306,26 +1306,9 @@ descend(g: ref State): string
 		tseed = g.run.trailseed;
 		plv = partylevel(g.run.party);
 	}
-	(baseid, sub) := parsefloorid(g.walk.f.id);
-	f := datamod->findfloor(g.cat, baseid);
-	nextid := "";
-	if(f == nil){
-		# Entering the vault from the trail -> first floor of biome 1
-		first := datamod->floorbydepth(g.cat, 1);
-		if(first == nil)
-			return "game: no floor below "+g.walk.f.id;
-		nextid = first.id;
-	}else{
-		subcnt := biomecount(tseed, f.depth);
-		if(sub < subcnt){
-			nextid = makefloorid(baseid, sub + 1);
-		}else{
-			next := datamod->floorbydepth(g.cat, f.depth + 1);
-			if(next == nil)
-				return "game: no floor below "+g.walk.f.id;
-			nextid = next.id;
-		}
-	}
+	nextid := nextfloorid(g.cat, tseed, g.walk.f.id);
+	if(nextid == "")
+		return "game: no floor below "+g.walk.f.id;
 	nfl := dungeonfloor(g.cat, nextid, tseed, plv, 0, 0);
 	w := exploremod->descend(g.walk, nfl);
 	if(w == nil)
@@ -1343,6 +1326,49 @@ deepdrop(g: ref State): string
 	if(e != nil)
 		return e;
 	return descend(g);
+}
+
+# The floor one step below the given one, by id only.
+nextfloorid(cat: ref Data->Catalog, tseed: int, curid: string): string
+{
+	(baseid, sub) := parsefloorid(curid);
+	f := datamod->findfloor(cat, baseid);
+	if(f == nil){
+		# Entering the vault from the trail -> first floor of biome 1
+		first := datamod->floorbydepth(cat, 1);
+		if(first == nil)
+			return "";
+		return first.id;
+	}
+	subcnt := biomecount(tseed, f.depth);
+	if(sub < subcnt)
+		return makefloorid(baseid, sub + 1);
+	next := datamod->floorbydepth(cat, f.depth + 1);
+	if(next == nil)
+		return "";
+	return next.id;
+}
+
+# The floor a deep portal on the current floor opens on, built
+# but not entered: the far side the portal shows.
+droptarget(g: ref State): ref Explore->Floor
+{
+	inits();
+	if(g == nil || g.walk == nil || g.walk.f == nil || g.cat == nil)
+		return nil;
+	tseed := 0;
+	plv := 1;
+	if(g.run != nil){
+		tseed = g.run.trailseed;
+		plv = partylevel(g.run.party);
+	}
+	id1 := nextfloorid(g.cat, tseed, g.walk.f.id);
+	if(id1 == "")
+		return nil;
+	id2 := nextfloorid(g.cat, tseed, id1);
+	if(id2 == "")
+		return nil;
+	return dungeonfloor(g.cat, id2, tseed, plv, 0, 0);
 }
 
 search(g: ref State): ref Explore->Step

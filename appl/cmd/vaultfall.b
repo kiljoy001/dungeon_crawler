@@ -72,6 +72,7 @@ scenefd: ref Sys->FD;
 scenefloor: string;
 sceneopened: int;
 scenemap: string;
+scenedrop: string;
 mode: int;
 screens: list of int;
 bagsel: int;
@@ -1634,7 +1635,7 @@ run(g: ref Game->State)
 					moved := g.walk.x != ox ||
 						g.walk.y != oy ||
 						g.walk.facing != ofacing;
-					writescene(g.walk);
+					writescene(g, g.walk);
 					if(!moved && lastnotice == onotice)
 						;
 					else if(g.walk.f.id != ofloor){
@@ -1669,7 +1670,7 @@ run(g: ref Game->State)
 						g.walk.y != oy ||
 						g.walk.facing != ofacing;
 					if(mode != omode || moved || g.walk.f.id != ofloor || lastnotice != onotice){
-						writescene(g.walk);
+						writescene(g, g.walk);
 						if(mode == omode && moved && g.walk.f.id == ofloor)
 							mapdirty = 1;
 						else
@@ -1757,6 +1758,8 @@ handlestep(g: ref Game->State, step: ref Explore->Step)
 	}else if(step.kind == Explore->ENCOUNTER ||
 		step.kind == Explore->FIXED ||
 		step.kind == Explore->BOSS){
+		if(step.item == "leak")
+			logmsg("A leak has drifted through the walls onto you.");
 		e := game->startbattle(g, step);
 		if(e == nil)
 			pushscreen(BATTLE);
@@ -2570,24 +2573,29 @@ playsfx(tag: string, w: ref Explore->Walk)
 	sfxseq++;
 	sfxtag = tag;
 	if(use3d && w != nil)
-		writescene(w);
+		writescene(nil, w);
 }
 
-writescene(w: ref Explore->Walk)
+floorkind(f: ref Explore->Floor): string
+{
+	if(f.id == "town")
+		return "town";
+	if(f.outdoor)
+		return "trail";
+	if(f.material == "plank")
+		return "cistern";
+	if(f.material == "metal")
+		return "vault";
+	if(f.material == "stone")
+		return "stair";
+	return "dungeon";
+}
+
+writescene(g: ref Game->State, w: ref Explore->Walk)
 {
 	if(scenefd == nil || w == nil || w.f == nil)
 		return;
-	kind := "dungeon";
-	if(w.f.id == "town")
-		kind = "town";
-	else if(w.f.outdoor)
-		kind = "trail";
-	else if(w.f.material == "plank")
-		kind = "cistern";
-	else if(w.f.material == "metal")
-		kind = "vault";
-	else if(w.f.material == "stone")
-		kind = "stair";
+	kind := floorkind(w.f);
 	yaw := 0;
 	case w.facing {
 	Explore->NORTH =>	yaw = 0;
@@ -2621,13 +2629,43 @@ writescene(w: ref Explore->Walk)
 		scenefloor = w.f.id;
 		sceneopened = ocnt;
 		scenemap = m;
+		# The far side of any deep portal on this floor,
+		# rebuilt only when the map is.
+		scenedrop = "";
+		hasp := 0;
+		for(dy := 0; dy < len w.rows && !hasp; dy++)
+			for(dx := 0; dx < len w.rows[dy]; dx++)
+				if(w.rows[dy][dx] == 'P')
+					hasp = 1;
+		if(hasp && g != nil){
+			tf := game->droptarget(g);
+			if(tf != nil){
+				dm := sys->sprint("dmap %d %d %s\n",
+					tf.width, tf.height, floorkind(tf));
+				start := 0;
+				for(di := 0; di <= len tf.map; di++){
+					if(di == len tf.map || tf.map[di] == '\n'){
+						dm += "drow " + tf.map[start:di] + "\n";
+						start = di + 1;
+					}
+				}
+				scenedrop = dm;
+			}
+		}
 	}
 	kline := kind;
 	if(sfxseq > 0 && sfxtag != "")
 		kline += ":" + sfxtag + ":" + string sfxseq;
-	text := "kind " + kline + "\n" + scenemap +
+	text := "kind " + kline + "\n" + scenemap + scenedrop +
 		sys->sprint("camera %d 1600 %d %d 0\n", cx, cz, yaw) +
 		sys->sprint("light %d 2400 %d 1000 700 350 1000\n", cx, cz);
+	if(exploremod != nil)
+		for(k := 0; k < exploremod->leakcount(w); k++){
+			(lx, ly) := exploremod->leakpos(w, k);
+			if(lx >= 0)
+				text += sys->sprint("leak %d %d\n",
+					lx * 1000 + 500, ly * 1000 + 500);
+		}
 	by := array of byte text;
 	if(sys->write(scenefd, by, len by) != len by)
 		sys->fprint(stderr, "vaultfall: short scene write\n");
@@ -2655,7 +2693,7 @@ redraw(fd: ref Sys->FD, b: ref Draw9->Batch, g: ref Game->State, w, h: int)
 	else if(use3d && mode == LEVELUP)
 		writevictoryscene(0);
 	else if(use3d && mode == EXPLORE && g != nil && g.walk != nil)
-		writescene(g.walk);
+		writescene(g, g.walk);
 	else if(use3d && mode == BATTLE && g != nil && g.battle != nil)
 		writebattlescene(g);
 	if(b == nil || b.w != w || b.h != h)

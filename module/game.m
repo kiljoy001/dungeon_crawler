@@ -29,6 +29,7 @@ Game: module
 	turn:	fn(g: ref State, d: int): int;
 	descend:	fn(g: ref State): string;
 	deepdrop:	fn(g: ref State): string;
+	droptarget:	fn(g: ref State): ref Explore->Floor;
 	search:	fn(g: ref State): ref Explore->Step;
 	trap:	fn(g: ref State, index: int): (string, int);
 	shrine:	fn(g: ref State, index: int): string;
