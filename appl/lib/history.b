@@ -182,6 +182,20 @@ domainindex(domain: string): int
 	return 0;
 }
 
+# A relic's real power: an affix id in the catalog, in keeping
+# with the domain of the warden who carried the piece.
+domainpower(domain: string): string
+{
+	case domain {
+	"ash" =>	return "ember";
+	"salt" =>	return "stout";
+	"glass" =>	return "keen";
+	"iron" =>	return "vicious";
+	"stars" =>	return "dread";
+	* =>		return "warding";
+	}
+}
+
 appendg(l: list of ref Gospel, g: ref Gospel): list of ref Gospel
 {
 	if(l == nil)
@@ -196,10 +210,47 @@ appendr(l: list of ref Relic, r: ref Relic): list of ref Relic
 	return (hd l) :: appendr(tl l, r);
 }
 
+pickwarden(l: list of ref Warden, rng: ref Rng->State): ref Warden
+{
+	n := 0;
+	for(l2 := l; l2 != nil; l2 = tl l2)
+		n++;
+	if(n == 0)
+		return nil;
+	k := rngmod->range(rng, n);
+	for(l3 := l; l3 != nil; l3 = tl l3){
+		if(k == 0)
+			return hd l3;
+		k--;
+	}
+	return nil;
+}
+
+deathplace(w: ref Warden): string
+{
+	place := "";
+	if(w == nil)
+		return place;
+	for(l := w.gospels; l != nil; l = tl l)
+		place = (hd l).place;
+	return place;
+}
+
+wardenrelic(l: list of ref Relic, wname: string): ref Relic
+{
+	for(l2 := l; l2 != nil; l2 = tl l2)
+		if((hd l2).warden == wname)
+			return hd l2;
+	return nil;
+}
+
 # One warden's life.  Events are chosen first; each then finds its
 # cause in the warden's state, or invents state to cause itself.
+# A warden with predecessors opens by answering one of them: the
+# later life grows out of the earlier ones, as in Qud.
 makewarden(cat: ref Data->Catalog, rng: ref Rng->State,
-	year0: int): (ref Warden, list of ref Relic)
+	year0: int, prev: list of ref Warden,
+	prevr: list of ref Relic): (ref Warden, list of ref Relic)
 {
 	name := pickname(cat, rng);
 	domain := domains[rngmod->range(rng, len domains)];
@@ -242,9 +293,46 @@ makewarden(cat: ref Data->Catalog, rng: ref Rng->State,
 		year += 3 + rngmod->range(rng, 9);
 		seq++;
 		kind := rngmod->range(rng, 6);
+		if(i == 0 && prev != nil)
+			kind = 9;
 		text := "";
 		grel := "";
 		case kind {
+		9 =>	# answering a predecessor
+			p := pickwarden(prev, rng);
+			if(p == nil){
+				text = name + " asked after the old" +
+					" wardens, and was told little.";
+			}else if(rngmod->range(rng, 3) == 0){
+				text = name + " kept a night's watch at" +
+					" the grave of " + p.name + " in " +
+					deathplace(p) + ", and spoke to no" +
+					" one until dawn.";
+			}else if(rngmod->range(rng, 2) == 0){
+				foe := p.ally;
+				if(len foe == 0)
+					foe = pickenemyname(cat, rng);
+				text = "Taking up the quarrel that had" +
+					" wronged " + p.name + ", " + name +
+					" made war on the " + foe + " at " +
+					place + ", and settled it.";
+			}else{
+				pr := wardenrelic(prevr, p.name);
+				if(pr != nil)
+					text = name + " spent a season" +
+						" seeking " + pr.name +
+						", which " + p.name +
+						" had lost in " + pr.place +
+						", and came home" +
+						" empty-handed.";
+				else
+					text = name + " kept a night's" +
+						" watch at the grave of " +
+						p.name + " in " +
+						deathplace(p) + ", and" +
+						" spoke to no one until" +
+						" dawn.";
+			}
 		0 =>	# war, rationalized from state
 			cause: string;
 			if(len w.ally > 0)
@@ -266,7 +354,8 @@ makewarden(cat: ref Data->Catalog, rng: ref Rng->State,
 				relics = appendr(relics, ref Relic(w.weapon,
 					iid, place,
 					flid(cat, place), name,
-					domainaffix[domainindex(domain)]));
+					domainaffix[domainindex(domain)],
+					domainpower(domain)));
 				w.weapon = "";
 			}
 		1 =>	# a founding
@@ -319,7 +408,8 @@ makewarden(cat: ref Data->Catalog, rng: ref Rng->State,
 			" and never took it up again.", w.weapon));
 		relics = appendr(relics, ref Relic(w.weapon, iid, place,
 			flid(cat, place), name,
-			domainaffix[domainindex(domain)]));
+			domainaffix[domainindex(domain)],
+			domainpower(domain)));
 		w.weapon = "";
 	}
 
@@ -380,7 +470,7 @@ generate(cat: ref Data->Catalog, seed: big): ref Chronicle
 	relics: list of ref Relic;
 	year := 40;
 	for(i = 0; i < 3; i++){
-		(w, wr) := makewarden(cat, rng, year);
+		(w, wr) := makewarden(cat, rng, year, wardens, relics);
 		wardens = appendw(wardens, w);
 		for(l := wr; l != nil; l = tl l)
 			relics = appendr(relics, hd l);
@@ -390,13 +480,15 @@ generate(cat: ref Data->Catalog, seed: big): ref Chronicle
 	# The town's own relic, lost before any living memory.
 	rfl := pickfloor(cat, rng);
 	gear := pickgear(cat, rng);
-	if(gear != nil && rfl != nil)
+	if(gear != nil && rfl != nil){
+		dix := rngmod->range(rng, len domains);
 		relics = appendr(relics, ref Relic(gear.name, gear.id,
 			rfl.name, rfl.id, founder,
-			domainaffix[rngmod->range(rng, len domainaffix)]));
+			domainaffix[dix], domainpower(domains[dix])));
+	}
 	if(relics == nil)
 		relics = ref Relic(tradegood, "", town, "", founder,
-			"Keen") :: nil;
+			"Keen", "keen") :: nil;
 
 	events: list of string;
 	eyear := 180 + rngmod->range(rng, 120);
@@ -417,6 +509,22 @@ generate(cat: ref Data->Catalog, seed: big): ref Chronicle
 	eyear -= 10 + rngmod->range(rng, 30);
 	events = (string eyear + ": word reached " + town + " that " +
 		problem + ".  It is true still.") :: events;
+	# One town event is a warden's death, straight from the life.
+	if(wardens != nil){
+		w1 := hd wardens;
+		gyear := 0;
+		gplace := "";
+		for(gl := w1.gospels; gl != nil; gl = tl gl){
+			gyear = (hd gl).year;
+			gplace = (hd gl).place;
+		}
+		tit1 := w1.title;
+		if(len tit1 == 0)
+			tit1 = "the Untitled";
+		events = (string gyear + ": " + w1.name + ", " + tit1 +
+			", died at " + gplace +
+			", and was not replaced.") :: events;
+	}
 
 	return ref Chronicle(town, founder, faction, tradegood, problem,
 		factions, relics, events, wardens);

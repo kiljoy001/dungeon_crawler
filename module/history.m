@@ -28,6 +28,9 @@ History: module
 	Relic: adt
 	{
 		name, itemid, place, site, warden, affix: string;
+		# power is a real affix id from the catalog (a prefix the
+		# loot system can apply), drawn from the warden's domain.
+		power: string;
 	};
 
 	Chronicle: adt

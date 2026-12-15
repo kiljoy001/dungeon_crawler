@@ -172,6 +172,51 @@ init(nil: ref Draw->Context, nil: list of string)
 		wi++;
 	}
 
+	# Later wardens live in the world the earlier ones made: each
+	# warden after the first names an earlier warden in at least
+	# one gospel (a grave kept, a quarrel taken up, a relic sought).
+	wnames: list of string;
+	for(l10 := ch.wardens; l10 != nil; l10 = tl l10){
+		w := hd l10;
+		if(w == nil)
+			continue;
+		if(wnames != nil){
+			linked := 0;
+			for(l11 := w.gospels; l11 != nil; l11 = tl l11)
+				for(l12 := wnames; l12 != nil; l12 = tl l12)
+					if(findsub((hd l11).text, hd l12) >= 0)
+						linked = 1;
+			t.assert(linked, "later warden names an earlier warden");
+		}
+		wnames = w.name :: wnames;
+	}
+
+	# A relic's power is a real affix in the catalog, not just an
+	# adjective: a prefix the loot system can apply.
+	for(l13 := ch.relics; l13 != nil; l13 = tl l13){
+		r := hd l13;
+		t.assert(r != nil && len r.power > 0, "relic has a power");
+		if(r == nil)
+			continue;
+		isreal := 0;
+		for(afl := cat.affixes; afl != nil; afl = tl afl){
+			a := hd afl;
+			if(a != nil && a.id == r.power && a.kind == "prefix")
+				isreal = 1;
+		}
+		t.assert(isreal, "relic power is a real prefix affix");
+	}
+
+	# The town's event list is drawn from the same lives: at least
+	# one event names a warden.
+	wevents := 0;
+	for(l14 := ch.events; l14 != nil; l14 = tl l14)
+		for(l15 := ch.wardens; l15 != nil; l15 = tl l15)
+			if((hd l15) != nil &&
+				findsub(hd l14, (hd l15).name) >= 0)
+				wevents = 1;
+	t.assert(wevents, "a town event names a warden");
+
 	# Wardens are deterministic too.
 	ch4 := hist->generate(cat, big 7);
 	if(ch4 != nil && ch.wardens != nil && ch4.wardens != nil){
