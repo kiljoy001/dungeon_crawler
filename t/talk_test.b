@@ -27,6 +27,7 @@ Cmd: module {
 	addrTalkTest: fn(g: ref Game->State, addr: string): int;
 	talkText: fn(g: ref Game->State, addr: string): string;
 	purposeTest: fn(g: ref Game->State, npcid: string): string;
+	townNpcAtTest: fn(g: ref Game->State): string;
 };
 
 stderr: ref Sys->FD;
@@ -110,6 +111,50 @@ init(nil: ref Draw->Context, nil: list of string)
 							findsub(r.topic, "turnin:") >= 0,
 							"town first talk is a history hook");
 					}
+					# Talk speaks to the real town NPC you
+					# are standing by, not a district
+					# guess: by the west shop it is the
+					# merchant, by the east inn the
+					# villager, in the square the keeper,
+					# and at the north gate the guard.
+					g.walk.x = 2; g.walk.y = 4;
+					t.assertseq(cmd->townNpcAtTest(g),
+						"town-merchant",
+						"talk by the shop is the merchant");
+					g.walk.x = 12; g.walk.y = 6;
+					t.assertseq(cmd->townNpcAtTest(g),
+						"town-villager",
+						"talk by the inn is the villager");
+					g.walk.x = 7; g.walk.y = 6;
+					t.assertseq(cmd->townNpcAtTest(g),
+						"threshold-keeper",
+						"talk in the square is the keeper");
+					g.walk.x = 7; g.walk.y = 2;
+					t.assertseq(cmd->townNpcAtTest(g),
+						"town-guard",
+						"talk at the gate is the guard");
+					# District guesses get these wrong:
+					# the south-west corner is nearer the
+					# keeper than the merchant, and the
+					# north-east is nearer the villager
+					# than the gate guard.
+					g.walk.x = 4; g.walk.y = 13;
+					t.assertseq(cmd->townNpcAtTest(g),
+						"threshold-keeper",
+						"south-west talk is the keeper");
+					g.walk.x = 13; g.walk.y = 3;
+					t.assertseq(cmd->townNpcAtTest(g),
+						"town-villager",
+						"north-east talk is the villager");
+					# And a real talk there is recorded
+					# under that NPC's own name.
+					g.walk.x = 2; g.walk.y = 4;
+					t.asserteq(cmd->townTalkTest(g), 1,
+						"talk by the shop starts a rumor");
+					if(g.run.rumors != nil)
+						t.assertseq((hd g.run.rumors).npcid,
+							"town-merchant",
+							"shop rumor is the merchant's");
 					# Town NPCs have jobs.  The merchant buys a
 					# carried relic, the keeper rewards a return
 					# and then tells the chronicle in order, the

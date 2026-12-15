@@ -41,6 +41,7 @@ Vaultfall: module {
 	addrTalkTest: fn(g: ref Game->State, addr: string): int;
 	talkText: fn(g: ref Game->State, addr: string): string;
 	purposeTest: fn(g: ref Game->State, npcid: string): string;
+	townNpcAtTest: fn(g: ref Game->State): string;
 	titleTapTest: fn(g: ref Game->State, w, h, row: int): int;
 	menuTapTest: fn(g: ref Game->State, dir: string, w, h, row: int): int;
 	pendingTest: fn(): ref Game->State;
@@ -640,16 +641,31 @@ picknpc(g: ref Game->State): ref Data->NPC
 	if(g == nil || g.walk == nil || cat == nil)
 		return nil;
 	if(g.walk.f.id == "town"){
-		if(g.walk.y <= 3){
-			n := data->npcfor(cat, "town-gate");
-			if(n != nil) return n;
+		# Talk speaks to the real town NPC standing nearest
+		# you.  The spots mirror where the 3D town places
+		# them: two guards at the north gate, the merchant
+		# by the west shop, the keeper in the square, and
+		# the villager by the east inn.
+		spots := array[] of {
+			("town-gate", 6, 2), ("town-gate", 8, 2),
+			("town-shop", 2, 4), ("town", 7, 6),
+			("town-inn", 12, 6),
+		};
+		best := "";
+		bestd := 1000000;
+		for(i := 0; i < len spots; i++){
+			(where, sx, sy) := spots[i];
+			dx := g.walk.x - sx;
+			if(dx < 0) dx = -dx;
+			dy := g.walk.y - sy;
+			if(dy < 0) dy = -dy;
+			if(dx + dy < bestd){
+				bestd = dx + dy;
+				best = where;
+			}
 		}
-		if(g.walk.x <= 4){
-			n := data->npcfor(cat, "town-shop");
-			if(n != nil) return n;
-		}
-		if(g.walk.x >= 10){
-			n := data->npcfor(cat, "town-inn");
+		if(len best > 0){
+			n := data->npcfor(cat, best);
 			if(n != nil) return n;
 		}
 	}
@@ -816,6 +832,15 @@ npcpurpose(g: ref Game->State, npc: ref Data->NPC): (string, string, int)
 				gtext, gtopic, 0);
 	}
 	return ("", "", 1);
+}
+
+# Test-only: the id of the NPC a talk here would speak to.
+townNpcAtTest(g: ref Game->State): string
+{
+	npc := picknpc(g);
+	if(npc == nil)
+		return "";
+	return npc.id;
 }
 
 # Test-only: run one town NPC's purpose directly.
