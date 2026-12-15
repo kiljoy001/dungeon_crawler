@@ -26,6 +26,10 @@ These are the author's, and the generators only echo them:
   and that is why people still go down.
 - The player meets this twice: **rumors** in town, from real people,
   and **finds** below: records, marks, and the seal-tools themselves.
+- There is no wide world map.  The sprawl is **down**: each deeper
+  floor is wider and less known than the one above it, and the
+  danger grows with depth.  Depth is also time: the deepest seals
+  are the oldest, so going down is going back through the ages.
 
 The generation method (events first, causes found after in shared
 state) may be borrowed.  The world, names, and text may not.
