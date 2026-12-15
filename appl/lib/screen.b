@@ -168,6 +168,7 @@ classColor(calling: string): int
 	"Wayfarer" or "wayfarer" =>	return int 16r4CC078FF;
 	"Emberwright" or "emberwright" => return int 16rF27030FF;
 	"Bellringer" or "bellringer" =>	return int 16rB072F0FF;
+	"Mender" or "mender" =>		return int 16r34C98EFF;
 	}
 	return ACCENT;
 }
@@ -179,6 +180,7 @@ classRole(calling: string): string
 	"Wayfarer" or "wayfarer" =>	return "SCOUT";
 	"Emberwright" or "emberwright" => return "PYROMANCER";
 	"Bellringer" or "bellringer" =>	return "DREAD CANTOR";
+	"Mender" or "mender" =>		return "HEALER";
 	}
 	return "ADVENTURER";
 }
@@ -210,6 +212,7 @@ drawPortrait(b: ref d9->Batch, x, y, s: int, calling: string)
 	"Wayfarer" or "wayfarer" =>	bg = int 16r112218FF;
 	"Emberwright" or "emberwright" => bg = int 16r28130CFF;
 	"Bellringer" or "bellringer" =>	bg = int 16r1E122AFF;
+	"Mender" or "mender" =>		bg = int 16r0C201AFF;
 	}
 	d9->rect(b, x + 2, y + 2, sz, sz, SHADOW);
 	d9->rect(b, x, y, sz, sz, bg);
@@ -275,6 +278,29 @@ drawPortrait(b: ref d9->Batch, x, y, s: int, calling: string)
 		px(b, x, y, s, 11, 9, 4, 1, int 16rC89030FF);
 		px(b, x, y, s, 13, 7, 1, 2, int 16r2A123CFF);
 		px(b, x, y, s, 12, 4, 3, 1, int 16rB072F0FF);
+	"Mender" or "mender" =>
+		# Ivory hood + gold brow band + warm face + emerald eyes
+		px(b, x, y, s, 7, 0, 2, 1, int 16rE6DFC8FF);
+		px(b, x, y, s, 5, 1, 6, 2, int 16rE6DFC8FF);
+		px(b, x, y, s, 4, 3, 8, 6, int 16rE6DFC8FF);
+		px(b, x, y, s, 4, 3, 2, 6, int 16rA9B894FF);
+		px(b, x, y, s, 5, 3, 6, 1, int 16rE8C060FF);
+		px(b, x, y, s, 5, 4, 6, 4, int 16rC98F66FF);
+		px(b, x, y, s, 6, 6, 1, 1, int 16r35D2A0FF);
+		px(b, x, y, s, 9, 6, 1, 1, int 16r35D2A0FF);
+		# Pale robe & emerald stole, satchel strap across
+		px(b, x, y, s, 2, 9, 12, 6, int 16rD9DCD0FF);
+		px(b, x, y, s, 3, 10, 2, 1, int 16r8C5A34FF);
+		px(b, x, y, s, 5, 12, 2, 1, int 16r8C5A34FF);
+		px(b, x, y, s, 7, 9, 2, 6, int 16r17754CFF);
+		px(b, x, y, s, 7, 10, 2, 1, int 16rE8C060FF);
+		# Salve jar at right, green glow inside
+		px(b, x, y, s, 12, 8, 3, 1, int 16r6E4428FF);
+		px(b, x, y, s, 12, 9, 3, 4, int 16r9FD0BEFF);
+		px(b, x, y, s, 13, 10, 1, 2, int 16r35D2A0FF);
+		# Gold spark of grace at left
+		px(b, x, y, s, 2, 4, 1, 3, int 16rE8C060FF);
+		px(b, x, y, s, 1, 5, 3, 1, int 16rE8C060FF);
 	* =>
 		px(b, x, y, s, 5, 3, 6, 5, int 16rC0A080FF);
 		px(b, x, y, s, 3, 9, 10, 6, int 16r5A4A3AFF);

@@ -100,6 +100,17 @@ init(nil: ref Draw->Context, nil: list of string)
 	screen->drawParty(b, l, party, 1, cat);
 	t.assert(len draw9->bytes(b) > 0, "party draws");
 
+	# The Mender has her own portrait, not the blank default:
+	# her ivory hood colour must reach the draw stream.
+	mdparty := array[1] of ref PartyMember;
+	mdparty[0] = ref PartyMember(rules->newcharacter("Sella", "mender",
+		Rules->Stats(14, 16, 28, 20, 18), "mend"), "mend" :: nil);
+	b = draw9->new(1024, 600);
+	screen->drawParty(b, screen->partyLayout(1024, 600, 1), mdparty, 0, cat);
+	mb := draw9->bytes(b);
+	t.assert(hascolor(mb, 255, 200, 223, 230), "mender portrait hood drawn");
+	t.assert(hascolor(mb, 255, 160, 210, 53), "mender portrait salve glow drawn");
+
 	# Selecting each member is in range; no crash on a single tab.
 	for(i := 0; i < 3; i++){
 		b = draw9->new(1024, 600);
@@ -343,6 +354,15 @@ checkLog(t: ref T, l: ref LogLayout, w, h, n: int)
 	t.asserteq(len l.rows, n, "log rows");
 	for(i := 0; i < n; i++)
 		t.asserteq(inrect(l.rows[i], w, h), 1, "log row inside");
+}
+
+hascolor(b: array of byte, c0, c1, c2, c3: int): int
+{
+	for(i := 0; i + 4 <= len b; i++)
+		if(int b[i] == c0 && int b[i+1] == c1 &&
+			int b[i+2] == c2 && int b[i+3] == c3)
+			return 1;
+	return 0;
 }
 
 checkBattle(t: ref T, l: ref screen->BattleLayout, w, h: int)
