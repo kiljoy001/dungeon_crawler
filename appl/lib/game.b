@@ -972,6 +972,36 @@ endbattle(g: ref State): int
 			}
 		}
 	}
+	# Death: a member still down when the battle ends does
+	# not march on.  Down was their chance to be raised;
+	# the threshold takes the rest.  If no one is left
+	# standing to carry the run, the run is a defeat.
+	if(res == Battle->VICTORY || res == Battle->FLED){
+		keep: list of ref Save->Member;
+		for(i := 0; i < len g.run.party; i++){
+			m := g.run.party[i];
+			gone := 0;
+			for(j := 0; j < len g.battle.units; j++){
+				u := g.battle.units[j];
+				if(u != nil && u.side == Battle->PARTY &&
+					u.c == m.c && u.c.hp <= 0)
+					gone = 1;
+			}
+			if(!gone)
+				keep = m :: keep;
+		}
+		if(keep == nil){
+			res = Battle->DEFEAT;
+		}else{
+			np := array[len keep] of ref Save->Member;
+			k := len keep - 1;
+			for(kl := keep; kl != nil; kl = tl kl){
+				np[k] = hd kl;
+				k--;
+			}
+			g.run.party = np;
+		}
+	}
 	g.battle = nil;
 	g.flow = nil;
 	g.bst = nil;

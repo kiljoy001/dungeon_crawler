@@ -162,6 +162,43 @@ init(nil: ref Draw->Context, nil: list of string)
 			!hasstr(br, "slipstep") && !hasstr(br, "iron-oath"),
 			"bellringer sees no other calling's skills");
 
+		# The Mender is the party's healer: her own kit, and
+		# nobody else's skills.
+		md := kitof("Mender", Rules->Stats(14, 16, 28, 20, 18), "mend");
+		t.assert(hasstr(md, "mend") && hasstr(md, "field-dressing"),
+			"mender kit: mend, field-dressing");
+		t.assert(!hasstr(md, "ember-lance") &&
+			!hasstr(md, "sanctuary-bell") && !hasstr(md, "iron-oath"),
+			"mender sees no other calling's skills");
+		t.assert(!hasstr(md, "threshold-grace"),
+			"threshold-grace locked at first");
+		t.assert(hasstr(kitof("Mender",
+			Rules->Stats(14, 16, 30, 20, 18), "mend"), "threshold-grace"),
+			"threshold-grace opens at willpower 30");
+
+		# The grace can be aimed at the fallen, and raises them.
+		{
+			mp := array[2] of ref Battle->Member;
+			mc := rules->newcharacter("Med", "Mender",
+				Rules->Stats(14, 30, 30, 20, 18), "mend");
+			wc := rules->newcharacter("Ward", "Warden",
+				Rules->Stats(30, 16, 20, 14, 14), "cleave");
+			mp[0] = ref Battle->Member(mc,
+				"mend" :: "threshold-grace" :: nil);
+			mp[1] = ref Battle->Member(wc, "cleave" :: nil);
+			fe := array[1] of ref Data->Enemy;
+			fe[0] = data->findenemy(cat, "grout-rat");
+			fs := battle->start(mp, fe, cat, battle->newbag(),
+				rng->new(big 9));
+			fs.units[1].c.hp = 0;
+			ff := flow->new(fs);
+			flow->command(ff, Battle->MAGIC);
+			flow->ability(ff, "threshold-grace");
+			fev := flow->target(ff, 1);
+			t.assert(fev != nil && fs.units[1].c.hp > 0,
+				"threshold-grace raises the fallen");
+		}
+
 		# One late skill per calling, earned by growing the
 		# calling's own stat past its starting value.
 		t.assert(!hasstr(wf, "throat-cut"), "throat-cut locked at first");

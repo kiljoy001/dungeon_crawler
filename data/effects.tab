@@ -59,4 +59,14 @@ id=bleed
 	chance=45
 	text="Loses blood at the start of each turn."
 
+id=knockout
+	name=Knocked out
+	kind=skip
+	stat=
+	delta=0
+	magnitude=0
+	turns=2
+	chance=100
+	text="Out cold. Misses turns until the mind comes back."
+
 # end

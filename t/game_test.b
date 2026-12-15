@@ -203,6 +203,30 @@ init(nil: ref Draw->Context, nil: list of string)
 		}
 	}
 
+	# A member still down when the battle ends is dead:
+	# the party marches on without them.  Down is a chance
+	# to be raised, not a state to live in.
+	(kg, ke2) := game->newrun(cat, big 23);
+	t.assert(kg != nil && ke2 == nil, "death run");
+	if(kg != nil){
+		kst := ref Explore->Step(Explore->ENCOUNTER, 0, 1, "", "grout-rat");
+		t.assert(game->startbattle(kg, kst) == nil, "death battle starts");
+		if(kg.battle != nil){
+			n0 := len kg.run.party;
+			kg.battle.units[0].c.hp = 0;
+			kg.battle.result = Battle->VICTORY;
+			t.asserteq(game->endbattle(kg), Battle->VICTORY,
+				"death battle ends");
+			t.asserteq(len kg.run.party, n0 - 1,
+				"the fallen do not march on");
+			stilldown := 0;
+			for(pi := 0; pi < len kg.run.party; pi++)
+				if(kg.run.party[pi].c.hp <= 0)
+					stilldown = 1;
+			t.asserteq(stilldown, 0, "no one is left at zero health");
+		}
+	}
+
 	# Stepped movement and turning go through Game and sync the run.
 	(gr, er) := game->newrun(cat, big 5);
 	t.assert(gr != nil && er == nil, "new run for movement");

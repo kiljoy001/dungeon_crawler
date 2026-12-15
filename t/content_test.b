@@ -57,6 +57,7 @@ init(nil: ref Draw->Context, nil: list of string)
 			t.assert(a.cost > 0, "pool ability cost "+a.id);
 		t.assert(a.target == "one" || a.target == "all-enemies" ||
 			a.target == "self" || a.target == "ally" ||
+			a.target == "ally-down" ||
 			a.target == "all-allies", "ability target "+a.id);
 		if(a.effect != "")
 			t.assert(data->findeffect(cat, a.effect) != nil,

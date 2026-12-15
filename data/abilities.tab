@@ -352,4 +352,46 @@ id=last-stand
 	owner=Warden
 	text="Plants both feet; mends and wards the self."
 
+id=mend
+	name=Mend
+	class=magic
+	stat=willpower
+	power=10
+	scale=55
+	cost=4
+	accuracy=100
+	target=ally
+	effect=
+	requires=willpower:16
+	owner=Mender
+	text="Closes one ally's wounds."
+
+id=field-dressing
+	name=Field dressing
+	class=magic
+	stat=willpower
+	power=7
+	scale=45
+	cost=6
+	accuracy=100
+	target=all-allies
+	effect=
+	requires=willpower:20
+	owner=Mender
+	text="Binds every wound in the party, a little."
+
+id=threshold-grace
+	name=Threshold grace
+	class=magic
+	stat=willpower
+	power=14
+	scale=65
+	cost=10
+	accuracy=100
+	target=ally-down
+	effect=
+	requires=willpower:30
+	owner=Mender
+	text="Calls a fallen ally back from the threshold."
+
 # end

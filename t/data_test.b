@@ -75,13 +75,13 @@ init(nil: ref Draw->Context, nil: list of string)
 		return;
 	}
 	t.assert(cat != nil, "catalog not nil");
-	t.asserteq(len cat.abilities, 25, "twenty-five abilities");
-	t.asserteq(len cat.effects, 5, "five effects");
+	t.asserteq(len cat.abilities, 28, "twenty-eight abilities");
+	t.asserteq(len cat.effects, 6, "six effects");
 	t.asserteq(len cat.items, 21, "twenty-one items");
 	t.asserteq(len cat.enemies, 14, "fourteen enemies");
 	t.asserteq(len cat.floors, 3, "three floors");
 	t.asserteq(len cat.encounters, 2, "two fixed encounters");
-	t.asserteq(len cat.callings, 4, "four callings");
+	t.asserteq(len cat.callings, 5, "five callings");
 	t.assert(len cat.names >= 4, "at least four names");
 	t.asserteq(len cat.materials, 10, "ten materials");
 	t.assert(data->findmaterial(cat, "stone") != nil, "find stone");
@@ -120,7 +120,7 @@ init(nil: ref Draw->Context, nil: list of string)
 	t.assert(way != nil, "find wayfarer");
 	if(way != nil)
 		t.assertseq(way.ability, "slipstep", "wayfarer ability");
-	t.asserteq(data->callingcount(cat), 4, "calling count");
+	t.asserteq(data->callingcount(cat), 5, "calling count");
 	t.asserteq(data->namecount(cat), len cat.names, "name count");
 	t.assert(data->callingat(cat, 0) != nil, "calling at zero");
 	t.assertseq(data->callingat(cat, 0).id, "warden", "calling order");

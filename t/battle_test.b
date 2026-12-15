@@ -19,7 +19,7 @@ include "battle.m";
 	PARTY, ENEMY: import battle;
 	ONGOING, VICTORY, DEFEAT, FLED: import battle;
 	ATTACK, MAGIC, PSYCHO, ITEM, GUARD, FLEE: import battle;
-	EVDAMAGE, EVMESSAGE, EVHIT, EVMISS, EVEFFECT: import battle;
+	EVDAMAGE, EVMESSAGE, EVHIT, EVMISS, EVEFFECT, EVHEAL: import battle;
 
 BattleTest: module {
 	init: fn(ctxt: ref Draw->Context, args: list of string);
@@ -301,6 +301,37 @@ init(nil: ref Draw->Context, nil: list of string)
 		t.assert(called, "a critical hit is announced in battle");
 	}
 
+	# The Mender heals the standing and raises the fallen.
+	{
+		(mp, me) := onemender(41);
+		ms := battle->start(mp, me, cat, bag(0), rng->new(big 41));
+		t.asserteq(battle->current(ms), 0, "mender acts first");
+		ms.units[1].c.hp = 10;
+		ev := battle->act(ms, ref Action(MAGIC, "mend", "", 1));
+		t.assert(haskind(ev, EVHEAL), "mend heals");
+		t.assert(ms.units[1].c.hp > 10, "mend restores health");
+
+		(rp, re) := onemender(43);
+		rs := battle->start(rp, re, cat, bag(0), rng->new(big 43));
+		rs.units[1].c.hp = 0;
+		ev = battle->act(rs, ref Action(MAGIC, "threshold-grace", "", 1));
+		t.assert(rs.units[1].c.hp > 0, "threshold-grace raises the fallen");
+	}
+
+	# Drain the psycho pool to empty and the singer is
+	# knocked out: the pool is a mind, not a mana bar.
+	{
+		(kp, ke) := oneringer(47);
+		ks := battle->start(kp, ke, cat, bag(0), rng->new(big 47));
+		t.asserteq(battle->current(ks), 0, "bellringer acts first");
+		ks.units[0].c.psycho = 7;
+		ev := battle->act(ks, ref Action(PSYCHO, "dread-note", "", 1));
+		t.asserteq(ks.units[0].c.psycho, 0, "pool drained");
+		t.assert(rules->isskipped(ks.units[0].c),
+			"empty pool knocks you out");
+		t.assert(haskind(ev, EVMESSAGE), "knockout is announced");
+	}
+
 	# Defeat.
 	(dw, de) := weakboss(13);
 	ds := battle->start(dw, de, cat, bag(0), rng->new(big 13));
@@ -359,6 +390,29 @@ bag(n: int): ref Bag
 	if(n > 0)
 		battle->bagadd(b, "salve", n);
 	return b;
+}
+
+oneringer(seed: int): (array of ref Member, array of ref Data->Enemy)
+{
+	m := array[1] of ref Member;
+	m[0] = ref Member(rules->newcharacter("Bell", "Bellringer",
+		Rules->Stats(12, 30, 22, 30, 14), "dread-note"), "dread-note" :: nil);
+	e := array[1] of ref Data->Enemy;
+	e[0] = data->findenemy(cat, "grout-rat");
+	return (m, e);
+}
+
+onemender(seed: int): (array of ref Member, array of ref Data->Enemy)
+{
+	m := array[2] of ref Member;
+	m[0] = ref Member(rules->newcharacter("Med", "Mender",
+		Rules->Stats(14, 30, 30, 20, 18), "mend"),
+		"mend" :: "threshold-grace" :: nil);
+	m[1] = ref Member(rules->newcharacter("Ward", "Warden",
+		Rules->Stats(30, 16, 20, 14, 14), "cleave"), "cleave" :: nil);
+	e := array[1] of ref Data->Enemy;
+	e[0] = data->findenemy(cat, "grout-rat");
+	return (m, e);
 }
 
 oneway(seed: int): (array of ref Member, array of ref Data->Enemy)

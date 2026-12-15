@@ -564,10 +564,14 @@ damagetop(st: ref State, actor: int, target: int, ab: ref Rules->Ability,
 	permille: int): list of ref Event
 {
 	out: list of ref Event;
-	if(!unitok(st, target) || st.units[target].c.hp <= 0)
+	if(!unitok(st, target))
 		return out;
 	a := st.units[actor];
 	t := st.units[target];
+	# Down is not dead yet: an ally's healing power can
+	# still reach the fallen and raise them.
+	if(t.c.hp <= 0 && !(a.side == t.side && ab.power > 0))
+		return out;
 
 	# Ally/self abilities: heal if power > 0, plus apply any beneficial effect.
 	if(a.side == t.side){
@@ -693,6 +697,22 @@ useitem(st: ref State, actor: int, a: ref Action): list of ref Event
 	return out;
 }
 
+# An empty psycho pool knocks the caster out: the pool is a
+# mind, not a mana bar.  Two turns out cold, then guarding
+# and rest bring it back.
+maybeknockout(st: ref State, actor: int): list of ref Event
+{
+	u := st.units[actor];
+	if(u == nil || u.c == nil || u.c.psycho > 0)
+		return nil;
+	e := datamod->findeffect(st.cat, "knockout");
+	if(e != nil)
+		rulesmod->addeffect(u.c, e);
+	ev1 := ev(EVMESSAGE, actor, actor, 0, "knocked out");
+	logev(st, ev1);
+	return ev1 :: nil;
+}
+
 resolve(st: ref State, actor: int, a: ref Action): list of ref Event
 {
 	u := st.units[actor];
@@ -742,6 +762,8 @@ resolve(st: ref State, actor: int, a: ref Action): list of ref Event
 			t := tlist[0];
 			out = appendel(out, damageto(st, actor, t, ab));
 		}
+		if(ab.id == "soulfire-ruin")
+			out = appendel(out, maybeknockout(st, actor));
 		return out;
 	PSYCHO =>
 		ab := datamod->findability(st.cat, a.ability);
@@ -754,6 +776,7 @@ resolve(st: ref State, actor: int, a: ref Action): list of ref Event
 			t := tlist[0];
 			out = appendel(out, damageto(st, actor, t, ab));
 		}
+		out = appendel(out, maybeknockout(st, actor));
 		return out;
 	ITEM =>
 		return useitem(st, actor, a);
@@ -863,6 +886,8 @@ valid(st: ref State, a: ref Action): string
 			return "ability needs a living enemy";
 		if(ab.target == "ally" && !validtarget(st, actor, a.target, PARTY, 0))
 			return "ability needs a living ally";
+		if(ab.target == "ally-down" && !validtarget(st, actor, a.target, PARTY, 1))
+			return "ability needs an ally";
 	ITEM =>
 		if(bagcount(st.bag, a.item) <= 0)
 			return "item not carried";

@@ -200,13 +200,18 @@ targets(f: ref State): list of int
 			want = "ally";
 	}else if(f.cmd == Battle->MAGIC || f.cmd == Battle->PSYCHO){
 		ab := datamod->findability(st.cat, f.ability);
-		if(ab != nil && ab.target == "ally")
+		if(ab != nil && (ab.target == "ally" ||
+			ab.target == "ally-down"))
 			want = "ally";
 	}
 	downok := 0;
 	if(f.cmd == Battle->ITEM){
 		it := datamod->finditem(st.cat, f.item);
 		if(it != nil && it.use == "revive")
+			downok = 1;
+	}else if(f.cmd == Battle->MAGIC || f.cmd == Battle->PSYCHO){
+		ab := datamod->findability(st.cat, f.ability);
+		if(ab != nil && ab.target == "ally-down")
 			downok = 1;
 	}
 	for(j := 0; j < len st.units; j++){
