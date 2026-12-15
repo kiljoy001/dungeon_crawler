@@ -30,6 +30,11 @@ These are the author's, and the generators only echo them:
   floor is wider and less known than the one above it, and the
   danger grows with depth.  Depth is also time: the deepest seals
   are the oldest, so going down is going back through the ages.
+- Rooms sprawl two ways.  **Horizontal** rooms spread wide and
+  branch, and are where the wandering happens.  **Vertical** rooms
+  go up and down in place: shafts, pits, stacked galleries, and
+  tall seal chambers, where the depth of the pit shows inside a
+  single room and a fall is a faster, worse way down.
 
 The generation method (events first, causes found after in shared
 state) may be borrowed.  The world, names, and text may not.
