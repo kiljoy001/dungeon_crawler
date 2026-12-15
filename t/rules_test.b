@@ -97,7 +97,7 @@ init(nil: ref Draw->Context, nil: list of string)
 		Stats(18, 26, 18, 20, 12), "slipstep");
 	wd0 := rules->newcharacter("Ward", "warden",
 		Stats(30, 16, 20, 14, 14), "cleave");
-	t.assert(rules->critchance(wf) > rules->critchance(wd0),
+	t.assert(rules->critchance(wf, "physical") > rules->critchance(wd0, "physical"),
 		"wayfarer crit chance leads");
 	c := rules->newcharacter("Warden", "warden", w, "cleave");
 	t.assert(c != nil, "newcharacter");
@@ -231,18 +231,42 @@ init(nil: ref Draw->Context, nil: list of string)
 	# the crit bonus must answer to that too, not only the id.
 	wf2 := rules->newcharacter("Way", "Wayfarer",
 		Stats(18, 26, 18, 20, 12), "slipstep");
-	t.asserteq(rules->critchance(wf2), rules->critchance(wf),
+	t.asserteq(rules->critchance(wf2, "physical"), rules->critchance(wf, "physical"),
 		"crit chance answers to calling name and id alike");
-	t.assert(rules->critchance(wf2) >= 20,
+	t.assert(rules->critchance(wf2, "physical") >= 20,
 		"wayfarer crit chance is the class bonus, not agility alone");
 
 	# Crit scales with agility and strength together:
 	# chance = 3 + 35% of agility + 15% of physical, +8 for
 	# the Wayfarer, capped at 50.
-	t.asserteq(rules->critchance(wf2), 22,
+	t.asserteq(rules->critchance(wf2, "physical"), 22,
 		"crit scales with agility and strength (wayfarer)");
-	t.asserteq(rules->critchance(wd0), 13,
+	t.asserteq(rules->critchance(wd0, "physical"), 13,
 		"crit scales with agility and strength (warden)");
+
+	# The same system serves the other schools: magic crits
+	# scale on intelligence and willpower, dread crits on
+	# charisma and willpower, each with its calling's bonus,
+	# and no bonus outside your own school.
+	spell := abil("ember", "magic", "intelligence", 8, 80, 6, 92);
+	t.asserteq(rules->critchance(emb, "magic"), 23,
+		"magic crit scales with intelligence (emberwright)");
+	bellc := rules->newcharacter("Bell", "Bellringer",
+		Stats(12, 18, 22, 30, 14), "dread-note");
+	t.asserteq(rules->critchance(bellc, "psycho"), 24,
+		"psycho crit scales with charisma (bellringer)");
+	t.asserteq(rules->critchance(emb, "physical"), 10,
+		"no class bonus outside your own school");
+
+	# Spell crits are reported too.
+	mflags := 0;
+	r3 := rng->new(big 11);
+	for(k := 0; k < 200; k++){
+		(dm2, ic2) := rules->attackdamagecrit(emb, rat, spell, r3);
+		if(ic2 && dm2 > 0)
+			mflags++;
+	}
+	t.assert(mflags > 0, "magic crits are reported");
 
 	# Damage reports whether it critted, so the battle can say so.
 	flags := 0;

@@ -411,17 +411,31 @@ attackaccuracy(actor: ref Character, target: ref Character, a: ref Ability): int
 	return clamp(base, 20, 98);
 }
 
-critchance(c: ref Character): int
+critchance(c: ref Character, class: string): int
 {
 	if(c == nil)
 		return 0;
-	# Crit feeds on quickness and power together: 3% base,
-	# +0.35% per agility, +0.15% per physical, +8% for the
-	# Wayfarer, never past half of all swings.
-	agi := effective_stat(c, AGI);
-	phy := effective_stat(c, PHY);
-	ch := 3 + (agi * 35 + phy * 15) / 100;
-	if(classmatch("wayfarer", c.calling))
+	# One crit system for every school, scaled on the two
+	# stats that school fights with: 3% base, +0.35% per
+	# point of the striking stat, +0.15% per point of the
+	# supporting stat, +8% for the calling whose school it
+	# is, never past half of all casts or swings.
+	strike := AGI;
+	support := PHY;
+	bonus := "wayfarer";
+	case class {
+	"magic" =>
+		strike = INT;
+		support = WIL;
+		bonus = "emberwright";
+	"psycho" =>
+		strike = CHA;
+		support = WIL;
+		bonus = "bellringer";
+	}
+	ch := 3 + (effective_stat(c, strike) * 35 +
+		effective_stat(c, support) * 15) / 100;
+	if(classmatch(bonus, c.calling))
 		ch += 8;
 	if(ch > 50)
 		ch = 50;
@@ -462,10 +476,15 @@ attackdamagecrit(actor: ref Character, target: ref Character, a: ref Ability,
 		# sequence stays stable.  Wayfarers crit hardest.
 		rng.s = (MULT * rng.s + INC) % MOD;
 		croll := int ((rng.s >> 1) % big 100);
-		if(croll < critchance(actor)){
+		if(croll < critchance(actor, a.class)){
 			iscrit = 1;
+			# The crit multiplier is 1.5, or 1.75 in the
+			# hands of the calling whose school it is.
 			mult := 150;
-			if(actor != nil && classmatch("wayfarer", actor.calling))
+			if(actor != nil &&
+				((a.class == "physical" && classmatch("wayfarer", actor.calling)) ||
+				(a.class == "magic" && classmatch("emberwright", actor.calling)) ||
+				(a.class == "psycho" && classmatch("bellringer", actor.calling))))
 				mult = 175;
 			dmg = max(1, dmg * mult / 100);
 		}
