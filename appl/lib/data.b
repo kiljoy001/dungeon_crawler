@@ -238,6 +238,7 @@ parseitem(e: ref Vtab->Entry): ref Rules->Item
 	return ref Rules->Item(vtab->get(e, "id"), vtab->get(e, "name"),
 		vtab->get(e, "slot"), vtab->get(e, "use"),
 		vtab->get(e, "stat"), vtab->get(e, "text"),
+		vtab->get(e, "wtype"),
 		parseint(vtab->get(e, "power"), 0),
 		parseint(vtab->get(e, "scale"), 0),
 		parseint(vtab->get(e, "defense"), 0),

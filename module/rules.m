@@ -40,7 +40,7 @@ Rules: module
 
 	Item: adt
 	{
-		id, name, slot, use, stat, text: string;
+		id, name, slot, use, stat, text, wtype: string;
 		power, scale, defense, stackable, price: int;
 		physical, agility, willpower, charisma, intelligence: int;
 		rarity: string;

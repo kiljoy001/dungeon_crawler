@@ -108,7 +108,7 @@ init(nil: ref Draw->Context, nil: list of string)
 	t.asserteq(c.points, 0, "no points at level one");
 
 	# Equipment adds, effects add, and temporary effects can be removed.
-	plate := ref Item("ward-plate", "Ward plate", "armor", "", "", "",
+	plate := ref Item("ward-plate", "Ward plate", "armor", "", "", "", "",
 		0, 0, 3, 0, 40, 0, 0, 2, 0, 0, "common", 0, 0, 0);
 	b := rules->itembonus(plate);
 	t.asserteq(b.willpower, 2, "item willpower bonus");

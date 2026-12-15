@@ -81,6 +81,17 @@ init(nil: ref Draw->Context, nil: list of string)
 		t.assert(len leg.name > len "Iron sword", "affixed name");
 	}
 
+	# Generated weapons keep their family through generation.
+	sawweapon := 0;
+	for(seed := big 1; seed < big 60 && !sawweapon; seed++){
+		gi := loot->gen(cat, rng->new(seed), 2, "");
+		if(gi != nil && gi.slot == "weapon"){
+			sawweapon = 1;
+			t.assert(gi.wtype != "", "generated weapon keeps its type");
+		}
+	}
+	t.assert(sawweapon, "generated a weapon while checking types");
+
 	# A catalog without loot tables cannot generate.
 	empty := ref Data->Catalog(nil, nil, nil, nil, nil, nil, nil,
 		nil, nil, nil, nil, nil, nil, nil);

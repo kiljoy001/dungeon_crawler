@@ -126,6 +126,7 @@ gen(cat: ref Data->Catalog, rng: ref Rng->State, level: int,
 		return nil;
 
 	li := ref Rules->Item("", b.name, b.slot, b.use, b.stat, b.text,
+		b.wtype,
 		b.power * r.mult / 100, b.scale,
 		b.defense * r.mult / 100, 0,
 		b.price * r.mult / 100,

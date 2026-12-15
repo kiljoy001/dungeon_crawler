@@ -294,6 +294,7 @@ encode(r: ref Run): string
 		put(e, "use", li.use);
 		put(e, "stat", li.stat);
 		put(e, "text", li.text);
+		put(e, "wtype", li.wtype);
 		put(e, "power", string li.power);
 		put(e, "scale", string li.scale);
 		put(e, "defense", string li.defense);
@@ -456,6 +457,7 @@ decode(text: string): (ref Run, string)
 			ref Rules->Item(id, vtab->get(e, "name"),
 				vtab->get(e, "slot"), vtab->get(e, "use"),
 				vtab->get(e, "stat"), vtab->get(e, "text"),
+				vtab->get(e, "wtype"),
 				atoi(vtab->get(e, "power")),
 				atoi(vtab->get(e, "scale")),
 				atoi(vtab->get(e, "defense")),

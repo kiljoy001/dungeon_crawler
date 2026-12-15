@@ -502,34 +502,81 @@ abilitytargets(st: ref State, actor: int, ab: ref Rules->Ability, target: int): 
 
 # ---- actions ------------------------------------------------------
 
+# Weapon families: each calling is proficient with its own set.
+# Anyone may equip any weapon, but foreign families lose a
+# quarter of their power and scaling in basic attacks.
+weapontype(it: ref Rules->Item): string
+{
+	if(it == nil || it.slot != "weapon")
+		return "";
+	return it.wtype;
+}
+
+classis(c: ref Rules->Character, id: string): int
+{
+	return c != nil && rulesmod->classmatch(id, c.calling);
+}
+
+proficient(c: ref Rules->Character, it: ref Rules->Item): int
+{
+	wt := weapontype(it);
+	if(c == nil || wt == "")
+		return 0;
+	if(classis(c, "warden"))
+		return wt == "blade" || wt == "axe" || wt == "maul" ||
+			wt == "spear";
+	if(classis(c, "wayfarer"))
+		return wt == "knives" || wt == "rapier" || wt == "bow";
+	if(classis(c, "emberwright"))
+		return wt == "staff" || wt == "wand" || wt == "orb";
+	if(classis(c, "bellringer"))
+		return wt == "handbell" || wt == "censer" ||
+			wt == "chime-staff";
+	if(classis(c, "mender"))
+		return wt == "staff" || wt == "scalpel" || wt == "beads";
+	return 0;
+}
+
 basicability(st: ref State, c: ref Rules->Character): ref Rules->Ability
 {
-	if(c.calling == "Emberwright")
+	it := datamod->finditem(st.cat, c.weapon);
+	prof := proficient(c, it);
+	if(classis(c, "emberwright")){
+		if(it != nil && prof)
+			return ref Rules->Ability("", it.name, "magic", "intelligence", "one",
+				"", "", 5 + it.power / 2, it.scale + 10, 0, 92, nil, "", "battle");
 		return ref Rules->Ability("", "Ember spark", "magic", "intelligence", "one",
 			"", "", 5, 55, 0, 92, nil, "", "battle");
-	if(c.calling == "Bellringer")
+	}
+	if(classis(c, "bellringer")){
+		if(it != nil && prof)
+			return ref Rules->Ability("", it.name, "psycho", "charisma", "one",
+				"", "", 4 + it.power / 2, it.scale + 10, 0, 92, nil, "", "battle");
 		return ref Rules->Ability("", "Toll spark", "psycho", "charisma", "one",
 			"", "", 4, 45, 0, 92, nil, "", "battle");
-	it := datamod->finditem(st.cat, c.weapon);
-	if(c.calling == "Warden"){
-		if(it != nil && it.power > 0)
-			return ref Rules->Ability("", it.name, "physical", "physical", "one",
-				"", "", it.power + 4, it.scale + 25, 0, 90, nil, "", "battle");
-		return ref Rules->Ability("", "heavy strike", "physical", "physical", "one",
-			"", "", 6, 70, 0, 90, nil, "", "battle");
 	}
-	if(c.calling == "Wayfarer"){
-		if(it != nil && it.power > 0)
-			return ref Rules->Ability("", it.name, "physical", "agility", "one",
-				"", "", it.power + 1, it.scale + 5, 0, 94, nil, "", "battle");
-		return ref Rules->Ability("", "quick feint", "physical", "agility", "one",
-			"", "", 4, 50, 0, 94, nil, "", "battle");
+	if(it == nil || it.power <= 0){
+		if(classis(c, "warden"))
+			return ref Rules->Ability("", "heavy strike", "physical", "physical", "one",
+				"", "", 6, 70, 0, 90, nil, "", "battle");
+		if(classis(c, "wayfarer"))
+			return ref Rules->Ability("", "quick feint", "physical", "agility", "one",
+				"", "", 4, 50, 0, 94, nil, "", "battle");
+		return ref Rules->Ability("", "fists", "physical", "physical", "one",
+			"", "", 1, 40, 0, 90, nil, "", "battle");
 	}
-	if(it != nil && it.power > 0)
+	if(!prof)
 		return ref Rules->Ability("", it.name, "physical", it.stat, "one",
-			"", "", it.power, it.scale, 0, 90, nil, "", "battle");
-	return ref Rules->Ability("", "fists", "physical", "physical", "one",
-		"", "", 1, 40, 0, 90, nil, "", "battle");
+			"", "", it.power * 3 / 4, it.scale * 3 / 4, 0, 86, nil, "", "battle");
+	if(classis(c, "warden"))
+		return ref Rules->Ability("", it.name, "physical", "physical", "one",
+			"", "", it.power + 4, it.scale + 25, 0, 90, nil, "", "battle");
+	if(classis(c, "wayfarer"))
+		return ref Rules->Ability("", it.name, "physical", "agility", "one",
+			"", "", it.power + 1, it.scale + 5, 0, 94, nil, "", "battle");
+	# Mender and any other calling: trained hands, modest bonus.
+	return ref Rules->Ability("", it.name, "physical", it.stat, "one",
+		"", "", it.power + 2, it.scale + 10, 0, 92, nil, "", "battle");
 }
 
 applyeffect(st: ref State, actor: int, target: int, ab: ref Rules->Ability): list of ref Event
