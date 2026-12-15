@@ -236,6 +236,14 @@ init(nil: ref Draw->Context, nil: list of string)
 	t.assert(rules->critchance(wf2) >= 20,
 		"wayfarer crit chance is the class bonus, not agility alone");
 
+	# Crit scales with agility and strength together:
+	# chance = 3 + 35% of agility + 15% of physical, +8 for
+	# the Wayfarer, capped at 50.
+	t.asserteq(rules->critchance(wf2), 22,
+		"crit scales with agility and strength (wayfarer)");
+	t.asserteq(rules->critchance(wd0), 13,
+		"crit scales with agility and strength (warden)");
+
 	# Damage reports whether it critted, so the battle can say so.
 	flags := 0;
 	r2 := rng->new(big 7);

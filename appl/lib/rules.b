@@ -415,11 +415,16 @@ critchance(c: ref Character): int
 {
 	if(c == nil)
 		return 0;
-	ch := 5 + effective_stat(c, AGI) / 5;
+	# Crit feeds on quickness and power together: 3% base,
+	# +0.35% per agility, +0.15% per physical, +8% for the
+	# Wayfarer, never past half of all swings.
+	agi := effective_stat(c, AGI);
+	phy := effective_stat(c, PHY);
+	ch := 3 + (agi * 35 + phy * 15) / 100;
 	if(classmatch("wayfarer", c.calling))
-		ch += 12;
-	if(ch > 60)
-		ch = 60;
+		ch += 8;
+	if(ch > 50)
+		ch = 50;
 	return ch;
 }
 
