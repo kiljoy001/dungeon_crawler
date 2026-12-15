@@ -45,6 +45,11 @@ These are the author's, and the generators only echo them:
   it skips the walk and keeps the risk.  A portal **shows its far
   side**: looking into one frames the place it opens on, so the
   drop is a risk you can see before you take it.
+- The deep floors have a **wandering danger**: a leak given shape,
+  drifting the halls on its own path and passing through walls as
+  if they were not there.  Doors and corners do not save you from
+  it, so the deep game is partly about watching for it and being
+  elsewhere.  The deeper the floor, the more of them drift.
 
 The generation method (events first, causes found after in shared
 state) may be borrowed.  The world, names, and text may not.
