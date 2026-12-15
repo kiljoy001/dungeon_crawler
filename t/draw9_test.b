@@ -126,6 +126,20 @@ init(nil: ref Draw->Context, nil: list of string)
 	bytes = draw9->bytes(b);
 	t.asserteq(len bytes, before, "space draws nothing");
 
+	# Typographic punctuation must not become question marks:
+	# the em dash counts as one character, not three '?' bytes.
+	t.asserteq(draw9->textwidth("A—A", 1), 18, "em dash width");
+	before = len draw9->bytes(b);
+	used = draw9->text(b, 5, 6, 1, int 16rFFFFFFFF, "A—A");
+	t.asserteq(used, 18, "em dash advance");
+	bytes = draw9->bytes(b);
+	t.assert(len bytes > before, "em dash draws");
+	# The ampersand has its own glyph, distinct from '?'.
+	gm := draw9->glyphmask(int '&');
+	gq := draw9->glyphmask(int '?');
+	t.assert(gm != nil && gq != nil && gm[0] != gq[0],
+		"ampersand glyph is its own");
+
 	# Unknown characters fall back to '?', not an empty or crashing text run.
 	before = len bytes;
 	used = draw9->text(b, 5, 6, 1, int 16rFFFFFFFF, "\u0001");

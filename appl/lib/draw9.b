@@ -241,6 +241,13 @@ glyph(c: int): array of int
 	'=' =>	return array[] of {16r00, 16r00, 16r1F, 16r00, 16r1F, 16r00, 16r00};
 	'*' =>	return array[] of {16r00, 16r0A, 16r04, 16r1F, 16r04, 16r0A, 16r00};
 	';' =>	return array[] of {16r00, 16r0C, 16r0C, 16r00, 16r0C, 16r04, 16r08};
+	'&' =>	return array[] of {16r0C, 16r12, 16r0A, 16r04, 16r0A, 16r12, 16r0D};
+	'<' =>	return array[] of {16r01, 16r02, 16r04, 16r08, 16r04, 16r02, 16r01};
+	'>' =>	return array[] of {16r10, 16r08, 16r04, 16r02, 16r04, 16r08, 16r10};
+	'[' =>	return array[] of {16r0E, 16r08, 16r08, 16r08, 16r08, 16r08, 16r0E};
+	']' =>	return array[] of {16r0E, 16r02, 16r02, 16r02, 16r02, 16r02, 16r0E};
+	'~' =>	return array[] of {16r00, 16r00, 16r0C, 16r12, 16r09, 16r00, 16r00};
+	'|' =>	return array[] of {16r04, 16r04, 16r04, 16r04, 16r04, 16r04, 16r04};
 	'"' =>	return array[] of {16r0A, 16r0A, 16r00, 16r00, 16r00, 16r00, 16r00};
 	}
 	if(c == ' ')
@@ -352,6 +359,16 @@ text(b: ref Batch, x, y, scale, color: int, s: string): int
 	idx := array[len s] of int;
 	for(i = 0; i < len s; i++){
 		c := int s[i];
+		# Typographic runes the 5x7 font has no glyph for map to
+		# their ASCII kin instead of '?': dashes, curly quotes,
+		# ellipsis and the middot.  (Notices are full of em
+		# dashes, and each one used to render as '?'.)
+		case c {
+		16r2013 or 16r2014 =>	c = '-';
+		16r2018 or 16r2019 =>	c = '\'';
+		16r201C or 16r201D =>	c = '"';
+		16r2026 or 16r00B7 =>	c = '.';
+		}
 		if(c < 32 || c > 126)
 			c = '?';
 		idx[i] = c;
