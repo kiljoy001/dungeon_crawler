@@ -207,6 +207,21 @@ init(nil: ref Draw->Context, nil: list of string)
 	(r7, e6) := save->decode(bad);
 	t.assert(r7 == nil && e6 != nil, "newer version refused");
 
+	# A told-marker rumor carries empty text (vaultfall mark()).
+	# It must round-trip, or every load after an autosave fails.
+	marked := ref Run(big 9, state, 37, "upper-stair", 2, 1, 2, 12, 3, 0, 0, 0,
+		big 1830, party, bag, fstate :: nil, nil,
+		ref Rumor("stair-warden", "the stair down", "", 1, 1) :: rumors);
+	mtext := save->encode(marked);
+	t.assert(len mtext > 0, "marker run encodes");
+	(rm, em) := save->decode(mtext);
+	t.assert(rm != nil && em == nil, "marker rumor decodes");
+	if(rm != nil){
+		t.asserteq(len rm.rumors, 2, "marker rumor count");
+		if(rm.rumors != nil)
+			t.assertseq((hd rm.rumors).text, "", "marker text stays empty");
+	}
+
 	clean();
 	finish(t);
 }

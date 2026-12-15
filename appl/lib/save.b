@@ -451,7 +451,9 @@ decode(text: string): (ref Run, string)
 			continue;
 		npcid := vtab->get(e, "npcid");
 		text := vtab->get(e, "text");
-		if(npcid == "" || text == "")
+		# Empty text is a told-marker (vaultfall mark()), not
+		# corruption; rejecting it made every later load fail.
+		if(npcid == "")
 			return (nil, "save: bad rumor");
 		rumors = appendrumor(rumors,
 			ref Rumor(npcid, vtab->get(e, "topic"), text,
