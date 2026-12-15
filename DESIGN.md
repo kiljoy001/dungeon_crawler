@@ -39,6 +39,10 @@ These are the author's, and the generators only echo them:
   pits, up to galleries, and along shaft walls.  A ladder is a slow,
   exposed way to move, so it is a choice and not just a stair with
   another skin.
+- **Portals** run both ways.  A waystone portal takes you out, but
+  a deep portal drops you further down, past floors you have not
+  earned, into danger you have not scouted.  Dropping is a gamble:
+  it skips the walk and keeps the risk.
 
 The generation method (events first, causes found after in shared
 state) may be borrowed.  The world, names, and text may not.
