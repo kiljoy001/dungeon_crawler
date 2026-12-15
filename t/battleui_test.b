@@ -137,13 +137,35 @@ init(nil: ref Draw->Context, nil: list of string)
 		"switch to attack from overlay");
 	t.asserteq(flow->modeof(g.flow), Flow->TARGET, "switched to target mode");
 
+	# The Mender's portrait shows in the battle party card, not
+	# the blank default: her ivory hood reaches the draw stream.
+	g = mkstate("mender", "mend");
+	l = bui->layout(1024, 600, g.battle);
+	b = draw9->new(1024, 600);
+	bui->draw(b, l, g, 0);
+	bb := draw9->bytes(b);
+	t.assert(hascolor(bb, 255, 200, 223, 230), "mender battle portrait hood");
+	t.assert(hascolor(bb, 255, 160, 210, 53), "mender battle salve glow");
+
 	finish(t);
+}
+
+hascolor(b: array of byte, c0, c1, c2, c3: int): int
+{
+	for(i := 0; i + 4 <= len b; i++)
+		if(int b[i] == c0 && int b[i+1] == c1 &&
+			int b[i+2] == c2 && int b[i+3] == c3)
+			return 1;
+	return 0;
 }
 
 mkstate(class, ability: string): ref Game->State
 {
 	c: ref Rules->Character;
-	if(class == "emberwright")
+	if(class == "mender")
+		c = rules->newcharacter("Sella", class,
+			Rules->Stats(14, 16, 28, 20, 18), ability);
+	else if(class == "emberwright")
 		c = rules->newcharacter("Ember", class,
 			Rules->Stats(12, 16, 20, 16, 28), ability);
 	else
