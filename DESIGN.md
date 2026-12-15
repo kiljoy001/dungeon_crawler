@@ -35,6 +35,10 @@ These are the author's, and the generators only echo them:
   go up and down in place: shafts, pits, stacked galleries, and
   tall seal chambers, where the depth of the pit shows inside a
   single room and a fall is a faster, worse way down.
+- **Ladders** connect the levels inside vertical rooms: down into
+  pits, up to galleries, and along shaft walls.  A ladder is a slow,
+  exposed way to move, so it is a choice and not just a stair with
+  another skin.
 
 The generation method (events first, causes found after in shared
 state) may be borrowed.  The world, names, and text may not.
