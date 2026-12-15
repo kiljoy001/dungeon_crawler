@@ -779,7 +779,7 @@ npcpurpose(g: ref Game->State, npc: ref Data->NPC): (string, string, int)
 					reward += it.price / 2;
 				g.run.gold += reward;
 				return ("You brought back the " + r.name +
-					".  It was " + r.warden +
+					".  It was " + r.sealer +
 					"'s, lost in " + r.place +
 					".  Take this reward, and our thanks.",
 					"turnin:" + r.name, 1);
@@ -818,7 +818,7 @@ npcpurpose(g: ref Game->State, npc: ref Data->NPC): (string, string, int)
 					return (npc.name + " turns the " +
 						r.name + " over twice.  '" +
 						r.affix + " work, and " +
-						r.warden + "'s own.  I pay" +
+						r.sealer + "'s own.  I pay" +
 						" over the odds for such" +
 						" pieces.'", "sold:" + r.name, 1);
 				}
@@ -873,7 +873,7 @@ shrinegospel(g: ref Game->State): string
 	besttopic := "";
 	anytext := "";
 	anytopic := "";
-	for(l := ch.wardens; l != nil; l = tl l){
+	for(l := ch.sealers; l != nil; l = tl l){
 		w := hd l;
 		for(l2 := w.gospels; l2 != nil; l2 = tl l2){
 			gp := hd l2;
@@ -925,7 +925,7 @@ claimrelic(g: ref Game->State)
 			if(game->chest(g, r.itemid) == nil){
 				mark(g, "relic", r.name);
 				logmsg("RELIC RECOVERED: " + r.name + " (" +
-					r.affix + "), lost by " + r.warden +
+					r.affix + "), set in the seal by " + r.sealer +
 					" in " + r.place + ".");
 			}
 		}

@@ -11,6 +11,25 @@ It is written to be reviewed and cut down before implementation.
 
 ---
 
+## 0. World facts
+
+These are the author's, and the generators only echo them:
+
+- The vaults are **seals**.  They hold back things that do not belong
+  in the world above: the suppressed.
+- The seals are **machines**, and machines fail.  Every age of the
+  world above ends when a seal leaks and a dark age follows.
+- History is the chain of **sealings and leaks**: each age raises a
+  sealer who binds the suppressed again, usually with the last age's
+  tools, and each binding is bought and later lost.
+- The present age is the latest link.  Its seal holds, but poorly,
+  and that is why people still go down.
+- The player meets this twice: **rumors** in town, from real people,
+  and **finds** below: records, marks, and the seal-tools themselves.
+
+The generation method (events first, causes found after in shared
+state) may be borrowed.  The world, names, and text may not.
+
 ## 1. What this is
 
 A small first-person party RPG crawler that runs as a Dis application

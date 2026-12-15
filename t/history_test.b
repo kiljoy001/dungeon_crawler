@@ -140,21 +140,22 @@ init(nil: ref Draw->Context, nil: list of string)
 				rit.slot == "charm", "relic item is gear");
 		t.assert(data->findfloor(cat, r.site) != nil,
 			"relic site is a floor");
-		t.assert(len r.warden > 0, "relic names its warden");
+		t.assert(len r.sealer > 0, "relic names its sealer");
 		t.assert(len r.affix > 0, "relic has a power");
 	}
 
-	# Three wardens, each with a domain and a whole life: at least
-	# six gospels in order, each naming its warden, ending in death.
-	t.asserteq(len ch.wardens, 3, "three wardens");
-	wi := 0;
-	for(l6 := ch.wardens; l6 != nil; l6 = tl l6){
+	# Four ages, four sealers, each bound to one suppressed
+	# burden: at least five gospels in order, each naming its
+	# sealer, and the ages before this one ending in the leak.
+	t.asserteq(len ch.sealers, 4, "four sealers");
+	si := 0;
+	for(l6 := ch.sealers; l6 != nil; l6 = tl l6){
 		w := hd l6;
-		t.assert(w != nil && len w.name > 0, "warden named");
-		t.assert(w != nil && len w.domain > 0, "warden has a domain");
+		t.assert(w != nil && len w.name > 0, "sealer named");
+		t.assert(w != nil && len w.burden > 0, "sealer has a burden");
 		if(w == nil)
 			continue;
-		t.assert(len w.gospels >= 6, "warden life has gospels");
+		t.assert(len w.gospels >= 5, "sealer life has gospels");
 		seq := 0;
 		last: ref Gospel;
 		for(l7 := w.gospels; l7 != nil; l7 = tl l7){
@@ -164,31 +165,56 @@ init(nil: ref Draw->Context, nil: list of string)
 			t.assert(gp.year > 0, "gospel dated");
 			t.assert(len gp.place > 0, "gospel placed");
 			t.assert(findsub(gp.text, w.name) >= 0,
-				"gospel names its warden");
+				"gospel names its sealer");
 			last = gp;
 		}
-		t.assert(last != nil && findsub(last.text, "died") >= 0,
-			"life ends in death");
-		wi++;
+		if(si < 3)
+			t.assert(last != nil &&
+				findsub(last.text, "broke") >= 0,
+				"a past age ends when its seal broke");
+		si++;
 	}
 
-	# Later wardens live in the world the earlier ones made: each
-	# warden after the first names an earlier warden in at least
-	# one gospel (a grave kept, a quarrel taken up, a relic sought).
-	wnames: list of string;
-	for(l10 := ch.wardens; l10 != nil; l10 = tl l10){
+	# Each age seals a different burden: the chain is not the
+	# same leak told four times.
+	seen: list of string;
+	for(l16 := ch.sealers; l16 != nil; l16 = tl l16){
+		w := hd l16;
+		if(w == nil)
+			continue;
+		dup := 0;
+		for(l17 := seen; l17 != nil; l17 = tl l17)
+			if(hd l17 == w.burden)
+				dup = 1;
+		t.assert(!dup, "each age seals a different burden");
+		seen = w.burden :: seen;
+	}
+
+	# Later sealers answer the age before: each sealer after
+	# the first names the sealer before in the first gospel,
+	# because a leak is what called them down.
+	prevname := "";
+	for(l10 := ch.sealers; l10 != nil; l10 = tl l10){
 		w := hd l10;
 		if(w == nil)
 			continue;
-		if(wnames != nil){
-			linked := 0;
-			for(l11 := w.gospels; l11 != nil; l11 = tl l11)
-				for(l12 := wnames; l12 != nil; l12 = tl l12)
-					if(findsub((hd l11).text, hd l12) >= 0)
-						linked = 1;
-			t.assert(linked, "later warden names an earlier warden");
-		}
-		wnames = w.name :: wnames;
+		if(len prevname > 0 && w.gospels != nil)
+			t.assert(findsub((hd w.gospels).text,
+				prevname) >= 0,
+				"later sealer answers the earlier leak");
+		prevname = w.name;
+	}
+
+	# Every sealer leaves exactly one seal-tool in the world.
+	for(l18 := ch.sealers; l18 != nil; l18 = tl l18){
+		w := hd l18;
+		if(w == nil)
+			continue;
+		mine := 0;
+		for(l19 := ch.relics; l19 != nil; l19 = tl l19)
+			if((hd l19).sealer == w.name)
+				mine++;
+		t.asserteq(mine, 1, "one seal-tool per sealer");
 	}
 
 	# A relic's power is a real affix in the catalog, not just an
@@ -208,26 +234,26 @@ init(nil: ref Draw->Context, nil: list of string)
 	}
 
 	# The town's event list is drawn from the same lives: at least
-	# one event names a warden.
+	# one event names a sealer.
 	wevents := 0;
 	for(l14 := ch.events; l14 != nil; l14 = tl l14)
-		for(l15 := ch.wardens; l15 != nil; l15 = tl l15)
+		for(l15 := ch.sealers; l15 != nil; l15 = tl l15)
 			if((hd l15) != nil &&
 				findsub(hd l14, (hd l15).name) >= 0)
 				wevents = 1;
-	t.assert(wevents, "a town event names a warden");
+	t.assert(wevents, "a town event names a sealer");
 
-	# Wardens are deterministic too.
+	# Sealers are deterministic too.
 	ch4 := hist->generate(cat, big 7);
-	if(ch4 != nil && ch.wardens != nil && ch4.wardens != nil){
-		t.assertseq((hd ch4.wardens).name, (hd ch.wardens).name,
-			"first warden deterministic");
-		t.assertseq((hd ch4.wardens).domain, (hd ch.wardens).domain,
-			"first warden domain deterministic");
-		if((hd ch.wardens).gospels != nil &&
-			(hd ch4.wardens).gospels != nil)
-			t.assertseq((hd (hd ch4.wardens).gospels).text,
-				(hd (hd ch.wardens).gospels).text,
+	if(ch4 != nil && ch.sealers != nil && ch4.sealers != nil){
+		t.assertseq((hd ch4.sealers).name, (hd ch.sealers).name,
+			"first sealer deterministic");
+		t.assertseq((hd ch4.sealers).burden, (hd ch.sealers).burden,
+			"first sealer burden deterministic");
+		if((hd ch.sealers).gospels != nil &&
+			(hd ch4.sealers).gospels != nil)
+			t.assertseq((hd (hd ch4.sealers).gospels).text,
+				(hd (hd ch.sealers).gospels).text,
 				"first gospel deterministic");
 	}
 
@@ -237,7 +263,7 @@ init(nil: ref Draw->Context, nil: list of string)
 	t.assert(len gtopic > 7 && gtopic[0:7] == "gospel:", "gospel topic");
 	t.assert(len gtext > 0, "gospel text");
 	written := 0;
-	for(l8 := ch.wardens; l8 != nil; l8 = tl l8)
+	for(l8 := ch.sealers; l8 != nil; l8 = tl l8)
 		for(l9 := (hd l8).gospels; l9 != nil; l9 = tl l9)
 			if((hd l9).text == gtext)
 				written = 1;
@@ -247,10 +273,10 @@ init(nil: ref Draw->Context, nil: list of string)
 	t.assertseq(gtext2, gtext, "gospel text deterministic");
 
 	# In written order: gospelat(0) is the first gospel of the
-	# first warden, gospelat(1) the next, and the well runs dry.
-	if(ch.wardens != nil && (hd ch.wardens).gospels != nil){
+	# first sealer, gospelat(1) the next, and the well runs dry.
+	if(ch.sealers != nil && (hd ch.sealers).gospels != nil){
 		(atopic, atext) := hist->gospelat(ch, 0);
-		t.assertseq(atext, (hd (hd ch.wardens).gospels).text,
+		t.assertseq(atext, (hd (hd ch.sealers).gospels).text,
 			"gospelat 0 is the first gospel");
 		t.assert(len atopic > 7 && atopic[0:7] == "gospel:",
 			"gospelat topic");

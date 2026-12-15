@@ -1,8 +1,9 @@
-# Generated world history, after Caves of Qud: historical entities
-# (wardens, places, relics) carry state, events are chosen first and
-# rationalized from that state afterwards, and each event leaves one
-# gospel.  A Chronicle is rolled once from the run seed, so towns,
-# NPCs, shrines, and rumors all read the same record.
+# Generated world history: the chain of sealings and leaks.
+# Historical entities (sealers, burdens, places, seal-tools) carry
+# state, events are chosen first and rationalized from that state
+# afterwards, and each event leaves one gospel.  A Chronicle is
+# rolled once from the run seed, so towns, NPCs, shrines, and
+# rumors all read the same record.
 # Include Data/Rng before this file; the app gets them through game.m.
 History: module
 {
@@ -19,17 +20,19 @@ History: module
 		place, text, relic: string;	# relic "" when none
 	};
 
-	Warden: adt
+	# One age's sealer: the figure who bound that age's burden
+	# and left the seal-tool in the seal.
+	Sealer: adt
 	{
-		name, domain, title, weapon, ally: string;
+		name, burden, tool: string;
 		gospels: list of ref Gospel;
 	};
 
 	Relic: adt
 	{
-		name, itemid, place, site, warden, affix: string;
+		name, itemid, place, site, sealer, affix: string;
 		# power is a real affix id from the catalog (a prefix the
-		# loot system can apply), drawn from the warden's domain.
+		# loot system can apply), drawn from the age's burden.
 		power: string;
 	};
 
@@ -39,7 +42,7 @@ History: module
 		factions: list of ref Faction;
 		relics: list of ref Relic;
 		events: list of string;
-		wardens: list of ref Warden;
+		sealers: list of ref Sealer;
 	};
 
 	# Deterministic in the seed: same seed, same history.
@@ -50,10 +53,10 @@ History: module
 
 	# A rumor hook: (topic, text).  The text names a lost relic and
 	# the floor it sleeps on, but not where on that floor.
-	lead:	fn(ch: ref Chronicle, rng: ref Rng->State): (string, string);
+	lead:		fn(ch: ref Chronicle, rng: ref Rng->State): (string, string);
 
-	# One gospel from a warden's life: (topic, text).
-	gospel:	fn(ch: ref Chronicle, rng: ref Rng->State): (string, string);
+	# One gospel from a sealer's life: (topic, text).
+	gospel:		fn(ch: ref Chronicle, rng: ref Rng->State): (string, string);
 
 	# The n-th gospel in written order (0-based), for keepers who
 	# tell a life from the beginning.  ("", "") past the end.
