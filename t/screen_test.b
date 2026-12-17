@@ -21,7 +21,7 @@ include "screen.m";
 	PartyLayout: import screen;
 	BagLayout: import screen;
 	BagAction: import screen;
-	B_SELECT, B_USE, B_EQUIP: import screen;
+	B_SELECT, B_USE, B_EQUIP, B_SCROLL: import screen;
 	LogLayout: import screen;
 	CreateLayout: import screen;
 	CreateAction: import screen;
@@ -147,7 +147,7 @@ init(nil: ref Draw->Context, nil: list of string)
 
 	# Bag/equipment and log layouts.
 	bag := ("salve", 2) :: ("iron-shard", 1) :: nil;
-	bagl := screen->bagLayout(1024, 600, 2);
+	bagl := screen->bagLayout(1024, 600, 2, 0);
 	checkBag(t, bagl, 1024, 600, 2);
 	b = draw9->new(1024, 600);
 	screen->drawBag(b, bagl, bag, cat, party, 0, 1);
@@ -164,6 +164,33 @@ init(nil: ref Draw->Context, nil: list of string)
 	t.assert(a != nil && a.kind == B_EQUIP, "bag equip kind");
 	t.asserteq(a.index, 0, "bag equip keeps selection");
 	t.assert(screen->tapBag(bagl, 2, 0, 0, 0) == nil, "bag miss");
+
+	# A long bag scrolls: the bar sits on the left of the
+	# list, rows show one window, and track taps page it.
+	bwin := screen->bagLayout(1024, 320, 16, 0);
+	t.assert(bwin.track.w > 0, "bag scrollbar track drawn");
+	t.asserteq(bwin.track.x < bwin.entries.x, 1, "scrollbar left of list");
+	t.asserteq(bwin.off, 0, "bag starts at top");
+	t.assert(len bwin.rows < 16, "bag shows a window of rows");
+	t.asserteq(bwin.thumb.x, bwin.track.x, "thumb rides the track");
+	blast := screen->bagLayout(1024, 320, 16, 99);
+	t.asserteq(blast.off + len blast.rows, 16,
+		"bag offset clamps to the last window");
+	sa := screen->tapBag(blast, 16, 0, blast.track.x + 2, blast.track.y + 2);
+	t.assert(sa != nil && sa.kind == B_SCROLL, "scrollbar tap kind");
+	t.assert(sa.index < blast.off, "tap above thumb pages up");
+	sd := screen->tapBag(bwin, 16, 0, bwin.track.x + 2,
+		bwin.track.y + bwin.track.h - 2);
+	t.assert(sd != nil && sd.kind == B_SCROLL && sd.index > 0,
+		"tap below thumb pages down");
+	sw := screen->tapBag(blast, 16, 0, blast.rows[0].x + 2,
+		blast.rows[0].y + 2);
+	t.assert(sw != nil && sw.kind == B_SELECT, "scrolled row kind");
+	t.asserteq(sw.index, blast.off, "scrolled row selects its item");
+	b = draw9->new(1024, 320);
+	screen->drawBag(b, blast, bag, cat, party, 0, 1);
+	t.assert(hascolor(draw9->bytes(b), 255, 139, 210, 245),
+		"scrollbar thumb drawn gold");
 
 	lg := screen->logLayout(600, 1024, 4);
 	checkLog(t, lg, 600, 1024, 4);

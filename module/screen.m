@@ -32,9 +32,11 @@ Screen: module
 		use: Rect;
 		equipbtn: Rect;		# explicit EQUIP action button
 		members: array of Rect;	# party recipient tabs
+		off, vis: int;		# scroll window into the bag
+		track, thumb: Rect;	# left-side scrollbar (empty if it fits)
 	};
 
-	B_SELECT, B_USE, B_EQUIP, B_MEMBER: con iota;
+	B_SELECT, B_USE, B_EQUIP, B_MEMBER, B_SCROLL: con iota;
 
 	BagAction: adt
 	{
@@ -115,7 +117,7 @@ Screen: module
 		overlayrows: array of Rect;	# up to 8 rows
 	};
 
-	bagLayout:	fn(w, h, items: int): ref BagLayout;
+	bagLayout:	fn(w, h, items, off: int): ref BagLayout;
 	drawBag:	fn(b: ref Draw9->Batch, l: ref BagLayout,
 			bag: list of (string, int), cat: ref Data->Catalog,
 			party: array of ref PartyMember, selected, member: int);

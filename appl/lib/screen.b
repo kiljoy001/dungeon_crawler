@@ -101,25 +101,44 @@ drawHeader(b: ref d9->Batch, w, hh: int, title: string)
 	d9->text(b, 27, hh - 24, 2, GOLD, title);
 }
 
-bagLayout(w, h, items: int): ref BagLayout
+bagLayout(w, h, items, off: int): ref BagLayout
 {
 	if(w < 1) w = 1;
 	if(h < 1) h = 1;
 	if(items < 1) items = 1;
-	if(items > 16) items = 16;
+	if(items > 64) items = 64;
 	hh := clamp(h/14, 28, 44);
 	g := 10;
 	header := rect(0, 0, w, hh);
 	body := rect(g, hh + 10, w - 2*g, h - hh - 20);
 	lw := body.w * 11 / 20;
 	if(lw < 180) lw = body.w;
-	entries := rect(body.x, body.y, lw, body.h);
+	vis := body.h / 30;
+	if(vis < 3) vis = 3;
+	if(vis > items) vis = items;
+	if(off < 0) off = 0;
+	if(off > items - vis) off = items - vis;
+	ex := body.x;
+	ew := lw;
+	track := rect(0, 0, 0, 0);
+	thumb := rect(0, 0, 0, 0);
+	if(items > vis){
+		# Scrollbar on the left edge of the list.
+		track = rect(body.x, body.y, 14, body.h);
+		ex = body.x + 20;
+		ew = lw - 20;
+		th := track.h * vis / items;
+		if(th < 24) th = 24;
+		if(th > track.h) th = track.h;
+		ty := track.y + (track.h - th) * off / (items - vis);
+		thumb = rect(track.x, ty, 14, th);
+	}
+	entries := rect(ex, body.y, ew, body.h);
 	detail := rect(body.x + lw + 10, body.y, body.w - lw - 10, body.h);
-	rows := array[items] of Rect;
-	rw := entries.w;
-	rh := clamp(entries.h / items, 22, 36);
-	for(i := 0; i < items; i++)
-		rows[i] = rect(entries.x, entries.y + i*rh, rw, rh - 2);
+	rows := array[vis] of Rect;
+	rh := clamp(entries.h / vis, 22, 36);
+	for(i := 0; i < vis; i++)
+		rows[i] = rect(entries.x, entries.y + i*rh, entries.w, rh - 2);
 	use := rect(detail.x + 8, detail.y + 68, 96, 30);
 	equipbtn := rect(detail.x + 112, detail.y + 68, 108, 30);
 	members := array[4] of Rect;
@@ -148,7 +167,7 @@ bagLayout(w, h, items: int): ref BagLayout
 	equip[6] = rect(c0, dy + 3*(sh + gap), cw, sh);		# RING   (row 3 left)
 	equip[7] = rect(c1, dy + 3*(sh + gap), cw, sh);		# AMULET (row 3 right)
 	return ref BagLayout(w, h, header, body, entries, detail, rows,
-		equip, use, equipbtn, members);
+		equip, use, equipbtn, members, off, vis, track, thumb);
 }
 
 itemname(cat: ref Data->Catalog, id: string): string
@@ -343,16 +362,25 @@ drawBag(b: ref d9->Batch, l: ref BagLayout, bag: list of (string, int),
 	drawBackButton(b, l.w, l.header.h);
 	d9->rect(b, l.entries.x, l.entries.y, l.entries.w, l.entries.h, CARD);
 	d9->rect(b, l.detail.x, l.detail.y, l.detail.w, l.detail.h, CARD);
+	if(l.track.w > 0){
+		d9->rect(b, l.track.x, l.track.y, l.track.w, l.track.h, DIM);
+		d9->rect(b, l.thumb.x, l.thumb.y, l.thumb.w, l.thumb.h, GOLD);
+	}
 
 	selitem := "";
 	i := 0;
+	seen := 0;
 	for(bl := bag; bl != nil && i < len l.rows; bl = tl bl){
+		if(seen < l.off){
+			seen++;
+			continue;
+		}
 		(id, n) := hd bl;
 		it := datamod->finditem(cat, id);
 		name := id;
 		if(it != nil)
 			name = it.name;
-		if(i == selected){
+		if(l.off + i == selected){
 			d9->rect(b, l.rows[i].x, l.rows[i].y, l.rows[i].w,
 				l.rows[i].h, CARD2);
 			d9->rect(b, l.rows[i].x, l.rows[i].y, 3,
@@ -569,6 +597,17 @@ tapBag(l: ref BagLayout, items, selected, x, y: int): ref BagAction
 {
 	if(l == nil)
 		return nil;
+	if(l.track.w > 0 && inrect(l.track, x, y)){
+		noff := l.off;
+		if(y < l.thumb.y)
+			noff = l.off - l.vis;
+		else if(y >= l.thumb.y + l.thumb.h)
+			noff = l.off + l.vis;
+		if(noff < 0) noff = 0;
+		if(noff > items - l.vis) noff = items - l.vis;
+		if(noff < 0) noff = 0;
+		return ref BagAction(B_SCROLL, noff);
+	}
 	if(inrect(l.use, x, y))
 		return ref BagAction(B_USE, selected);
 	if(inrect(l.equipbtn, x, y))
@@ -579,12 +618,14 @@ tapBag(l: ref BagLayout, items, selected, x, y: int): ref BagAction
 	for(i = 0; i < len l.equip; i++)
 		if(inrect(l.equip[i], x, y))
 			return ref BagAction(B_EQUIP, selected);
-	n := items;
+	n := items - l.off;
 	if(n > len l.rows)
 		n = len l.rows;
+	if(n < 0)
+		n = 0;
 	for(i = 0; i < n; i++)
 		if(inrect(l.rows[i], x, y))
-			return ref BagAction(B_SELECT, i);
+			return ref BagAction(B_SELECT, l.off + i);
 	return nil;
 }
 

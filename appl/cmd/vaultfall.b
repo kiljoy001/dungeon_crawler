@@ -83,6 +83,7 @@ scenedrop: string;
 mode: int;
 screens: list of int;
 bagsel: int;
+bagoff: int;
 partysel: int;
 logsel: int;
 loglines: list of string;
@@ -238,6 +239,7 @@ init(nil: ref Draw->Context, args: list of string)
 	screens = nil;
 	quitting = 0;
 	bagsel = 0;
+	bagoff = 0;
 	partysel = 0;
 	logsel = 0;
 	if(g == nil)
@@ -461,6 +463,7 @@ beginrun()
 	townmsg = "Choose supplies, then set out.";
 	loglines = "Threshold.  The vault road waits." :: nil;
 	bagsel = 0;
+	bagoff = 0;
 	partysel = 0;
 }
 
@@ -1495,7 +1498,7 @@ uiTest(w, h: int): int
 		return 0;
 	if(uimod->exploreLayout(w, h, 11, 7) == nil)
 		return 0;
-	bl := screenmod->bagLayout(w, h, 4);
+	bl := screenmod->bagLayout(w, h, 4, 0);
 	if(bl == nil || bl.use.w <= 0)
 		return 0;
 	a := screenmod->tapBag(bl, 4, 0, bl.use.x+2, bl.use.y+2);
@@ -2033,7 +2036,8 @@ tap(g: ref Game->State, ev: ref Input->Event, w, h: int)
 			return;
 		}
 		n := listlen(g.run.bag);
-		l := screenmod->bagLayout(w, h, n);
+		l := screenmod->bagLayout(w, h, n, bagoff);
+		bagoff = l.off;
 		ba := screenmod->tapBag(l, n, bagsel, ev.x, ev.y);
 		if(ba == nil)
 			return;
@@ -2041,6 +2045,8 @@ tap(g: ref Game->State, ev: ref Input->Event, w, h: int)
 		Screen->B_SELECT =>
 			bagsel = ba.index;
 			bagmsg = "";
+		Screen->B_SCROLL =>
+			bagoff = ba.index;
 		Screen->B_MEMBER =>
 			if(ba.index >= 0 && ba.index < len g.run.party){
 				partysel = ba.index;
@@ -3019,7 +3025,7 @@ redraw(fd: ref Sys->FD, b: ref Draw9->Batch, g: ref Game->State, w, h: int)
 				g.run.party[levelmember].c);
 	}else if(mode == BAG){
 		party := screenparty(g);
-		l := screenmod->bagLayout(w, h, listlen(g.run.bag));
+		l := screenmod->bagLayout(w, h, listlen(g.run.bag), bagoff);
 		screenmod->drawBag(b, l, g.run.bag, g.cat, party, bagsel, partysel);
 		screenmod->drawBagGold(b, l, g.run.gold);
 		screenmod->drawBagMsg(b, l, bagmsg);
