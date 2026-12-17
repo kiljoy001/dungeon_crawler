@@ -103,7 +103,7 @@ init(nil: ref Draw->Context, nil: list of string)
 	kinds := array[] of {FLOOR, FEATURE, ITEM, ENEMY, STAIR, GOLD};
 	for(i := 0; i < len kinds; i++)
 		for(tr := 0; tr <= 1; tr++){
-			tp := ref Topic(kinds[i], "test-id", "the test thing");
+			tp := ref Topic(kinds[i], "test-id", "the test thing", "");
 			fb := ru->fallback(cat, tp, tr);
 			t.assert(len fb > 0, "fallback kind "+string kinds[i]);
 			t.assert(findsub(fb, "the test thing") >= 0,
@@ -122,6 +122,43 @@ init(nil: ref Draw->Context, nil: list of string)
 	t.asserteq(r9->done(""), 0, "info empty");
 	t.asserteq(r9->ready(""), 0, "ready empty addr is 0");
 	t.asserteq(r9->ready("local"), 0, "ready local without mount is 0");
+
+	# Rumors come from this floor's own state, not the catalog:
+	# no random items, no vault gold, enemies only from the
+	# floor's encounter table, and features tell the truth.
+	seenstair := 0;
+	seenfoe := 0;
+	for(seed := big 1; seed < big 41; seed++){
+		(tt, qq) := ru->choose(cat, walk, rngmod->new(seed));
+		if(tt == nil)
+			continue;
+		t.assert(tt.kind != ITEM && tt.kind != GOLD,
+			"no random catalog topics");
+		if(tt.kind == STAIR && qq == 1){
+			seenstair = 1;
+			t.assertseq(tt.name, "the stair down",
+				"stair topic is the real stair");
+			t.assert(findsub(tt.hint, "north") >= 0 ||
+				findsub(tt.hint, "south") >= 0 ||
+				findsub(tt.hint, "east") >= 0 ||
+				findsub(tt.hint, "west") >= 0,
+				"stair rumor points somewhere");
+		}
+		if(tt.kind == ENEMY && qq == 1){
+			seenfoe = 1;
+			t.assert(tt.name == "Grout rat" ||
+				tt.name == "Glowmoth",
+				"enemy rumor hunts this floor");
+		}
+		if(tt.kind == ENEMY && qq == 0)
+			t.assert(tt.name != "Grout rat" &&
+				tt.name != "Glowmoth",
+				"false enemy is a stranger here");
+		if(tt.kind == FEATURE)
+			t.asserteq(qq, 1, "feature rumors are true");
+	}
+	t.assert(seenstair, "stair rumor drawn");
+	t.assert(seenfoe, "enemy rumor drawn");
 
 	finish(t);
 }

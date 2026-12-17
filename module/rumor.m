@@ -10,6 +10,9 @@ Rumor: module
 	{
 		kind: int;
 		id, name: string;
+		# Where it is, when the topic is tied to a place:
+		# "north-east, a short walk".  Empty otherwise.
+		hint: string;
 	};
 
 	Record: adt
@@ -18,8 +21,10 @@ Rumor: module
 		kind, truth: int;
 	};
 
-	# Topic first, then truth (60%).  Consumes the run RNG in a fixed
-	# order: kind, optional selection, truth.
+	# Topics are derived from the floor's own state: its
+	# features, its encounter table, its stairs.  Roughly one
+	# rumor in four is a specific lie (a second stair, a
+	# stranger enemy).
 	choose:	fn(cat: ref Data->Catalog, walk: ref Explore->Walk,
 			rng: ref Rng->State): (ref Topic, int);
 

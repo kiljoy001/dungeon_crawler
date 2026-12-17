@@ -23,66 +23,71 @@ featurename(c: int): string
 	return "the mark";
 }
 
-pickfeature(w: ref Explore->Walk, rng: ref Rng->State): ref Topic
+# Compass + rough distance from the player to a cell, in the
+# words an NPC would use: "north-east, a short walk".
+compass(dx, dy: int): string
 {
-	n := 0;
-	for(y := 0; y < len w.rows; y++)
-		for(x := 0; x < len w.rows[y]; x++){
-			c := w.rows[y][x];
-			if(c == 'T' || c == '!' || c == '>' || c == 'B')
-				n++;
-		}
-	if(n == 0)
-		return nil;
-	k := rngmod->range(rng, n);
-	for(y = 0; y < len w.rows; y++)
-		for(x = 0; x < len w.rows[y]; x++){
-			c := w.rows[y][x];
-			if(c != 'T' && c != '!' && c != '>' && c != 'B')
-				continue;
-			if(k == 0)
-				return ref Topic(FEATURE,
-					"feature:"+string y+":"+string x,
-					featurename(c));
-			k = k - 1;
-		}
-	return nil;
+	ns := "";
+	ew := "";
+	if(dy < 0)
+		ns = "north";
+	else if(dy > 0)
+		ns = "south";
+	if(dx > 0)
+		ew = "east";
+	else if(dx < 0)
+		ew = "west";
+	if(ns != "" && ew != "")
+		return ns + "-" + ew;
+	if(ns != "")
+		return ns;
+	if(ew != "")
+		return ew;
+	return "right here";
 }
 
-pickitem(cat: ref Data->Catalog, rng: ref Rng->State): ref Topic
+cellopened(w: ref Explore->Walk, x, y: int): int
 {
-	n := 0;
-	for(l := cat.items; l != nil; l = tl l)
-		n++;
-	if(n == 0)
-		return nil;
-	k := rngmod->range(rng, n);
-	for(itl := cat.items; itl != nil; itl = tl itl){
-		if(k == 0){
-			it := hd itl;
-			return ref Topic(ITEM, it.id, it.name);
-		}
-		k = k - 1;
-	}
-	return nil;
+	idx := y * w.f.width + x;
+	for(l := w.state.opened; l != nil; l = tl l)
+		if(hd l == idx)
+			return 1;
+	return 0;
 }
 
-pickenemy(cat: ref Data->Catalog, rng: ref Rng->State): ref Topic
+hintfor(w: ref Explore->Walk, x, y: int): string
+{
+	dx := x - w.x;
+	dy := y - w.y;
+	d := dx;
+	if(d < 0)
+		d = -d;
+	dy2 := dy;
+	if(dy2 < 0)
+		dy2 = -dy2;
+	d += dy2;
+	band := "a long walk";
+	if(d <= 3)
+		band = "a few steps";
+	else if(d <= 8)
+		band = "a short walk";
+	if(dx == 0 && dy == 0)
+		return "right here";
+	return compass(dx, dy) + ", " + band;
+}
+
+appendcand(l: list of ref Topic, tr: list of int,
+	t: ref Topic, truth: int): (list of ref Topic, list of int)
+{
+	return (t :: l, truth :: tr);
+}
+
+countcands(l: list of ref Topic): int
 {
 	n := 0;
-	for(l := cat.enemies; l != nil; l = tl l)
+	for(; l != nil; l = tl l)
 		n++;
-	if(n == 0)
-		return nil;
-	k := rngmod->range(rng, n);
-	for(enl := cat.enemies; enl != nil; enl = tl enl){
-		if(k == 0){
-			e := hd enl;
-			return ref Topic(ENEMY, e.id, e.name);
-		}
-		k = k - 1;
-	}
-	return nil;
+	return n;
 }
 
 choose(cat: ref Data->Catalog, walk: ref Explore->Walk,
@@ -93,28 +98,120 @@ choose(cat: ref Data->Catalog, walk: ref Explore->Walk,
 	inits();
 	if(rngmod == nil)
 		return (nil, 0);
-	kind := rngmod->range(rng, 6);
-	t: ref Topic;
-	case kind {
-	FLOOR =>
-		t = ref Topic(FLOOR, walk.f.id, walk.f.name);
-	FEATURE =>
-		t = pickfeature(walk, rng);
-	ITEM =>
-		t = pickitem(cat, rng);
-	ENEMY =>
-		t = pickenemy(cat, rng);
-	STAIR =>
-		t = ref Topic(STAIR, walk.f.id+":stairs", "the stair down");
-	GOLD =>
-		t = ref Topic(GOLD, "vault-gold", "the vault gold");
+	# True candidates come only from this floor: unopened
+	# features, its stairs, its encounter table, its nature.
+	tc: list of ref Topic;
+	tt: list of int;
+	for(y := 0; y < len walk.rows; y++)
+		for(x := 0; x < len walk.rows[y]; x++){
+			c := walk.rows[y][x];
+			hint := hintfor(walk, x, y);
+			if(c == '>')
+				(tc, tt) = appendcand(tc, tt, ref Topic(STAIR,
+					walk.f.id+":stairs", "the stair down", hint), 1);
+			else if(c == 'T' && !cellopened(walk, x, y))
+				(tc, tt) = appendcand(tc, tt, ref Topic(FEATURE,
+					"feature:"+string y+":"+string x,
+					"the chest", hint), 1);
+			else if(c == 'P')
+				(tc, tt) = appendcand(tc, tt, ref Topic(FEATURE,
+					"feature:"+string y+":"+string x,
+					"the deep portal", hint), 1);
+			else if(c == 'B')
+				(tc, tt) = appendcand(tc, tt, ref Topic(FEATURE,
+					"feature:"+string y+":"+string x,
+					"the boss door", hint), 1);
+			else if(c == 'L' && !cellopened(walk, x, y))
+				(tc, tt) = appendcand(tc, tt, ref Topic(FEATURE,
+					"feature:"+string y+":"+string x,
+					"a seal lever", hint), 1);
+		}
+	for(el := walk.f.encounters; el != nil; el = tl el){
+		e := datamodfind(cat, (hd el).t0);
+		if(e != nil)
+			(tc, tt) = appendcand(tc, tt, ref Topic(ENEMY,
+				e.id, e.name, e.text), 1);
 	}
-	if(t == nil)
-		t = ref Topic(FLOOR, walk.f.id, walk.f.name);
-	truth := 0;
-	if(rngmod->range(rng, 100) < 60)
-		truth = 1;
-	return (t, truth);
+	fact := "the dark is honest here";
+	case walk.f.material {
+	"stone" =>	fact = "the stone sweats cold water";
+	"metal" =>	fact = "the walls tick with heat";
+	"plank" =>	fact = "the boards give underfoot";
+	"ash" =>	fact = "ash sifts through the cracks";
+	}
+	if(walk.f.depth >= 7)
+		fact = "the dark down here moves when unwatched";
+	(tc, tt) = appendcand(tc, tt, ref Topic(FLOOR,
+		walk.f.id, walk.f.name, fact), 1);
+	# Lies are specific: a second stair that is not there, an
+	# enemy that does not hunt this floor.
+	fc: list of ref Topic;
+	dx := 1;
+	if(rngmod->range(rng, 2) == 0)
+		dx = -1;
+	dy := 1;
+	if(rngmod->range(rng, 2) == 0)
+		dy = -1;
+	fc = ref Topic(STAIR, walk.f.id+":second-stair",
+		"a second stair", compass(dx, dy) + ", a short walk") :: fc;
+	foreign := pickforeign(cat, walk, rng);
+	if(foreign != nil)
+		fc = foreign :: fc;
+	if(rngmod->range(rng, 100) < 25 && fc != nil){
+		k := rngmod->range(rng, countcands(fc));
+		for(; k > 0; k--)
+			fc = tl fc;
+		return (hd fc, 0);
+	}
+	k := rngmod->range(rng, countcands(tc));
+	tt2 := tt;
+	for(; k > 0; k--){
+		tc = tl tc;
+		tt2 = tl tt2;
+	}
+	return (hd tc, hd tt2);
+}
+
+datamodfind(cat: ref Data->Catalog, id: string): ref Data->Enemy
+{
+	for(l := cat.enemies; l != nil; l = tl l)
+		if((hd l).id == id)
+			return hd l;
+	return nil;
+}
+
+pickforeign(cat: ref Data->Catalog, walk: ref Explore->Walk,
+	rng: ref Rng->State): ref Topic
+{
+	# An enemy that does not hunt this floor.
+	n := 0;
+	for(l := cat.enemies; l != nil; l = tl l){
+		id := (hd l).id;
+		hunts := 0;
+		for(el := walk.f.encounters; el != nil; el = tl el)
+			if((hd el).t0 == id)
+				hunts = 1;
+		if(!hunts)
+			n++;
+	}
+	if(n == 0)
+		return nil;
+	k := rngmod->range(rng, n);
+	for(l2 := cat.enemies; l2 != nil; l2 = tl l2){
+		id2 := (hd l2).id;
+		hunts2 := 0;
+		for(el2 := walk.f.encounters; el2 != nil; el2 = tl el2)
+			if((hd el2).t0 == id2)
+				hunts2 = 1;
+		if(hunts2)
+			continue;
+		if(k == 0){
+			e := hd l2;
+			return ref Topic(ENEMY, e.id, e.name, "");
+		}
+		k--;
+	}
+	return nil;
 }
 
 kindname(kind: int): string
@@ -141,6 +238,8 @@ world(cat: ref Data->Catalog, walk: ref Explore->Walk, t: ref Topic,
 	if(npc != nil)
 		w += "NPC: "+npc.name+"\n";
 	w += "Topic: "+t.name+" ("+kindname(t.kind)+")\n";
+	if(t.hint != "")
+		w += "Detail: "+t.hint+"\n";
 	if(truth)
 		w += "Directive: this rumor is TRUE; the engine has verified "+
 			"the topic exists.  Point at it.\n";
@@ -212,7 +311,8 @@ fallback(cat: ref Data->Catalog, t: ref Topic, truth: int): string
 	idx := hash(t.name) % n;
 	for(; idx > 0; idx = idx - 1)
 		cands = tl cands;
-	return subst((hd cands).text, "{name}", t.name);
+	return subst(subst((hd cands).text, "{name}", t.name),
+		"{hint}", t.hint);
 }
 
 record(npcid: string, t: ref Topic, truth: int,

@@ -946,7 +946,7 @@ makerumor(g: ref Game->State): ref Rumor->Record
 	# gossip: it does not spend the two-rumor allowance.
 	(ptext, ptopic, ptruth) := npcpurpose(g, npc);
 	if(len ptext > 0){
-		pt := ref Rumor->Topic(FEATURE, ptopic, ptopic);
+		pt := ref Rumor->Topic(FEATURE, ptopic, ptopic, "");
 		prec := rumor->record(npc.id, pt, ptruth, ptext);
 		g.run.rumors = (ref Save->Rumor(prec.npcid, prec.topic,
 			prec.text, prec.kind, prec.truth)) :: g.run.rumors;
@@ -958,7 +958,7 @@ makerumor(g: ref Game->State): ref Rumor->Record
 		if(ch != nil){
 			(gtopic, gtext) := history->gospel(ch, g.rng);
 			if(len gtext > 0){
-				gt := ref Rumor->Topic(FEATURE, gtopic, gtopic);
+				gt := ref Rumor->Topic(FEATURE, gtopic, gtopic, "");
 				grec := rumor->record(npc.id, gt, 1, gtext);
 				g.run.rumors = (ref Save->Rumor(grec.npcid,
 					grec.topic, grec.text, grec.kind,
@@ -980,7 +980,7 @@ makerumor(g: ref Game->State): ref Rumor->Record
 		if(ch != nil){
 			(ltopic, ltext) := history->lead(ch, g.rng);
 			if(len ltext > 0 && len ltopic > 6){
-				lt := ref Rumor->Topic(ITEM, ltopic, ltopic[6:]);
+				lt := ref Rumor->Topic(ITEM, ltopic, ltopic[6:], "");
 				lrec := rumor->record(npc.id, lt, 1, ltext);
 				g.run.rumors = (ref Save->Rumor(lrec.npcid,
 					lrec.topic, lrec.text, lrec.kind,
