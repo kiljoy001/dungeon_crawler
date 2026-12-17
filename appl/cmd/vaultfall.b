@@ -2556,8 +2556,20 @@ writebattlescene(g: ref Game->State)
 		if(fxability != "")
 			kind += ":" + fxability;
 	}
-	text := sys->sprint("kind %s\nmap %d 1\nrow %s\ncamera 0 1550 2800 0 0\nlight 0 2600 2200 1000 720 380 1000\n",
-		kind, len erow, erow);
+	# The party stands on the battle stage too (backs to the
+	# camera, Phantasy Star style): send living members' callings.
+	prow := "";
+	if(g.run != nil)
+		for(i = 0; i < len g.run.party; i++){
+			m := g.run.party[i];
+			if(m == nil || m.c == nil || m.c.hp <= 0)
+				continue;
+			if(prow != "")
+				prow += " ";
+			prow += m.c.calling;
+		}
+	text := sys->sprint("kind %s\nmap %d 1\nrow %s\nparty %s\ncamera 0 1900 3900 0 0\nlight 0 2600 2200 1000 720 380 1000\n",
+		kind, len erow, erow, prow);
 	by := array of byte text;
 	if(sys->write(scenefd, by, len by) != len by)
 		sys->fprint(stderr, "vaultfall: short battle scene write\n");
