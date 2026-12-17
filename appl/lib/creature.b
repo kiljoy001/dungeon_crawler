@@ -334,7 +334,7 @@ drawwarden(b: ref Draw9->Batch, ox, oy, ps, ph: int)
 	px(b, ox, oy + br, ps, 23, 21, 7, 2, WARD_GOLD);
 	px(b, ox, oy + br, ps, 26, 23, 2, 5, WARD_D);
 
-	# Armored torso & molten ember furnace
+	# Armored torso & molten furnace
 	px(b, ox, oy + br, ps, 8, 10, 15, 14, OUTLINE);
 	px(b, ox, oy + br, ps, 9, 11, 13, 12, WARD_M);
 	px(b, ox, oy + br, ps, 10, 11, 11, 4, WARD_L);

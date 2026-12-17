@@ -190,8 +190,8 @@ init(nil: ref Draw->Context, nil: list of string)
 	rat.guarding = 0;
 
 	magic := abil("ember", "magic", "intelligence", 8, 80, 6, 92);
-	# Emberwright stats: INT 28, target WIL 8 -> 92 + 14 - 4 = 102, clamp 98.
-	emb := rules->newcharacter("Ember", "emberwright", Stats(12, 16, 20, 16, 28), "ember-lance");
+	# Arcwright stats: INT 28, target WIL 8 -> 92 + 14 - 4 = 102, clamp 98.
+	emb := rules->newcharacter("Ember", "arcwright", Stats(12, 16, 20, 16, 28), "ember-lance");
 	t.asserteq(rules->attackpower(emb, magic), 30, "magic power");
 	t.asserteq(rules->defence(rat, "magic"), 2, "magic defence");
 	t.asserteq(rules->attackaccuracy(emb, rat, magic), 98, "magic accuracy clips");
@@ -251,7 +251,7 @@ init(nil: ref Draw->Context, nil: list of string)
 	spell := abil("ember", "magic", "intelligence", 8, 80, 6, 92);
 	t.asserteq(rules->critchance(emb, "magic"), 23,
 		"magic crit scales with intelligence (emberwright)");
-	bellc := rules->newcharacter("Bell", "Bellringer",
+	bellc := rules->newcharacter("Bell", "Cantor",
 		Stats(12, 18, 22, 30, 14), "dread-note");
 	t.asserteq(rules->critchance(bellc, "psycho"), 24,
 		"psycho crit scales with charisma (bellringer)");

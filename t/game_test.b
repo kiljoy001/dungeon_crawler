@@ -146,7 +146,7 @@ init(nil: ref Draw->Context, nil: list of string)
 		t.asserteq(bagcount(cg.run.bag, "ash-tonic"), 2, "kits stack tonics");
 	}
 	(wg, we) := game->newrunwith(cat, big 22,
-		"wayfarer" :: "bellringer" :: "emberwright" :: nil,
+		"wayfarer" :: "cantor" :: "arcwright" :: nil,
 		"Sable" :: "Rook" :: "Wren" :: nil);
 	t.assert(wg != nil && we == nil, "explicit party");
 	if(wg != nil){
@@ -160,13 +160,13 @@ init(nil: ref Draw->Context, nil: list of string)
 		t.assertseq(wg.run.party[1].c.name, "Rook", "explicit second name");
 	}
 	(fg, fe) := game->newrunwith(cat, big 23,
-		"warden" :: "wayfarer" :: "emberwright" :: "bellringer" :: nil,
+		"warden" :: "wayfarer" :: "arcwright" :: "cantor" :: nil,
 		"Bram" :: "Ily" :: "Maud" :: "Sable" :: nil);
 	t.assert(fg != nil && fe == nil, "four-member party");
 	if(fg != nil){
 		t.asserteq(len fg.run.party, 4, "four members");
 		t.assertseq(fg.run.party[3].c.charm, "cracked-bell",
-			"bellringer charm auto-equipped");
+			"cantor charm auto-equipped");
 		t.asserteq(bagcount(fg.run.bag, "cracked-bell"), 0,
 			"equipped charm leaves bag");
 		t.asserteq(bagcount(fg.run.bag, "salve"), 4,
@@ -179,7 +179,7 @@ init(nil: ref Draw->Context, nil: list of string)
 		"wayfarer" :: nil, "Bram" :: "Ily" :: "Maud" :: nil);
 	t.assert(cg == nil && we != nil, "unknown calling refused");
 	(cg, we) = game->newrunwith(cat, big 26,
-		"warden" :: "wayfarer" :: "emberwright" :: nil,
+		"warden" :: "wayfarer" :: "arcwright" :: nil,
 		"Bram" :: "Ily" :: nil);
 	t.assert(cg == nil && we != nil, "party count mismatch refused");
 	(dg, de) := game->newrunwith(cat, big 27,
@@ -546,9 +546,9 @@ init(nil: ref Draw->Context, nil: list of string)
 		}
 	}
 
-	# Bellringer-only psycho recall.
+	# Cantor-only psycho recall.
 	(gk, ek) := game->newrunwith(cat, big 11,
-		"bellringer" :: "warden" :: "wayfarer" :: nil,
+		"cantor" :: "warden" :: "wayfarer" :: nil,
 		"Maud" :: "Bram" :: "Sennet" :: nil);
 	t.assert(gk != nil && ek == nil, "new run for recall");
 	if(gk != nil){

@@ -2118,12 +2118,12 @@ battleTap(g: ref Game->State, x, y, w, h: int)
 	prevability := g.flow.ability;
 	prevlog := g.battle.log;
 	prevactor := battlemod->current(g.battle);
-	isBellringer := 0;
+	isCantor := 0;
 	if(prevactor >= 0 && prevactor < len g.battle.units){
 		au0 := g.battle.units[prevactor];
 		if(au0 != nil && au0.c != nil &&
-			(au0.c.calling == "bellringer" || au0.c.calling == "Bellringer"))
-			isBellringer = 1;
+			(au0.c.calling == "cantor" || au0.c.calling == "Cantor"))
+			isCantor = 1;
 	}
 	l := bui->layout(w, h, g.battle);
 	rc := bui->tap(l, g, x, y);
@@ -2155,8 +2155,8 @@ battleTap(g: ref Game->State, x, y, w, h: int)
 			fxdmg = -totheal;
 		else
 			fxdmg = 0;
-		if(isBellringer && (prevcmd == Battle->PSYCHO || prevcmd == Battle->MAGIC)){
-			fxtag = "bell";
+		if(isCantor && (prevcmd == Battle->PSYCHO || prevcmd == Battle->MAGIC)){
+			fxtag = "chant";
 		}else if(hasHeal && (prevcmd == Battle->PSYCHO || prevcmd == Battle->MAGIC)){
 			fxtag = "windspirit";
 		}else{

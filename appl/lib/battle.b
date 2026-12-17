@@ -527,9 +527,9 @@ proficient(c: ref Rules->Character, it: ref Rules->Item): int
 			wt == "spear";
 	if(classis(c, "wayfarer"))
 		return wt == "knives" || wt == "rapier" || wt == "bow";
-	if(classis(c, "emberwright"))
+	if(classis(c, "arcwright"))
 		return wt == "staff" || wt == "wand" || wt == "orb";
-	if(classis(c, "bellringer"))
+	if(classis(c, "cantor"))
 		return wt == "handbell" || wt == "censer" ||
 			wt == "chime-staff";
 	if(classis(c, "mender"))
@@ -541,14 +541,14 @@ basicability(st: ref State, c: ref Rules->Character): ref Rules->Ability
 {
 	it := datamod->finditem(st.cat, c.weapon);
 	prof := proficient(c, it);
-	if(classis(c, "emberwright")){
+	if(classis(c, "arcwright")){
 		if(it != nil && prof)
 			return ref Rules->Ability("", it.name, "magic", "intelligence", "one",
 				"", "", 5 + it.power / 2, it.scale + 10, 0, 92, nil, "", "battle");
-		return ref Rules->Ability("", "Ember spark", "magic", "intelligence", "one",
+		return ref Rules->Ability("", "Arc spark", "magic", "intelligence", "one",
 			"", "", 5, 55, 0, 92, nil, "", "battle");
 	}
-	if(classis(c, "bellringer")){
+	if(classis(c, "cantor")){
 		if(it != nil && prof)
 			return ref Rules->Ability("", it.name, "psycho", "charisma", "one",
 				"", "", 4 + it.power / 2, it.scale + 10, 0, 92, nil, "", "battle");

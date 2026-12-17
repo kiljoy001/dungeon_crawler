@@ -307,8 +307,8 @@ classColor(calling: string): int
 	case calling {
 	"Warden" or "warden" =>		return int 16r8AA2BAFF;
 	"Wayfarer" or "wayfarer" =>	return int 16r4CC078FF;
-	"Emberwright" or "emberwright" => return int 16rF27030FF;
-	"Bellringer" or "bellringer" =>	return int 16rB072F0FF;
+	"Arcwright" or "arcwright" => return int 16rF27030FF;
+	"Cantor" or "cantor" =>	return int 16rB072F0FF;
 	"Mender" or "mender" =>		return int 16r34C98EFF;
 	}
 	return ACCENT;
@@ -327,8 +327,8 @@ drawPortrait(b: ref d9->Batch, x, y, s: int, calling: string)
 	case calling {
 	"Warden" or "warden" =>		bg = int 16r19202AFF;
 	"Wayfarer" or "wayfarer" =>	bg = int 16r112218FF;
-	"Emberwright" or "emberwright" => bg = int 16r28130CFF;
-	"Bellringer" or "bellringer" =>	bg = int 16r1E122AFF;
+	"Arcwright" or "arcwright" => bg = int 16r28130CFF;
+	"Cantor" or "cantor" =>	bg = int 16r1E122AFF;
 	"Mender" or "mender" =>		bg = int 16r0C201AFF;
 	}
 	d9->rect(b, x + 1, y + 1, sz, sz, SHADOW);
@@ -364,7 +364,7 @@ drawPortrait(b: ref d9->Batch, x, y, s: int, calling: string)
 		px(b, x, y, s, 13, 3, 1, 7, int 16rDCE6F0FF);
 		px(b, x, y, s, 12, 9, 3, 1, int 16rE8C060FF);
 		px(b, x, y, s, 13, 10, 1, 3, int 16r5C3820FF);
-	"Emberwright" or "emberwright" =>
+	"Arcwright" or "arcwright" =>
 		px(b, x, y, s, 7, 0, 2, 2, int 16r5C1E18FF);
 		px(b, x, y, s, 5, 2, 6, 2, int 16r7A261CFF);
 		px(b, x, y, s, 4, 4, 8, 5, int 16r3A1816FF);
@@ -379,7 +379,7 @@ drawPortrait(b: ref d9->Batch, x, y, s: int, calling: string)
 		px(b, x, y, s, 1, 5, 1, 2, int 16rFFD850FF);
 		px(b, x, y, s, 13, 5, 2, 4, int 16rF05818FF);
 		px(b, x, y, s, 14, 4, 1, 2, int 16rFFE060FF);
-	"Bellringer" or "bellringer" =>
+	"Cantor" or "cantor" =>
 		px(b, x, y, s, 6, 0, 4, 2, int 16r542A78FF);
 		px(b, x, y, s, 5, 2, 6, 2, int 16r6C3898FF);
 		px(b, x, y, s, 5, 3, 6, 1, int 16rE8C060FF);

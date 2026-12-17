@@ -29,7 +29,7 @@ id=ash-ward
 	text="A dull film of ash turns aside a blow."
 
 id=ember-lance
-	name=Ember lance
+	name=Arc lance
 	class=magic
 	stat=intelligence
 	power=8
@@ -39,7 +39,7 @@ id=ember-lance
 	target=one
 	effect=sear
 	requires=intelligence:18
-	owner=Emberwright
+	owner=Arcwright
 	text="A line of heat.  May leave the target searing."
 
 id=dread-note
@@ -53,7 +53,7 @@ id=dread-note
 	target=one
 	effect=fear
 	requires=charisma:18
-	owner=Bellringer
+	owner=Cantor
 	text="A note below hearing.  May break the target's nerve."
 
 id=bite
@@ -84,7 +84,7 @@ id=cleave
 	text="A heavy, committed cut."
 
 id=cinder-burst
-	name=Cinder burst
+	name=Coal burst
 	class=magic
 	stat=intelligence
 	power=5
@@ -94,7 +94,7 @@ id=cinder-burst
 	target=all-enemies
 	effect=sear
 	requires=intelligence:20
-	owner=Emberwright
+	owner=Arcwright
 	text="A ring of sparks; every enemy may catch."
 
 id=hollow-chime
@@ -108,7 +108,7 @@ id=hollow-chime
 	target=all-enemies
 	effect=dazed
 	requires=charisma:20
-	owner=Bellringer
+	owner=Cantor
 	text="A tone that makes the next moment hard to hold."
 
 id=sunder
@@ -150,7 +150,7 @@ id=recall-chant
 	target=self
 	effect=
 	requires=charisma:20
-	owner=Bellringer
+	owner=Cantor
 	scope=explore
 	text="A low note the singer holds until the town road answers."
 
@@ -165,7 +165,7 @@ id=soulfire-ruin
 	target=all-enemies
 	effect=sear
 	requires=intelligence:22 charisma:20
-	owner=Emberwright
+	owner=Arcwright
 	text="Blends flame and dread (7 MP + 7 PP).  Scorches every foe."
 
 id=phantom-rend
@@ -211,7 +211,7 @@ id=iron-oath
 	text="A stalwart rally that steadies the party and wards incoming blows."
 
 id=sanctuary-bell
-	name=Sanctuary bell
+	name=Threshold chant
 	class=magic
 	stat=willpower
 	power=10
@@ -221,7 +221,7 @@ id=sanctuary-bell
 	target=all-allies
 	effect=
 	requires=willpower:18
-	owner=Bellringer
+	owner=Cantor
 	text="A clear, resonant toll that knits wounds across the entire party."
 
 id=rend
@@ -321,7 +321,7 @@ id=immolate
 	target=one
 	effect=sear
 	requires=intelligence:30
-	owner=Emberwright
+	owner=Arcwright
 	text="One foe, wrapped in white fire."
 
 id=requiem
@@ -335,7 +335,7 @@ id=requiem
 	target=one
 	effect=fear
 	requires=charisma:34
-	owner=Bellringer
+	owner=Cantor
 	text="The last note of a funeral, sung for the living."
 
 id=last-stand

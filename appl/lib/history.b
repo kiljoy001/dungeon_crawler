@@ -33,7 +33,7 @@ problems := array[] of {
 	"the tithe barn burned and no one rebuilt it",
 	"the lower road floods every spring",
 	"half the lamps burn a strange blue",
-	"the bell tolls some nights with no hand on the rope",
+	"a voice calls some nights from the sealed stair",
 };
 
 # The suppressed: what the vaults hold back.  Each age seals one,
@@ -183,7 +183,7 @@ works(b: int, rng: ref Rng->State): string
 	opts: array of string;
 	case b {
 	0 =>	opts = array[] of {"silencing struck iron",
-			"tuning the ward-bells flat",
+			"damping the struck iron's ring",
 			"burying loud machines deep"};
 	1 =>	opts = array[] of {"culling the pens by night",
 			"sealing the breeding dark",
@@ -210,7 +210,7 @@ leakways(b: int, rng: ref Rng->State): string
 	opts: array of string;
 	case b {
 	0 =>	opts = array[] of {
-			"the ward-bells rusted true again, and rang",
+			"the wax wore thin, and the voices carried",
 			"the silenced iron remembered its note"};
 	1 =>	opts = array[] of {
 			"the sealed dark found a crack and bred through it",
@@ -239,7 +239,7 @@ burdenpower(b: int): string
 	0 =>	return "vicious";
 	1 =>	return "warding";
 	2 =>	return "stout";
-	3 =>	return "ember";
+	3 =>	return "searing";
 	4 =>	return "dread";
 	* =>	return "keen";
 	}

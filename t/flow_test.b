@@ -64,7 +64,7 @@ init(nil: ref Draw->Context, nil: list of string)
 		"attack returns control");
 
 	# Magic spends the magic pool.
-	st = fight("emberwright", "ember-lance");
+	st = fight("arcwright", "ember-lance");
 	f = flow->new(st);
 	ev = flow->command(f, Battle->MAGIC);
 	t.asserteq(flow->modeof(f), flow->ABILITY, "magic ability mode");
@@ -78,7 +78,7 @@ init(nil: ref Draw->Context, nil: list of string)
 	t.assert(st.units[0].c.magic < mp0, "magic cost paid");
 
 	# Psycho spends the psycho pool.
-	st = fight("bellringer", "dread-note");
+	st = fight("cantor", "dread-note");
 	f = flow->new(st);
 	ev = flow->command(f, Battle->PSYCHO);
 	t.asserteq(flow->modeof(f), flow->ABILITY, "psycho ability mode");
@@ -146,7 +146,7 @@ init(nil: ref Draw->Context, nil: list of string)
 		t.assert(!hasstr(wf, "cleave") && !hasstr(wf, "ember-lance") &&
 			!hasstr(wf, "dread-note"),
 			"wayfarer sees no other calling's skills");
-		ew := kitof("Emberwright", Rules->Stats(12, 16, 20, 22, 26), "ember-lance");
+		ew := kitof("Arcwright", Rules->Stats(12, 16, 20, 22, 26), "ember-lance");
 		t.assert(hasstr(ew, "ember-lance") && hasstr(ew, "cinder-burst") &&
 			hasstr(ew, "soulfire-ruin"),
 			"emberwright kit: ember-lance, cinder-burst, soulfire-ruin: " +
@@ -154,7 +154,7 @@ init(nil: ref Draw->Context, nil: list of string)
 		t.assert(!hasstr(ew, "cleave") && !hasstr(ew, "dread-note") &&
 			!hasstr(ew, "hollow-chime") && !hasstr(ew, "slipstep"),
 			"emberwright sees no other calling's skills");
-		br := kitof("Bellringer", Rules->Stats(12, 18, 22, 30, 14), "dread-note");
+		br := kitof("Cantor", Rules->Stats(12, 18, 22, 30, 14), "dread-note");
 		t.assert(hasstr(br, "dread-note") && hasstr(br, "hollow-chime") &&
 			hasstr(br, "sanctuary-bell"),
 			"bellringer kit: dread-note, hollow-chime, sanctuary-bell");
@@ -206,11 +206,11 @@ init(nil: ref Draw->Context, nil: list of string)
 			Rules->Stats(18, 30, 18, 20, 12), "slipstep"), "throat-cut"),
 			"throat-cut opens at agility 30");
 		t.assert(!hasstr(ew, "immolate"), "immolate locked at first");
-		t.assert(hasstr(kitof("Emberwright",
+		t.assert(hasstr(kitof("Arcwright",
 			Rules->Stats(12, 16, 20, 22, 30), "ember-lance"), "immolate"),
 			"immolate opens at intelligence 30");
 		t.assert(!hasstr(br, "requiem"), "requiem locked at first");
-		t.assert(hasstr(kitof("Bellringer",
+		t.assert(hasstr(kitof("Cantor",
 			Rules->Stats(12, 18, 22, 34, 14), "dread-note"), "requiem"),
 			"requiem opens at charisma 34");
 		t.assert(!hasstr(wk, "last-stand"), "last-stand locked at first");
@@ -262,7 +262,7 @@ fight2(): ref Battle->State
 {
 	c1 := rules->newcharacter("Bram", "warden",
 		Rules->Stats(26, 16, 20, 14, 14), "cleave");
-	c2 := rules->newcharacter("Maud", "bellringer",
+	c2 := rules->newcharacter("Maud", "cantor",
 		Rules->Stats(14, 18, 20, 28, 14), "dread-note");
 	c2.hp = 0;
 	p := array[2] of ref Battle->Member;
@@ -296,10 +296,10 @@ fight(class, ability: string): ref Battle->State
 {
 	c := rules->newcharacter("Tester", class,
 		Rules->Stats(26, 16, 20, 14, 14), ability);
-	if(class == "emberwright")
+	if(class == "arcwright")
 		c = rules->newcharacter("Tester", class,
 			Rules->Stats(12, 16, 20, 16, 28), ability);
-	if(class == "bellringer")
+	if(class == "cantor")
 		c = rules->newcharacter("Tester", class,
 			Rules->Stats(14, 18, 20, 28, 14), ability);
 	p := array[1] of ref Battle->Member;

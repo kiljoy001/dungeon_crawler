@@ -329,8 +329,8 @@ requirementmet(c: ref Character, reqs: list of (string, int)): int
 	return 1;
 }
 
-# Ability owners name a calling ("Emberwright"); characters
-# may carry the calling's name or its id ("emberwright").
+# Ability owners name a calling ("Arcwright"); characters
+# may carry the calling's name or its id ("arcwright").
 classmatch(owner, calling: string): int
 {
 	if(len owner != len calling)
@@ -427,11 +427,11 @@ critchance(c: ref Character, class: string): int
 	"magic" =>
 		strike = INT;
 		support = WIL;
-		bonus = "emberwright";
+		bonus = "arcwright";
 	"psycho" =>
 		strike = CHA;
 		support = WIL;
-		bonus = "bellringer";
+		bonus = "cantor";
 	}
 	ch := 3 + (effective_stat(c, strike) * 35 +
 		effective_stat(c, support) * 15) / 100;
@@ -483,8 +483,8 @@ attackdamagecrit(actor: ref Character, target: ref Character, a: ref Ability,
 			mult := 150;
 			if(actor != nil &&
 				((a.class == "physical" && classmatch("wayfarer", actor.calling)) ||
-				(a.class == "magic" && classmatch("emberwright", actor.calling)) ||
-				(a.class == "psycho" && classmatch("bellringer", actor.calling))))
+				(a.class == "magic" && classmatch("arcwright", actor.calling)) ||
+				(a.class == "psycho" && classmatch("cantor", actor.calling))))
 				mult = 175;
 			dmg = max(1, dmg * mult / 100);
 		}

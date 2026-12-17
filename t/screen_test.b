@@ -81,10 +81,10 @@ init(nil: ref Draw->Context, nil: list of string)
 	party[0] = ref PartyMember(rules->newcharacter("Bram", "warden",
 		Rules->Stats(26, 16, 20, 14, 14), "cleave"),
 		"cleave" :: nil);
-	party[1] = ref PartyMember(rules->newcharacter("Ily", "emberwright",
+	party[1] = ref PartyMember(rules->newcharacter("Ily", "arcwright",
 		Rules->Stats(12, 16, 20, 16, 28), "ember-lance"),
 		"ember-lance" :: "ash-ward" :: nil);
-	party[2] = ref PartyMember(rules->newcharacter("Maud", "bellringer",
+	party[2] = ref PartyMember(rules->newcharacter("Maud", "cantor",
 		Rules->Stats(14, 18, 20, 28, 14), "dread-note"),
 		"dread-note" :: nil);
 	party[1].c.hp = 9;
@@ -235,7 +235,7 @@ init(nil: ref Draw->Context, nil: list of string)
 	t.assert(st.units[1].c.hp <= hp, "attack does not heal");
 
 	# Magic: command -> overlay ability row -> target.
-	em := rules->newcharacter("Ember", "emberwright",
+	em := rules->newcharacter("Ember", "arcwright",
 		Rules->Stats(12, 16, 20, 16, 28), "ember-lance");
 	mp := array[1] of ref Battle->Member;
 	mp[0] = ref Battle->Member(em, "ember-lance" :: nil);

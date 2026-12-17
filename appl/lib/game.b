@@ -1651,7 +1651,7 @@ recallskill(g: ref State): string
 		return "game: no run";
 	for(i := 0; i < len g.run.party; i++){
 		m := g.run.party[i];
-		if(m == nil || m.c == nil || m.c.calling != "Bellringer" ||
+		if(m == nil || m.c == nil || m.c.calling != "Cantor" ||
 			m.c.hp <= 0)
 			continue;
 		ab := datamod->findability(g.cat, "recall-chant");
@@ -1664,7 +1664,7 @@ recallskill(g: ref State): string
 		m.c.psycho -= ab.cost;
 		return "recall";
 	}
-	return "no bellringer to sing the recall";
+	return "no cantor to sing the recall";
 }
 
 buy(g: ref State, item: string): string

@@ -80,7 +80,7 @@ init(nil: ref Draw->Context, nil: list of string)
 	}
 
 	# Magic list -> target spends the magic pool.
-	g = mkstate("emberwright", "ember-lance");
+	g = mkstate("arcwright", "ember-lance");
 	l = bui->layout(1024, 600, g.battle);
 	bui->tap(l, g, l.commands[1].x+2, l.commands[1].y+2);
 	t.asserteq(flow->modeof(g.flow), Flow->ABILITY, "magic list");
@@ -105,7 +105,7 @@ init(nil: ref Draw->Context, nil: list of string)
 	t.assert(g.battle.units[0].c.hp > 10, "item heals");
 
 	# AoE ability kill resolves immediately from overlay and returns 2 (battle over).
-	g = mkstate("emberwright", "cinder-burst");
+	g = mkstate("arcwright", "cinder-burst");
 	enemy = unitof(g, Battle->ENEMY);
 	t.assert(enemy >= 0, "aoe enemy unit");
 	if(enemy >= 0)
@@ -122,7 +122,7 @@ init(nil: ref Draw->Context, nil: list of string)
 		"tap while OVER returns 2");
 
 	# Clicking BACK row in ability overlay cancels back to COMMAND.
-	g = mkstate("emberwright", "ember-lance");
+	g = mkstate("arcwright", "ember-lance");
 	l = bui->layout(1024, 600, g.battle);
 	bui->tap(l, g, l.commands[1].x+2, l.commands[1].y+2);
 	t.asserteq(flow->modeof(g.flow), Flow->ABILITY, "overlay open");
@@ -165,7 +165,7 @@ mkstate(class, ability: string): ref Game->State
 	if(class == "mender")
 		c = rules->newcharacter("Sella", class,
 			Rules->Stats(14, 16, 28, 20, 18), ability);
-	else if(class == "emberwright")
+	else if(class == "arcwright")
 		c = rules->newcharacter("Ember", class,
 			Rules->Stats(12, 16, 20, 16, 28), ability);
 	else

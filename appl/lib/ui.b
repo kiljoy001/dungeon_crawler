@@ -283,7 +283,7 @@ drawMenu(b: ref d9->Batch, m: ref Menu, selected: int)
 	blbl := "< BACK";
 	btw := d9->textwidth(blbl, 1);
 	d9->text(b, bx + (bw - btw)/2, by + (bh - 7)/2, 1, GOLD, blbl);
-	# Centered forged-iron modal frame around the menu buttons
+	# Centered riveted-iron modal frame around the menu buttons
 	if(len m.rows >= 4){
 		pad := 24;
 		mx := m.rows[0].x - pad;
@@ -556,8 +556,8 @@ drawTitle(b: ref d9->Batch, t: ref Title)
 		portrait(b, t.rows[0].x - 128, py, 3, "Warden");
 		portrait(b, t.rows[0].x - 66, py + 58, 3, "Wayfarer");
 		rx0 := t.rows[0].x + t.rows[0].w + 18;
-		portrait(b, rx0, py, 3, "Emberwright");
-		portrait(b, rx0 + 62, py + 58, 3, "Bellringer");
+		portrait(b, rx0, py, 3, "Arcwright");
+		portrait(b, rx0 + 62, py + 58, 3, "Cantor");
 	}
 
 	# 8. Sleek 80s OVA Menu Buttons & Outer Cinema Frame
@@ -1002,8 +1002,8 @@ classColor(calling: string): int
 	case calling {
 	"Warden" or "warden" =>		return int 16r8AA2BAFF;
 	"Wayfarer" or "wayfarer" =>	return int 16r4CC078FF;
-	"Emberwright" or "emberwright" => return int 16rF27030FF;
-	"Bellringer" or "bellringer" =>	return int 16rB072F0FF;
+	"Arcwright" or "arcwright" => return int 16rF27030FF;
+	"Cantor" or "cantor" =>	return int 16rB072F0FF;
 	"Mender" or "mender" =>		return int 16r34C98EFF;
 	}
 	return ACCENT;
@@ -1014,8 +1014,8 @@ classShort(calling: string): string
 	case calling {
 	"Warden" or "warden" =>		return "WARDEN";
 	"Wayfarer" or "wayfarer" =>	return "SCOUT";
-	"Emberwright" or "emberwright" => return "EMBER";
-	"Bellringer" or "bellringer" =>	return "BELL";
+	"Arcwright" or "arcwright" => return "ARC";
+	"Cantor" or "cantor" =>	return "CHANT";
 	"Mender" or "mender" =>		return "MENDER";
 	}
 	return "";
@@ -1035,8 +1035,8 @@ portrait(b: ref d9->Batch, x, y, s: int, calling: string)
 	case calling {
 	"Warden" or "warden" =>		bg = int 16r19202AFF;
 	"Wayfarer" or "wayfarer" =>	bg = int 16r112218FF;
-	"Emberwright" or "emberwright" => bg = int 16r28130CFF;
-	"Bellringer" or "bellringer" =>	bg = int 16r1E122AFF;
+	"Arcwright" or "arcwright" => bg = int 16r28130CFF;
+	"Cantor" or "cantor" =>	bg = int 16r1E122AFF;
 	"Mender" or "mender" =>		bg = int 16r0C201AFF;
 	}
 	d9->rect(b, x + 1, y + 1, sz, sz, SHADOW);
@@ -1078,8 +1078,8 @@ portrait(b: ref d9->Batch, x, y, s: int, calling: string)
 		px(b, x, y, s, 13, 3, 1, 7, int 16rDCE6F0FF);
 		px(b, x, y, s, 12, 9, 3, 1, int 16rE8C060FF);
 		px(b, x, y, s, 13, 10, 1, 3, int 16r5C3820FF);
-	"Emberwright" or "emberwright" =>
-		# Peaked pyromancer cowl + brow ember + glowing eyes + rising flames
+	"Arcwright" or "arcwright" =>
+		# Peaked pyromancer cowl + brow coal + glowing eyes + rising flames
 		px(b, x, y, s, 7, 0, 2, 2, int 16r5C1E18FF);
 		px(b, x, y, s, 5, 2, 6, 2, int 16r7A261CFF);
 		px(b, x, y, s, 4, 4, 8, 5, int 16r3A1816FF);
@@ -1096,8 +1096,8 @@ portrait(b: ref d9->Batch, x, y, s: int, calling: string)
 		px(b, x, y, s, 1, 5, 1, 2, int 16rFFD850FF);
 		px(b, x, y, s, 13, 5, 2, 4, int 16rF05818FF);
 		px(b, x, y, s, 14, 4, 1, 2, int 16rFFE060FF);
-	"Bellringer" or "bellringer" =>
-		# Tall violet mitre + pale half-mask + glowing violet eyes + brass bell
+	"Cantor" or "cantor" =>
+		# Tall violet mitre + pale half-mask + glowing violet eyes
 		px(b, x, y, s, 6, 0, 4, 2, int 16r542A78FF);
 		px(b, x, y, s, 5, 2, 6, 2, int 16r6C3898FF);
 		px(b, x, y, s, 5, 3, 6, 1, int 16rE8C060FF);
@@ -1109,7 +1109,7 @@ portrait(b: ref d9->Batch, x, y, s: int, calling: string)
 		px(b, x, y, s, 2, 9, 11, 6, int 16r462266FF);
 		px(b, x, y, s, 5, 9, 1, 6, int 16rE8C060FF);
 		px(b, x, y, s, 9, 9, 1, 6, int 16rE8C060FF);
-		# Cracked brass handbell + dread resonance aura
+		# Carried brass horn + dread resonance aura
 		px(b, x, y, s, 12, 6, 3, 4, int 16rE8B848FF);
 		px(b, x, y, s, 13, 5, 1, 1, int 16rF8D878FF);
 		px(b, x, y, s, 11, 9, 4, 1, int 16rC89030FF);

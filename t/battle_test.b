@@ -104,7 +104,7 @@ init(nil: ref Draw->Context, nil: list of string)
 	t.asserteq(st.units[1].c.hp, 1, "golden first attack hp");
 	t.asserteq(battle->current(st) >= 0 || st.result != ONGOING, 1, "turn advanced");
 
-	# A second fight for magic; the Emberwright acts first.
+	# A second fight for magic; the Arcwright acts first.
 	(em, en2) := oneember(5);
 	st = battle->start(em, en2, cat, bag(2), rng->new(big 5));
 	t.asserteq(battle->current(st), 0, "ember acts first");
@@ -323,7 +323,7 @@ init(nil: ref Draw->Context, nil: list of string)
 	{
 		(kp, ke) := oneringer(47);
 		ks := battle->start(kp, ke, cat, bag(0), rng->new(big 47));
-		t.asserteq(battle->current(ks), 0, "bellringer acts first");
+		t.asserteq(battle->current(ks), 0, "cantor acts first");
 		ks.units[0].c.psycho = 7;
 		ev := battle->act(ks, ref Action(PSYCHO, "dread-note", "", 1));
 		t.asserteq(ks.units[0].c.psycho, 0, "pool drained");
@@ -371,8 +371,8 @@ init(nil: ref Draw->Context, nil: list of string)
 		t.assertseq(battle->weapontype(maul), "maul", "war-maul type");
 	staff := data->finditem(cat, "ember-staff");
 	t.assert(staff != nil, "ember-staff exists");
-	callings := array[] of {"warden", "wayfarer", "emberwright",
-		"bellringer", "mender"};
+	callings := array[] of {"warden", "wayfarer", "arcwright",
+		"cantor", "mender"};
 	for(ci := 0; ci < len callings; ci++){
 		dummy := rules->newcharacter("T", callings[ci],
 			Rules->Stats(16, 16, 16, 16, 16), "");
@@ -400,13 +400,13 @@ init(nil: ref Draw->Context, nil: list of string)
 	if(wab != nil && fab != nil)
 		t.assert(wab.power > fab.power,
 			"same maul hits harder in proficient hands");
-	emb := rules->newcharacter("Emb", "emberwright",
+	emb := rules->newcharacter("Emb", "arcwright",
 		Rules->Stats(12, 16, 20, 22, 26), "ember-lance");
 	bare := battle->basicability(pst, emb);
 	emb.weapon = "ember-staff";
 	focused := battle->basicability(pst, emb);
 	if(bare != nil && focused != nil){
-		t.assertseq(focused.name, "Ember staff", "focus names the basic");
+		t.assertseq(focused.name, "Arc staff", "focus names the basic");
 		t.assert(focused.power > bare.power,
 			"focus strengthens the basic cast");
 	}
@@ -420,10 +420,10 @@ threeparty(seed: int): (array of ref Member, array of ref Data->Enemy)
 	m := array[3] of ref Member;
 	m[0] = ref Member(rules->newcharacter("Warden", "warden",
 		Rules->Stats(26, 16, 20, 14, 14), "cleave"), "cleave" :: nil);
-	m[1] = ref Member(rules->newcharacter("Ember", "emberwright",
+	m[1] = ref Member(rules->newcharacter("Ember", "arcwright",
 		Rules->Stats(12, 16, 20, 16, 28), "ember-lance"),
 		"ember-lance" :: "ash-ward" :: nil);
-	m[2] = ref Member(rules->newcharacter("Bell", "bellringer",
+	m[2] = ref Member(rules->newcharacter("Bell", "cantor",
 		Rules->Stats(14, 18, 20, 28, 14), "dread-note"),
 		"dread-note" :: nil);
 	e := array[2] of ref Data->Enemy;
@@ -443,7 +443,7 @@ bag(n: int): ref Bag
 oneringer(seed: int): (array of ref Member, array of ref Data->Enemy)
 {
 	m := array[1] of ref Member;
-	m[0] = ref Member(rules->newcharacter("Bell", "Bellringer",
+	m[0] = ref Member(rules->newcharacter("Bell", "Cantor",
 		Rules->Stats(12, 30, 22, 30, 14), "dread-note"), "dread-note" :: nil);
 	e := array[1] of ref Data->Enemy;
 	e[0] = data->findenemy(cat, "grout-rat");
@@ -519,7 +519,7 @@ onerat(seed: int): (array of ref Member, array of ref Data->Enemy)
 oneember(seed: int): (array of ref Member, array of ref Data->Enemy)
 {
 	m := array[1] of ref Member;
-	m[0] = ref Member(rules->newcharacter("Ember", "emberwright",
+	m[0] = ref Member(rules->newcharacter("Ember", "arcwright",
 		Rules->Stats(12, 16, 20, 16, 28), "ember-lance"),
 		"ember-lance" :: "ash-ward" :: nil);
 	e := array[1] of ref Data->Enemy;
@@ -530,7 +530,7 @@ oneember(seed: int): (array of ref Member, array of ref Data->Enemy)
 onebell(seed: int): (array of ref Member, array of ref Data->Enemy)
 {
 	m := array[1] of ref Member;
-	m[0] = ref Member(rules->newcharacter("Bell", "bellringer",
+	m[0] = ref Member(rules->newcharacter("Bell", "cantor",
 		Rules->Stats(14, 18, 20, 28, 14), "dread-note"),
 		"dread-note" :: nil);
 	e := array[1] of ref Data->Enemy;
