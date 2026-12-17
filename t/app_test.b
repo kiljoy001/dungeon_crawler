@@ -36,6 +36,7 @@ Cmd: module {
 	pendingTest: fn(): ref Game->State;
 	confirmTapTest: fn(g: ref Game->State, w, h, choice: int): int;
 	fxClearTest: fn(): int;
+	resultsTest: fn(g: ref Game->State, w, h: int): int;
 };
 
 ntext: con "schema=dialog\n"+
@@ -202,6 +203,24 @@ init(nil: ref Draw->Context, nil: list of string)
 	# A stale battle fx tag must not survive into the next
 	# battle (it fired a phantom spell at battle start).
 	t.assert(cmd->fxClearTest() == 1, "battle start clears stale fx");
+
+	# The killing blow plays before the results screen:
+	# the battle stays live with its fx, then results
+	# show, then dismiss returns to the explore screen.
+	if(cmd != nil){
+		(cat2, ce2) := data->loaddir("/data");
+		t.assert(ce2 == nil, "data for results run");
+		(rg2, re2) := game->newrun(cat2, big 41);
+		t.assert(rg2 != nil && re2 == nil, "results run");
+		if(rg2 != nil){
+			kst := ref Explore->Step(Explore->ENCOUNTER, 0, 1,
+				"", "grout-rat");
+			t.assert(game->startbattle(rg2, kst) == nil,
+				"results battle starts");
+			t.asserteq(cmd->resultsTest(rg2, 1024, 600), 7,
+				"kill plays, results show, dismiss returns");
+		}
+	}
 
 	finish(t);
 }

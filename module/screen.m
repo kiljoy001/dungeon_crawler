@@ -130,6 +130,7 @@ Screen: module
 	tapLog:		fn(l: ref LogLayout, x, y: int): int;
 
 	partyLayout:	fn(w, h, members: int): ref PartyLayout;
+	skilllisted:	fn(c: ref Rules->Character, ab: ref Rules->Ability): int;
 	drawParty:	fn(b: ref Draw9->Batch, l: ref PartyLayout,
 			party: array of ref PartyMember, selected: int,
 			cat: ref Data->Catalog);

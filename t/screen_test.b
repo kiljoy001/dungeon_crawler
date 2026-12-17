@@ -111,6 +111,31 @@ init(nil: ref Draw->Context, nil: list of string)
 	t.assert(hascolor(mb, 255, 200, 223, 230), "mender portrait hood drawn");
 	t.assert(hascolor(mb, 255, 160, 210, 53), "mender portrait salve glow drawn");
 
+	# Bars sit with the member details, not pinned to the
+	# bottom of the panel with a dead gap under the gear.
+	lb := screen->partyLayout(1024, 600, 1);
+	t.asserteq(lb.hpbar.y, lb.body.y + 322, "hp bar under the details");
+	t.asserteq(lb.mpbar.y, lb.hpbar.y + 24, "mp bar one step down");
+	t.asserteq(lb.ppbar.y, lb.mpbar.y + 24, "pp bar one step down");
+	t.asserteq(lb.ppbar.y + lb.ppbar.h <= lb.body.y + lb.body.h, 1,
+		"pp bar inside the panel");
+
+	# Skills are per class: the Mender lists only her own
+	# arts (all three), never the other callings' lists.
+	nmend := 0;
+	nforeign := 0;
+	for(al := cat.abilities; al != nil; al = tl al){
+		ab := hd al;
+		if(screen->skilllisted(mdparty[0].c, ab)){
+			if(ab.owner == "Mender")
+				nmend++;
+			else
+				nforeign++;
+		}
+	}
+	t.asserteq(nmend, 3, "all three Mender skills listed");
+	t.asserteq(nforeign, 0, "no foreign class skills listed");
+
 	# Selecting each member is in range; no crash on a single tab.
 	for(i := 0; i < 3; i++){
 		b = draw9->new(1024, 600);

@@ -47,6 +47,7 @@ Vaultfall: module {
 	pendingTest: fn(): ref Game->State;
 	confirmTapTest: fn(g: ref Game->State, w, h, choice: int): int;
 	fxClearTest: fn(): int;
+	resultsTest: fn(g: ref Game->State, w, h: int): int;
 };
 
 stderr: ref Sys->FD;
@@ -69,6 +70,11 @@ fxenemies: int;
 fxdmg: int;
 sfxseq: int;
 sfxtag: string;
+battleover: int;
+overat: int;
+resultres: int;
+resultlines: list of string;
+resulttitle: string;
 scenefd: ref Sys->FD;
 scenefloor: string;
 sceneopened: int;
@@ -118,7 +124,7 @@ history: History;
 	ITEM, FEATURE: import rumor;
 rumoraddr: string;
 
-EXPLORE, BAG, LOG, BATTLE, DIALOG, PARTY, CREATE, TITLE, MENU, CONFIRM, LEVELUP, RUNEND, TOWN: con iota;
+EXPLORE, BAG, LOG, BATTLE, DIALOG, PARTY, CREATE, TITLE, MENU, CONFIRM, LEVELUP, RUNEND, TOWN, RESULTS: con iota;
 CA_SAVE, CA_LOAD, CA_DESCEND, CA_DEEPDROP: con iota;
 
 BG:	con int 16r0B0E14FF;
@@ -1599,7 +1605,9 @@ run(g: ref Game->State)
 					if(e != nil)
 						logmsg("autosave: "+e);
 					popscreen();
-				}else if(key == "back" && mode == RUNEND){
+				}else if(key == "back" && mode == RESULTS){
+				dismissresults(g);
+			}else if(key == "back" && mode == RUNEND){
 					mode = TITLE;
 					screens = nil;
 				}else if(key == "back" && mode == LEVELUP)
@@ -1702,6 +1710,11 @@ run(g: ref Game->State)
 			}
 		<-tick =>
 			animms += 100;
+			if(mode == BATTLE && battleover && g != nil &&
+				animms - overat >= 1100){
+				showresults(g);
+				drawnow = 1;
+			}
 			# In 3D mode the WebGPU scene animates itself.  The minimap is
 			# repainted on the next timer tick, after the scene write has
 			# reached the presenter, so a step never waits on the HUD.
@@ -1791,6 +1804,7 @@ handlestep(g: ref Game->State, step: ref Explore->Step)
 		if(step.item == "leak")
 			logmsg("A leak has drifted through the walls onto you.");
 		clearfx();
+		battleover = 0;
 		e := game->startbattle(g, step);
 		if(e == nil)
 			pushscreen(BATTLE);
@@ -2001,6 +2015,10 @@ tap(g: ref Game->State, ev: ref Input->Event, w, h: int)
 		}
 		return;
 	}
+	if(mode == RESULTS){
+		dismissresults(g);
+		return;
+	}
 	if(mode == BATTLE){
 		battleTap(g, ev.x, ev.y, w, h);
 		return;
@@ -2087,6 +2105,8 @@ tap(g: ref Game->State, ev: ref Input->Event, w, h: int)
 battleTap(g: ref Game->State, x, y, w, h: int)
 {
 	if(g == nil || g.flow == nil || g.battle == nil)
+		return;
+	if(battleover)
 		return;
 	prevcmd := g.flow.cmd;
 	prevability := g.flow.ability;
@@ -2208,8 +2228,16 @@ battleTap(g: ref Game->State, x, y, w, h: int)
 		}
 	}
 	if(rc == 2 || flowmod->modeof(g.flow) == Flow->OVER ||
-		battlemod->result(g.battle) != Battle->ONGOING)
-		finishbattle(g);
+		battlemod->result(g.battle) != Battle->ONGOING){
+		# The final blow must play out first: hold the
+		# finished battle (and its fx) on screen, then
+		# show the results.  finishbattle waits in
+		# dismissresults.
+		if(!battleover){
+			battleover = 1;
+			overat = animms;
+		}
+	}
 }
 
 startlevelup(g: ref Game->State): int
@@ -2474,8 +2502,65 @@ showend(g: ref Game->State)
 
 finishbattle(g: ref Game->State)
 {
+	# Ending a battle now means showing its results;
+	# the rest of the old finish waits in dismissresults.
+	if(g != nil && g.battle != nil)
+		showresults(g);
+}
+
+showresults(g: ref Game->State)
+{
+	if(g == nil || g.battle == nil)
+		return;
+	res := battlemod->result(g.battle);
+	resulttitle = "VICTORY";
+	if(res == Battle->DEFEAT)
+		resulttitle = "DEFEAT";
+	else if(res == Battle->FLED)
+		resulttitle = "FLED";
+	lines: list of string;
+	gold := 0;
+	for(l := g.battle.log; l != nil; l = tl l){
+		ev := hd l;
+		if(ev == nil)
+			continue;
+		case ev.kind {
+		Battle->EVXP =>
+			lines = (ev.text + "  +" + string ev.amount + " XP") :: lines;
+		Battle->EVMESSAGE =>
+			if(ev.text == "level up" && ev.actor >= 0 &&
+				ev.actor < len g.battle.units &&
+				g.battle.units[ev.actor] != nil &&
+				g.battle.units[ev.actor].c != nil)
+				lines = (g.battle.units[ev.actor].c.name +
+					"  LEVEL UP!") :: lines;
+		Battle->EVGOLD =>
+			gold += ev.amount;
+		Battle->EVLOOT =>
+			nm := ev.text;
+			it := data->finditem(cat, ev.text);
+			if(it != nil)
+				nm = it.name;
+			lines = ("FOUND  " + nm) :: lines;
+		}
+	}
+	if(res == Battle->DEFEAT)
+		lines = "The party is down." :: lines;
+	if(gold > 0)
+		lines = appendstr(lines, "GOLD  +" + string gold);
+	resultres = game->endbattle(g);
+	for(dl := g.drops; dl != nil; dl = tl dl)
+		lines = appendstr(lines, "LOOT  " + hd dl);
+	resultlines = lines;
+	battleover = 0;
 	clearfx();
-	res := game->endbattle(g);
+	pushscreen(RESULTS);
+}
+
+dismissresults(g: ref Game->State)
+{
+	popscreen();
+	res := resultres;
 	if(res == Battle->VICTORY && g != nil && g.run != nil &&
 		g.run.complete){
 		e := game->returnTrail(g, 1);
@@ -2576,6 +2661,64 @@ clearfx()
 	fxability = "";
 	fxenemies = 0;
 	fxdmg = 0;
+}
+
+resultsTest(g: ref Game->State, w, h: int): int
+{
+	if(g == nil || g.battle == nil || g.flow == nil)
+		return 0;
+	if(bui == nil)
+		bui = load BattleUI BattleUI->PATH;
+	if(flowmod == nil)
+		flowmod = load Flow Flow->PATH;
+	if(battlemod == nil)
+		battlemod = load Battle Battle->PATH;
+	if(bui == nil || flowmod == nil || battlemod == nil)
+		return 0;
+	mode = EXPLORE;
+	screens = nil;
+	pushscreen(BATTLE);
+	battleover = 0;
+	for(i := 0; i < len g.battle.units; i++){
+		u := g.battle.units[i];
+		if(u != nil && u.side == Battle->ENEMY && u.c != nil)
+			u.c.hp = 1;
+	}
+	for(tries := 0; tries < 24 &&
+		battlemod->result(g.battle) == Battle->ONGOING; tries++){
+		l := bui->layout(w, h, g.battle);
+		if(l == nil)
+			return 0;
+		if(flowmod->modeof(g.flow) == Flow->TARGET){
+			for(i = 0; i < len g.battle.units; i++){
+				u := g.battle.units[i];
+				if(u != nil && u.side == Battle->ENEMY &&
+					u.c != nil && u.c.hp > 0){
+					battleTap(g, l.units[i].x + 2,
+						l.units[i].y + 2, w, h);
+					break;
+				}
+			}
+		}else
+			battleTap(g, l.commands[0].x + 2,
+				l.commands[0].y + 2, w, h);
+	}
+	bits := 0;
+	if(battlemod->result(g.battle) != Battle->ONGOING &&
+		g.battle != nil && battleover && fxtag != "")
+		bits |= 1;
+	showresults(g);
+	hasxp := 0;
+	for(rl := resultlines; rl != nil; rl = tl rl)
+		if(hd rl != nil && len (hd rl) > 3 &&
+			(hd rl)[len (hd rl) - 2:] == "XP")
+			hasxp = 1;
+	if(mode == RESULTS && hasxp)
+		bits |= 2;
+	dismissresults(g);
+	if(g.battle == nil && mode == EXPLORE)
+		bits |= 4;
+	return bits;
 }
 
 fxClearTest(): int
@@ -2863,6 +3006,10 @@ redraw(fd: ref Sys->FD, b: ref Draw9->Batch, g: ref Game->State, w, h: int)
 		screenmod->drawEnd(b,
 			screenmod->endLayout(w, h, listlenstr(endlines)),
 			endtitle, endlines);
+	else if(mode == RESULTS)
+		screenmod->drawEnd(b,
+			screenmod->endLayout(w, h, listlenstr(resultlines)),
+			resulttitle, resultlines);
 	else if(mode == LEVELUP){
 		if(levelmember >= 0 && levelmember < len g.run.party &&
 			g.run.party[levelmember] != nil &&

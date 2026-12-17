@@ -659,12 +659,21 @@ partyLayout(w, h, members: int): ref PartyLayout
 	for(i = 0; i < 5; i++)
 		stats[i] = rect(body.x, body.y + 64 + i*30, sw, 28);
 	bh := 20;
-	hpbar := rect(body.x, body.y + body.h - 74, sw, bh);
-	mpbar := rect(body.x, body.y + body.h - 50, sw, bh);
-	ppbar := rect(body.x, body.y + body.h - 26, sw, bh);
+	hpbar := rect(body.x, body.y + 322, sw, bh);
+	mpbar := rect(body.x, body.y + 346, sw, bh);
+	ppbar := rect(body.x, body.y + 370, sw, bh);
 	abilities := rect(body.x + sw + 10, body.y, body.w - sw - 10, body.h);
 	return ref PartyLayout(w, h, rect(0, 0, w, hh), body, tabs, tab,
 		stats, hpbar, mpbar, ppbar, abilities);
+}
+
+skilllisted(c: ref Rules->Character, ab: ref Rules->Ability): int
+{
+	if(ab.requires == nil && c.innate != ab.id)
+		return 0;
+	if(ab.owner != "" && !rulesmod->classmatch(ab.owner, c.calling))
+		return 0;
+	return 1;
 }
 
 drawBar(b: ref d9->Batch, r: Rect, cur, max: int, col: int, label: string)
@@ -763,7 +772,7 @@ drawParty(b: ref d9->Batch, l: ref PartyLayout,
 	for(al := cat.abilities; al != nil &&
 		y < l.abilities.y + l.abilities.h - 24; al = tl al){
 		ab := hd al;
-		if(ab.requires == nil && c.innate != ab.id)
+		if(!skilllisted(c, ab))
 			continue;
 		costtag := ab.class;
 		if(ab.cost > 0){
