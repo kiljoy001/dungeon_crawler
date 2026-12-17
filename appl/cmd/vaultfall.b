@@ -68,6 +68,7 @@ fxtag: string;
 fxability: string;
 fxenemies: int;
 fxdmg: int;
+fxparty: int;
 sfxseq: int;
 sfxtag: string;
 battleover: int;
@@ -2174,9 +2175,27 @@ battleTap(g: ref Game->State, x, y, w, h: int)
 		if(prevactor >= 0 && prevactor < len g.battle.units &&
 			g.battle.units[prevactor] != nil){
 			if(g.battle.units[prevactor].side == Battle->PARTY){
+				# Which member acted, so the view can swing
+				# that member's weapon on the battle stage.
+				fxparty = 0;
+				for(ui := 0; ui < prevactor; ui++)
+					if(g.battle.units[ui] != nil &&
+						g.battle.units[ui].side == Battle->PARTY)
+						fxparty++;
 				if(prevcmd == Battle->MAGIC ||
 					prevcmd == Battle->PSYCHO)
 					fxability = prevability;
+				else if(prevcmd == Battle->ATTACK){
+					# A weapon swing reads by its family:
+					# send it so the view can slash, thrust,
+					# smash or cast as the weapon demands.
+					au := g.battle.units[prevactor];
+					if(au != nil && au.c != nil){
+						wit := data->finditem(cat, au.c.weapon);
+						if(wit != nil)
+							fxability = battlemod->weapontype(wit);
+					}
+				}
 			}else{
 				for(al := g.battle.log; al != nil && al != prevlog;
 					al = tl al){
@@ -2667,6 +2686,7 @@ clearfx()
 	fxability = "";
 	fxenemies = 0;
 	fxdmg = 0;
+	fxparty = -1;
 }
 
 resultsTest(g: ref Game->State, w, h: int): int
@@ -2771,6 +2791,9 @@ writebattlescene(g: ref Game->State)
 		kind += ":" + fxtag + ":" + string fxseq + ":" + string fxenemies + ":" + string fxdmg;
 		if(fxability != "")
 			kind += ":" + fxability;
+		else
+			kind += ":";
+		kind += ":" + string fxparty;
 	}
 	# The party stands on the battle stage too (backs to the
 	# camera, Phantasy Star style): send living members' callings.
