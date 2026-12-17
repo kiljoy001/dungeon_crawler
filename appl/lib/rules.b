@@ -278,6 +278,19 @@ tickeffects(c: ref Character): int
 	return total;
 }
 
+backlash(c: ref Character): int
+{
+	total := 0;
+	if(c == nil)
+		return 0;
+	for(el := c.effects; el != nil; el = tl el){
+		a := hd el;
+		if(a.kind == BACKFIRE)
+			total += a.magnitude;
+	}
+	return total;
+}
+
 expireeffects(c: ref Character)
 {
 	if(c == nil)

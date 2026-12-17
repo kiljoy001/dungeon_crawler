@@ -586,6 +586,8 @@ applyeffect(st: ref State, actor: int, target: int, ab: ref Rules->Ability): lis
 	e := datamod->findeffect(st.cat, ab.effect);
 	if(e == nil)
 		return nil;
+	if(e.kind == Rules->DRAIN)
+		return nil;	# instant, handled with the damage
 	statv := 0;
 	i := rulesmod->statindex(ab.stat);
 	if(i >= 0)
@@ -663,6 +665,23 @@ damagetop(st: ref State, actor: int, target: int, ab: ref Rules->Ability,
 		ce := ev(EVMESSAGE, actor, target, 0, "critical hit");
 		logev(st, ce);
 		out = appendel(out, ce :: nil);
+	}
+	# A draining art feeds the caster what it took.
+	if(ab.effect != ""){
+		de := datamod->findeffect(st.cat, ab.effect);
+		if(de != nil && de.kind == Rules->DRAIN){
+			mhp := rulesmod->charmaxhp(a.c);
+			before := a.c.hp;
+			a.c.hp += dmg;
+			if(a.c.hp > mhp)
+				a.c.hp = mhp;
+			if(a.c.hp > before){
+				evh := ev(EVHEAL, actor, actor,
+					a.c.hp - before, a.c.name + " drains");
+				logev(st, evh);
+				out = appendel(out, evh :: nil);
+			}
+		}
 	}
 	if(t.c.hp <= 0){
 		rulesmod->cleareffects(t.c);
@@ -761,6 +780,30 @@ maybeknockout(st: ref State, actor: int): list of ref Event
 }
 
 resolve(st: ref State, actor: int, a: ref Action): list of ref Event
+{
+	out := resolve0(st, actor, a);
+	# A backlashed unit pays for acting, whatever it did.
+	if(actor >= 0 && actor < len st.units &&
+		st.units[actor] != nil && st.units[actor].c.hp > 0){
+		dmg := rulesmod->backlash(st.units[actor].c);
+		if(dmg > 0){
+			u := st.units[actor];
+			u.c.hp = max(0, u.c.hp - dmg);
+			e := ev(EVDAMAGE, actor, actor, dmg, "backlash");
+			logev(st, e);
+			out = appendel(out, e :: nil);
+			if(u.c.hp <= 0){
+				rulesmod->cleareffects(u.c);
+				e = ev(EVDOWN, actor, actor, 0, u.c.name);
+				logev(st, e);
+				out = appendel(out, e :: nil);
+			}
+		}
+	}
+	return out;
+}
+
+resolve0(st: ref State, actor: int, a: ref Action): list of ref Event
 {
 	u := st.units[actor];
 	case a.kind {

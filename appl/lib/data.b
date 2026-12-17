@@ -192,6 +192,8 @@ parseeffect(e: ref Vtab->Entry): ref Rules->Effect
 	"dot" =>	kind = Rules->DOT;
 	"skip" =>	kind = Rules->SKIP;
 	"ward" =>	kind = Rules->WARD;
+	"drain" =>	kind = Rules->DRAIN;
+	"backfire" =>	kind = Rules->BACKFIRE;
 	}
 	return ref Rules->Effect(vtab->get(e, "id"), vtab->get(e, "name"),
 		kind, vtab->get(e, "stat"),

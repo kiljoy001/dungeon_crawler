@@ -209,10 +209,10 @@ init(nil: ref Draw->Context, nil: list of string)
 		t.assert(hasstr(kitof("Arcwright",
 			Rules->Stats(12, 16, 20, 22, 30), "ember-lance"), "immolate"),
 			"immolate opens at intelligence 30");
-		t.assert(!hasstr(br, "requiem"), "requiem locked at first");
-		t.assert(hasstr(kitof("Cantor",
-			Rules->Stats(12, 18, 22, 34, 14), "dread-note"), "requiem"),
-			"requiem opens at charisma 34");
+		t.assert(!hasstr(kitof("Cantor",
+			Rules->Stats(12, 18, 22, 22, 14), "dread-note"), "requiem"),
+			"requiem locked below charisma 26");
+		t.assert(hasstr(br, "requiem"), "requiem opens at charisma 26");
 		t.assert(!hasstr(wk, "last-stand"), "last-stand locked at first");
 		t.assert(hasstr(kitof("Warden",
 			Rules->Stats(30, 16, 26, 14, 14), "cleave"), "last-stand"),

@@ -9,7 +9,7 @@ Rules: module
 	STATS: con 5;
 
 	# Effect kinds.
-	STAT, DOT, SKIP, WARD: con iota;
+	STAT, DOT, SKIP, WARD, DRAIN, BACKFIRE: con iota;
 
 	Stats: adt
 	{
@@ -100,6 +100,7 @@ Rules: module
 
 	addeffect:	fn(c: ref Character, e: ref Effect);
 	tickeffects:	fn(c: ref Character): int;	# DOT damage this turn
+	backlash:	fn(c: ref Character): int;	# act-and-pay damage owed
 	expireeffects:	fn(c: ref Character);		# at end of turn
 	cleareffects:	fn(c: ref Character);
 	haseffect:	fn(c: ref Character, id: string): int;

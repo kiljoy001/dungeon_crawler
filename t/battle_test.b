@@ -146,6 +146,46 @@ init(nil: ref Draw->Context, nil: list of string)
 	t.assert(ev != nil, "psycho events");
 	t.assert(st.units[0].c.psycho < pp0, "psycho cost paid");
 
+	# Cantor as mesmer: the siphon drains life into the
+	# singer, backlash punishes the hexed for acting, and
+	# enervation saps the target's presence.
+	mm := array[1] of ref Member;
+	mm[0] = ref Member(rules->newcharacter("Bell", "Cantor",
+		Rules->Stats(14, 18, 20, 28, 14), "dread-note"),
+		"dread-note" :: "hollow-chime" :: "requiem" ::
+		"sanctuary-bell" :: nil);
+	ee := array[1] of ref Data->Enemy;
+	ee[0] = data->findenemy(cat, "grout-rat");
+	st = battle->start(mm, ee, cat, bag(0), rng->new(big 21));
+	st.units[0].c.hp = 5;
+	ehp := st.units[1].c.hp;
+	a = ref Action(PSYCHO, "hollow-chime", "", 1);
+	t.assert(battle->valid(st, a) == nil, "siphon valid");
+	ev = battle->act(st, a);
+	t.assert(st.units[1].c.hp < ehp, "siphon damages the target");
+	t.assert(st.units[0].c.hp > 5, "siphon feeds the singer");
+
+	st = battle->start(mm, ee, cat, bag(0), rng->new(big 22));
+	a = ref Action(PSYCHO, "requiem", "", 1);
+	t.assert(battle->valid(st, a) == nil, "backlash valid");
+	ev = battle->act(st, a);
+	t.asserteq(rules->haseffect(st.units[1].c, "backlash"), 1,
+		"backlash hex applied");
+	ehp = st.units[1].c.hp;
+	ev = battle->enemyact(st);
+	t.assert(st.units[1].c.hp < ehp, "backlash punishes acting");
+
+	st = battle->start(mm, ee, cat, bag(0), rng->new(big 23));
+	cha := rules->statindex("charisma");
+	cha0 := rules->effective_stat(st.units[1].c, cha);
+	a = ref Action(PSYCHO, "sanctuary-bell", "", 1);
+	t.assert(battle->valid(st, a) == nil, "enervation valid");
+	ev = battle->act(st, a);
+	t.asserteq(rules->haseffect(st.units[1].c, "enervate"), 1,
+		"enervation applied");
+	t.assert(rules->effective_stat(st.units[1].c, cha) < cha0,
+		"enervation saps presence");
+
 	# Item use heals and consumes a stack.
 	(w4, en4) := onerat(7);
 	st = battle->start(w4, en4, cat, bag(2), rng->new(big 7));
