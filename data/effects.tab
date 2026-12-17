@@ -89,6 +89,16 @@ id=enervate
 	chance=85
 	text="Presence is reduced; psycho arts weaken."
 
+id=maimed
+	name=Maimed
+	kind=stat
+	stat=
+	delta=0
+	magnitude=6
+	turns=4
+	chance=100
+	text="Wounds run deep; maximum health is reduced."
+
 id=knockout
 	name=Knocked out
 	kind=skip

@@ -182,7 +182,14 @@ charmaxhp(c: ref Character): int
 {
 	if(c == nil)
 		return 1;
-	return maxhp(permanentstats(c));
+	cap := maxhp(permanentstats(c));
+	# A maim cuts the cap itself while it lasts.
+	for(el := c.effects; el != nil; el = tl el)
+		if((hd el).id == "maimed")
+			cap -= (hd el).magnitude;
+	if(cap < 1)
+		cap = 1;
+	return cap;
 }
 
 charmaxmagic(c: ref Character): int

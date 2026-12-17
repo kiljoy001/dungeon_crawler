@@ -186,6 +186,40 @@ init(nil: ref Draw->Context, nil: list of string)
 	t.assert(rules->effective_stat(st.units[1].c, cha) < cha0,
 		"enervation saps presence");
 
+	# Weapon families carry status chances: blades bleed,
+	# blunt stuns, axes maim (hp cap), fire burns.
+	(fid, fch) := battle->weaponstatus(data->finditem(cat, "iron-sword"));
+	t.assertseq(fid, "bleed", "blade bleeds");
+	(fid, fch) = battle->weaponstatus(data->finditem(cat, "war-maul"));
+	t.assertseq(fid, "dazed", "blunt stuns");
+	(fid, fch) = battle->weaponstatus(data->finditem(cat, "war-axe"));
+	t.assertseq(fid, "maimed", "axe maims");
+	(fid, fch) = battle->weaponstatus(data->finditem(cat, "ember-staff"));
+	t.assertseq(fid, "sear", "fire burns");
+	t.assert(fch > 0 && fch < 50, "status is a chance, not a promise");
+	(fid, fch) = battle->weaponstatus(data->finditem(cat, "vault-spear"));
+	t.assertseq(fid, "", "spear carries no status");
+
+	# A maim lowers the health cap while it lasts.
+	mc := rules->newcharacter("Maim", "Warden",
+		Rules->Stats(20, 14, 24, 10, 10), "cleave");
+	full := rules->charmaxhp(mc);
+	rules->addeffect(mc, data->findeffect(cat, "maimed"));
+	t.assert(rules->charmaxhp(mc) < full, "maim cuts the hp cap");
+
+	# And a blade really can open a bleed in a fight.
+	bled := 0;
+	for(s2 := 0; s2 < 12 && !bled; s2++){
+		(w8, en8) := oneringer(300 + s2);
+		st = battle->start(w8, en8, cat, bag(0), rng->new(big (300 + s2)));
+		st.units[0].c.weapon = "iron-sword";
+		st.units[1].c.hp = 200;
+		battle->act(st, ref Action(ATTACK, "", "", 1));
+		if(rules->haseffect(st.units[1].c, "bleed"))
+			bled = 1;
+	}
+	t.asserteq(bled, 1, "blade opens a bleed");
+
 	# Item use heals and consumes a stack.
 	(w4, en4) := onerat(7);
 	st = battle->start(w4, en4, cat, bag(2), rng->new(big 7));

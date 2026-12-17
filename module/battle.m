@@ -68,6 +68,7 @@ Battle: module
 	bagremove:	fn(b: ref Bag, id: string): int;
 
 	weapontype:	fn(it: ref Rules->Item): string;
+	weaponstatus:	fn(it: ref Rules->Item): (string, int);
 	proficient:	fn(c: ref Rules->Character, it: ref Rules->Item): int;
 	basicability:	fn(st: ref State, c: ref Rules->Character): ref Rules->Ability;
 	start:	fn(party: array of ref Member, enemies: array of ref Data->Enemy,

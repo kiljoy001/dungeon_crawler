@@ -512,6 +512,58 @@ weapontype(it: ref Rules->Item): string
 	return it.wtype;
 }
 
+# What a weapon leaves behind, and how often: blades open
+# bleeding, blunt force stuns, axes maim the health cap,
+# and fire weapons burn.  (effect id, percent chance)
+weaponstatus(it: ref Rules->Item): (string, int)
+{
+	if(it == nil)
+		return ("", 0);
+	if(it.id == "ember-staff" || it.id == "cinder-orb")
+		return ("sear", 25);
+	case weapontype(it) {
+	"blade" or "rapier" or "scalpel" or "knives" =>
+		return ("bleed", 25);
+	"maul" =>
+		return ("dazed", 15);
+	"axe" =>
+		return ("maimed", 20);
+	}
+	return ("", 0);
+}
+
+# Roll the attack's family status after a hit: basic swings
+# use the weapon, named fire arts can set a burn alight.
+weaponproc(st: ref State, actor, target: int,
+	ab: ref Rules->Ability): list of ref Event
+{
+	if(ab == nil || actor < 0 || actor >= len st.units ||
+		target < 0 || target >= len st.units)
+		return nil;
+	eid := "";
+	chance := 0;
+	if(ab.id == ""){
+		it := datamod->finditem(st.cat, st.units[actor].c.weapon);
+		(eid, chance) = weaponstatus(it);
+	}else if(ab.id == "ember-lance" || ab.id == "cinder-burst" ||
+		ab.id == "soulfire-ruin"){
+		eid = "sear";
+		chance = 30;
+	}
+	if(eid == "" || haseffectid(st.units[target].c, eid))
+		return nil;
+	if(rngmod->range(st.rng, 100) >= chance)
+		return nil;
+	tmp := ref Rules->Ability("", "", ab.class, ab.stat, "one",
+		eid, "", 0, 0, 0, 100, nil, "", "battle");
+	out := applyeffect(st, actor, target, tmp);
+	# A fresh maim clamps health to the cut cap at once.
+	tc := st.units[target].c;
+	if(eid == "maimed" && tc.hp > rulesmod->charmaxhp(tc))
+		tc.hp = rulesmod->charmaxhp(tc);
+	return out;
+}
+
 classis(c: ref Rules->Character, id: string): int
 {
 	return c != nil && rulesmod->classmatch(id, c.calling);
@@ -688,8 +740,10 @@ damagetop(st: ref State, actor: int, target: int, ab: ref Rules->Ability,
 		e = ev(EVDOWN, actor, target, 0, t.c.name);
 		logev(st, e);
 		out = appendel(out, e :: nil);
-	}else
+	}else{
 		out = appendel(out, applyeffect(st, actor, target, ab));
+		out = appendel(out, weaponproc(st, actor, target, ab));
+	}
 	return out;
 }
 
