@@ -81,6 +81,18 @@ init(nil: ref Draw->Context, nil: list of string)
 			"the way down is reachable");
 		t.assert(reaches(rows, vis, 'X'),
 			"the waystone is reachable");
+		# Deep floors sprawl like the old towers: two stairs
+		# down, both reachable, so the descent loops.
+		if(f.depth >= 7 && countc(f.map, 'B') == 0){
+			t.assert(countc(f.map, '>') >= 2,
+				"deep floors have two stairs down");
+			allreach := 1;
+			for(y := 0; y < len rows; y++)
+				for(x := 0; x < len rows[y]; x++)
+					if(rows[y][x] == '>' && !vis[y * f.width + x])
+						allreach = 0;
+			t.assert(allreach, "both deep stairs reachable");
+		}
 		if(d == 0)
 			firstw = f.width;
 		deepw = f.width;

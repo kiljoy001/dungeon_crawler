@@ -282,6 +282,13 @@ nethackmap(w, h, depth, hasFixed, hasBoss, seed: int): string
 	else
 		grid[rcy[nrooms - 1]][rcx[nrooms - 1]] = byte '>';
 
+	# Deep floors (depth 7 and down) sprawl like the old
+	# towers: a second stair in the room before last, so
+	# the descent loops back on itself.  Later feature
+	# placement only takes '.' cells, so it stays a stair.
+	if(depth >= 7 && !hasBoss && nrooms >= 5)
+		grid[rcy[nrooms - 2]][rcx[nrooms - 2]] = byte '>';
+
 	# Place Waystone Exit (X) in a middle room
 	exi := nrooms / 2;
 	if(exi == 0) exi = 1;
