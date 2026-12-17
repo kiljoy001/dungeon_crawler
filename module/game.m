@@ -9,6 +9,7 @@ Game: module
 		cat: ref Data->Catalog;
 		run: ref Save->Run;
 		walk: ref Explore->Walk;
+		returnwalk: ref Explore->Walk;
 		rng: ref Rng->State;
 		battle: ref Battle->State;
 		flow: ref Flow->State;
@@ -38,6 +39,9 @@ Game: module
 	chest:	fn(g: ref State, item: string): string;
 	buy:	fn(g: ref State, item: string): string;
 	sell:	fn(g: ref State, item: string): string;
+	shoptrade:	fn(cat: ref Data->Catalog, item: string): string;
+	enterinterior:	fn(g: ref State, kind: string): string;
+	leaveinterior:	fn(g: ref State): string;
 	expedition:	fn(g: ref State): string;
 	returnTrail:	fn(g: ref State, complete: int): string;
 	entertown:	fn(g: ref State): string;

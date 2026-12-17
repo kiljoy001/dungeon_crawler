@@ -129,6 +129,14 @@ init(nil: ref Draw->Context, nil: list of string)
 					"the climb lands at the other ladder");
 			}
 		}
+		# A camp trader sets up in the deep floors: a shop
+		# room inside the dungeon itself.
+		if(f.depth >= 6 && countc(f.map, 'B') == 0){
+			t.assert(countc(f.map, 'S') == 1,
+				"deep floors have a camp trader");
+			t.assert(reaches(rows, vis, 'S'),
+				"the camp trader is reachable");
+		}
 		if(countc(f.map, 'P') >= 1){
 			sawportal = 1;
 			t.assert(reaches(rows, vis, 'P'),

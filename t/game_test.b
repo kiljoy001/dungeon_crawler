@@ -472,6 +472,28 @@ init(nil: ref Draw->Context, nil: list of string)
 		t.assert(game->rest(gth) != nil, "rest needs gold");
 		t.asserteq(c.hp, 1, "failed rest leaves hp");
 
+		# Shops specialize (no one shop sells everything), and
+		# each is a small room you walk into, even in a dungeon.
+		t.assertseq(game->shoptrade(cat, "iron-shard"), "smith",
+			"weapons belong to the smith");
+		t.assertseq(game->shoptrade(cat, "salve"), "relief",
+			"cures belong to the relief stall");
+		covered := 1;
+		for(il := cat.items; il != nil; il = tl il){
+			it := hd il;
+			if(it.price > 0 && !it.generated &&
+			   game->shoptrade(cat, it.id) == "")
+				covered = 0;
+		}
+		t.assert(covered, "every sold item has a trade");
+		t.assert(game->enterinterior(gth, "smith") == nil,
+			"enter the smithy");
+		t.assertseq(gth.walk.f.id, "shop-smith", "inside the smithy");
+		t.assert(gth.returnwalk != nil, "the way back is kept");
+		t.assert(game->leaveinterior(gth) == nil, "leave the smithy");
+		t.assertseq(gth.walk.f.id, "town", "back in town");
+		t.assert(gth.returnwalk == nil, "return spent");
+
 		# Town saves reload as the town floor.
 		t.assert(game->save(gth, dir) == nil, "save in town");
 		(gtl, etl) := game->loadrun(cat, dir);

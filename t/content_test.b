@@ -41,7 +41,7 @@ init(nil: ref Draw->Context, nil: list of string)
 	# Content floor: the tables must be a playable set, not stubs.
 	t.assert(len cat.abilities >= 8, "at least eight abilities");
 	t.assert(len cat.enemies >= 6, "at least six enemies");
-	t.assert(len cat.floors == 3, "three floors");
+	t.assert(len cat.floors == 7, "seven floors (3 dungeon + 4 shop interiors)");
 	t.assert(len cat.encounters >= 2, "at least two fixed encounters");
 
 	# Ability classes, targets, costs and effects are coherent.
@@ -84,19 +84,22 @@ init(nil: ref Draw->Context, nil: list of string)
 	if(boss != nil)
 		t.assert(boss.xp > 40, "boss xp stands out");
 
-	# Floor progression and encounter groups.
+	# Floor progression and encounter groups.  Shop interiors
+	# (depth 0) are calm rooms: no encounters by design.
 	for(fl := cat.floors; fl != nil; fl = tl fl){
 		f := hd fl;
-		t.assert(f.depth > 0 && f.width > 1 && f.height > 1, "floor "+f.id);
-		t.assert(f.encounters != nil, "floor encounters "+f.id);
-		for(tl2 := f.encounters; tl2 != nil; tl2 = tl tl2){
-			(eid, weight) := hd tl2;
-			t.assert(weight > 0 && data->findenemy(cat, eid) != nil,
-				"floor encounter "+f.id);
+		t.assert(f.width > 1 && f.height > 1, "floor "+f.id);
+		if(f.depth > 0){
+			t.assert(f.encounters != nil, "floor encounters "+f.id);
+			for(tl2 := f.encounters; tl2 != nil; tl2 = tl tl2){
+				(eid, weight) := hd tl2;
+				t.assert(weight > 0 && data->findenemy(cat, eid) != nil,
+					"floor encounter "+f.id);
+			}
+			if(f.fixedgroup != "")
+				t.assert(data->findencounter(cat, f.fixedgroup) != nil,
+					"floor fixed "+f.id);
 		}
-		if(f.fixedgroup != "")
-			t.assert(data->findencounter(cat, f.fixedgroup) != nil,
-				"floor fixed "+f.id);
 	}
 	for(xl := cat.encounters; xl != nil; xl = tl xl){
 		x := hd xl;

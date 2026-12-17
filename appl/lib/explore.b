@@ -341,7 +341,7 @@ doorkind(c: int): int
 	case c {
 	'H' =>	return TOWN;
 	'X' =>	return EXIT;
-	'S' =>	return SHOP;
+	'S' or 'W' or 'A' =>	return SHOP;
 	'R' =>	return REST;
 	'G' =>	return GATE;
 	}

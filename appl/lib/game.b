@@ -450,6 +450,19 @@ nethackmap(w, h, depth, hasFixed, hasBoss, seed: int): string
 		}
 	}
 
+	# A camp trader sets up shop inside the dungeon: always
+	# in the deep floors (depth 6 and down), often from 3.
+	# The stall is a room of its own when you step in.
+	if(depth >= 3 && !hasBoss &&
+	   (depth >= 6 || rngmod->range(r, 100) < 55)){
+		for(i := nrooms - 2; i >= 1; i--){
+			if(grid[rcy[i]][rcx[i]] == byte '.'){
+				grid[rcy[i]][rcx[i]] = byte 'S';
+				break;
+			}
+		}
+	}
+
 	# Place 2..6 hidden Wizardry Traps ('^') in corridors & rooms away from start (E)
 	maxTraps := 2 + depth / 2 + (w - 15) / 4;
 	if(maxTraps > 6)
@@ -633,7 +646,7 @@ loadrun(cat: ref Data->Catalog, dir: string): (ref State, string)
 			run.steps, run.calmsteps);
 	if(walk == nil)
 		return (nil, "game: bad floor state");
-	return (ref State(cat, run, walk, rng, nil, nil, nil, nil), nil);
+	return (ref State(cat, run, walk, nil, rng, nil, nil, nil, nil), nil);
 }
 
 appendstr(l: list of string, s: string): list of string
@@ -749,7 +762,7 @@ newrunwith(cat: ref Data->Catalog, seed: big,
 	run := ref Save->Run(seed, rngmod->save(rng), 0, fl.id,
 		walk.x, walk.y, walk.facing, walk.steps, walk.calm, 0, 0, 0,
 		big 0, party, bag, walk.state :: nil, nil, nil);
-	return (ref State(cat, run, walk, rng, nil, nil, nil, nil), nil);
+	return (ref State(cat, run, walk, nil, rng, nil, nil, nil, nil), nil);
 }
 
 bagid(bag: list of (string, int), index: int): string
@@ -1666,6 +1679,57 @@ buy(g: ref State, item: string): string
 		return "game: not enough gold";
 	g.run.gold -= it.price;
 	g.run.bag = bagadd(g.run.bag, item, 1);
+	return nil;
+}
+
+# No one shop sells everything: each trade owns its shelf.
+# smith: weapons and armor.  relief: cures and holy trinkets.
+# goods: everything else.  (A camp trader stocks relief only.)
+shoptrade(cat: ref Data->Catalog, item: string): string
+{
+	if(cat == nil)
+		return "";
+	it := datamod->finditem(cat, item);
+	if(it == nil)
+		return "";
+	if(it.slot == "weapon" || it.slot == "armor" ||
+	   it.slot == "helm" || it.slot == "boots" ||
+	   it.slot == "gloves")
+		return "smith";
+	if(it.use != "" || it.slot == "amulet" ||
+	   it.slot == "ring" || it.slot == "charm")
+		return "relief";
+	return "goods";
+}
+
+# A building is a small floor you navigate, not a menu:
+# entering swaps the walk for the shop interior and keeps
+# the street (or the dungeon) to come back to.
+enterinterior(g: ref State, kind: string): string
+{
+	inits();
+	if(g == nil || g.run == nil || g.cat == nil)
+		return "game: no run";
+	f := datamod->findfloor(g.cat, "shop-" + kind);
+	if(f == nil)
+		return "game: no such shop";
+	w := exploremod->new(tofloor(f));
+	if(w == nil)
+		return "game: cannot enter shop";
+	g.returnwalk = g.walk;
+	g.walk = w;
+	sync(g);
+	return nil;
+}
+
+leaveinterior(g: ref State): string
+{
+	inits();
+	if(g == nil || g.returnwalk == nil)
+		return "game: not in a shop";
+	g.walk = g.returnwalk;
+	g.returnwalk = nil;
+	sync(g);
 	return nil;
 }
 

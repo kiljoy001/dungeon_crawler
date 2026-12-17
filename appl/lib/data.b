@@ -793,7 +793,7 @@ checktown(t: ref Town): string
 		for(x = 0; x < len row; x++){
 			case row[x] {
 			'E' =>	e++;
-			'S' =>	shop++;
+			'S' or 'W' or 'A' =>	shop++;
 			'R' =>	rest++;
 			'G' =>	gate++;
 			'#' or '.' =>
@@ -804,8 +804,8 @@ checktown(t: ref Town): string
 		}
 		y++;
 	}
-	if(e != 1 || shop != 1 || rest != 1 || gate != 1)
-		return "town: needs one E, S, R and G";
+	if(e != 1 || shop < 1 || rest != 1 || gate != 1)
+		return "town: needs one E, at least one shop (S/W/A), one R and one G";
 	# Reachability from the entrance.
 	start = -1;
 	for(y = 0; y < nr && start < 0; y++){
@@ -1269,7 +1269,7 @@ check(cat: ref Catalog): string
 				'T' =>	t++;
 				'>' =>	stairs++;
 				'B' =>	boss++;
-				'#' or '.' or '+' or '!' or '~' or 'H' or 'X' or 'C' =>
+				'#' or '.' or '+' or '!' or '~' or 'H' or 'X' or 'C' or 'S' =>
 					;
 				* =>
 					return "floor "+f.id+": bad map character";
@@ -1285,7 +1285,7 @@ check(cat: ref Catalog): string
 			if(findenemy(cat, f.boss) == nil &&
 				findencounter(cat, f.boss) == nil)
 				return "floor "+f.id+": unknown boss "+f.boss;
-		}else if(stairs != 1)
+		}else if(stairs != 1 && f.depth > 0)
 			return "floor "+f.id+": needs one stairs down";
 		if(f.fixedgroup != "" && findencounter(cat, f.fixedgroup) == nil)
 			return "floor "+f.id+": unknown fixed group "+f.fixedgroup;

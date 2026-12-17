@@ -93,6 +93,7 @@ levelmember: int;
 endtitle: string;
 endlines: list of string;
 townsel: int;
+towntrade: string;	# which shop's shelf the town screen shows
 townmsg: string;
 lastnotice: string;
 bagmsg: string;
@@ -1092,6 +1093,14 @@ inspectat(g: ref Game->State)
 		x < len g.walk.rows[y] && g.walk.rows[y][x] == 'E' &&
 		g.walk.f.id != "town"){
 		startrumor(g);
+	}else if(y >= 0 && y < len g.walk.rows && x >= 0 &&
+		x < len g.walk.rows[y] &&
+		(g.walk.rows[y][x] == 'S' || g.walk.rows[y][x] == 'W' ||
+		 g.walk.rows[y][x] == 'A')){
+		# A shop door (town or dungeon stall): walk into the
+		# room; at the counter inside, open its shelf.
+		shopdoor(g);
+		return;
 	}else if(g.walk.f.id == "town"){
 		if(y >= 0 && y < len g.walk.rows && x >= 0 && x < len g.walk.rows[y]){
 			tc := g.walk.rows[y][x];
@@ -1106,11 +1115,6 @@ inspectat(g: ref Game->State)
 					playsfx("rest", g.walk);
 					game->save(g, savepath);
 				}
-				return;
-			}
-			if(tc == 'S'){
-				townsel = 0;
-				pushscreen(TOWN);
 				return;
 			}
 		}
@@ -1793,8 +1797,7 @@ handlestep(g: ref Game->State, step: ref Explore->Step)
 		else
 			logmsg(e);
 	}else if(step.kind == Explore->SHOP){
-		townsel = 0;
-		pushscreen(TOWN);
+		shopdoor(g);
 	}else if(step.kind == Explore->REST){
 		e := game->rest(g);
 		if(e != nil){
@@ -1826,6 +1829,16 @@ handlestep(g: ref Game->State, step: ref Explore->Step)
 		mapdirty = 1;
 	}else if(step.kind == Explore->GATE){
 		setout(g);
+	}else if(step.kind == Explore->EXIT && g.returnwalk != nil){
+		e := game->leaveinterior(g);
+		if(e != nil)
+			logmsg(e);
+		else{
+			lastnotice = "BACK OUTSIDE";
+			mode = EXPLORE;
+			screens = nil;
+			mapdirty = 1;
+		}
 	}else if(step.kind == Explore->EXIT){
 		e := game->returnTrail(g, 0);
 		if(e != nil){
@@ -2267,13 +2280,22 @@ levelTap(g: ref Game->State, x, y, w, h: int)
 	}
 }
 
+stockmatch(it: ref Rules->Item): int
+{
+	if(it == nil || it.price <= 0 || it.generated)
+		return 0;
+	if(towntrade == "camp")
+		return it.use != "";
+	return game->shoptrade(cat, it.id) == towntrade;
+}
+
 towncount(): int
 {
 	if(cat == nil)
 		return 0;
 	n := 0;
 	for(l := cat.items; l != nil; l = tl l)
-		if((hd l).price > 0 && (hd l).generated == 0)
+		if(stockmatch(hd l))
 			n++;
 	return n;
 }
@@ -2283,12 +2305,57 @@ townitemat(n: int): string
 	if(cat == nil || n < 0)
 		return "";
 	for(l := cat.items; l != nil; l = tl l)
-		if((hd l).price > 0 && (hd l).generated == 0){
+		if(stockmatch(hd l)){
 			if(n == 0)
 				return (hd l).id;
 			n--;
 		}
 	return "";
+}
+
+tradename(trade: string): string
+{
+	case trade {
+	"smith" =>	return "The Smithy — weapons & armor";
+	"relief" =>	return "The Relief Stall — cures & charms";
+	"camp" =>	return "Camp Trader — cures for the road down";
+	* =>		return "Threshold Goods — a little of everything else";
+	}
+}
+
+# At a shop door (or the counter inside): inside a shop
+# interior, open its shelf; outside, walk into the room.
+shopdoor(g: ref Game->State)
+{
+	if(g == nil || g.walk == nil || g.walk.f == nil)
+		return;
+	fid := g.walk.f.id;
+	if(len fid > 5 && fid[0:5] == "shop-"){
+		towntrade = fid[5:];
+		townsel = 0;
+		townmsg = tradename(towntrade);
+		pushscreen(TOWN);
+		return;
+	}
+	cell := g.walk.rows[g.walk.y][g.walk.x];
+	trade := "goods";
+	if(cell == 'W')
+		trade = "smith";
+	else if(cell == 'A')
+		trade = "relief";
+	else if(cell == 'S' && fid != "town")
+		trade = "camp";
+	e := game->enterinterior(g, trade);
+	if(e != nil){
+		logmsg(e);
+		return;
+	}
+	towntrade = trade;
+	lastnotice = "INSIDE: " + tradename(trade);
+	logmsg("You step inside.  The counter is the row of stools; the door (X) leaves.");
+	screens = nil;
+	mode = EXPLORE;
+	mapdirty = 1;
 }
 
 gototown(g: ref Game->State)

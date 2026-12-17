@@ -79,7 +79,7 @@ init(nil: ref Draw->Context, nil: list of string)
 	t.asserteq(len cat.effects, 6, "six effects");
 	t.asserteq(len cat.items, 34, "thirty-four items");
 	t.asserteq(len cat.enemies, 14, "fourteen enemies");
-	t.asserteq(len cat.floors, 3, "three floors");
+	t.asserteq(len cat.floors, 7, "seven floors");
 	t.asserteq(len cat.encounters, 2, "two fixed encounters");
 	t.asserteq(len cat.callings, 5, "five callings");
 	t.assert(len cat.names >= 4, "at least four names");
