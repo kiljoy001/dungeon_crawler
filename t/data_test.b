@@ -132,7 +132,7 @@ init(nil: ref Draw->Context, nil: list of string)
 	if(bram != nil)
 		t.assertseq(bram.name, "Bram", "name id maps to text");
 	t.asserteq(len cat.npcs, 8, "eight npcs");
-	t.asserteq(len cat.rumors, 48, "forty-eight rumor templates");
+	t.asserteq(len cat.rumors, 58, "rumor templates with codas");
 	wardennpc := data->npcfor(cat, "upper-stair");
 	t.assert(wardennpc != nil, "npc for upper stair");
 	if(wardennpc != nil)

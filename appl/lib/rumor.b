@@ -284,8 +284,29 @@ fallback(cat: ref Data->Catalog, t: ref Topic, truth: int): string
 	idx := hash(t.name) % n;
 	for(; idx > 0; idx = idx - 1)
 		cands = tl cands;
-	return subst(subst((hd cands).text, "{name}", t.name),
+	text := subst(subst((hd cands).text, "{name}", t.name),
 		"{hint}", t.hint);
+	# Slot assembly, the Qud way: most rumors also draw a
+	# closing sentence from the coda list, chosen by a
+	# different hash so core and coda vary independently.
+	codas: list of ref Data->RumorTemplate;
+	for(l2 := cat.rumors; l2 != nil; l2 = tl l2)
+		if((hd l2).kind == "coda")
+			codas = (hd l2) :: codas;
+	if(codas != nil){
+		m := 0;
+		for(cl2 := codas; cl2 != nil; cl2 = tl cl2)
+			m++;
+		h2 := hash(t.name + t.hint + "coda");
+		if(h2 % 4 != 0){
+			j := h2 % m;
+			for(; j > 0; j--)
+				codas = tl codas;
+			text += "  " + subst((hd codas).text,
+				"{name}", t.name);
+		}
+	}
+	return text;
 }
 
 record(npcid: string, t: ref Topic, truth: int,

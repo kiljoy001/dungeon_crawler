@@ -103,6 +103,40 @@ init(nil: ref Draw->Context, nil: list of string)
 		t.assert(len ch3.relics >= 2, "other seed relics");
 	}
 
+	# Gospel frames vary: the same event (a sealer called
+	# down) is not written in the same words every age.
+	# Strip names, places and years, then count the shapes.
+	{
+		shapes := array[16] of string;
+		distinct := 0;
+		for(seed := big 1; seed <= big 16; seed++){
+			cx := hist->generate(cat, seed);
+			if(cx == nil || cx.sealers == nil)
+				continue;
+			w := hd cx.sealers;
+			if(w == nil || w.gospels == nil)
+				continue;
+			txt := (hd w.gospels).text;
+			# Drop the leading "In <year>," if present.
+			ci := findsub(txt, ",");
+			if(ci >= 0 && ci < 8)
+				txt = txt[ci + 1:];
+			txt = stripall(txt, w.name);
+			txt = stripall(txt, w.burden);
+			txt = stripall(txt, (hd w.gospels).place);
+			n := int seed - 1;
+			shapes[n] = txt;
+			same := 0;
+			for(k := 0; k < n; k++)
+				if(shapes[k] == txt)
+					same = 1;
+			if(!same)
+				distinct++;
+		}
+		t.assert(distinct >= 3,
+			"calling gospel frame varies across ages");
+	}
+
 	# The town entry line names the town, founder, and faction.
 	line := hist->townline(ch);
 	t.assert(len line > 0, "town line");
@@ -295,6 +329,24 @@ rngstate(seed: big): ref Rng->State
 	if(rngmod == nil)
 		rngmod = load Rng Rng->PATH;
 	return rngmod->new(seed);
+}
+
+stripall(s, p: string): string
+{
+	if(len p == 0)
+		return s;
+	out := "";
+	rest := s;
+	for(;;){
+		j := findsub(rest, p);
+		if(j < 0){
+			out += rest;
+			break;
+		}
+		out += rest[0:j] + "X";
+		rest = rest[j + len p:];
+	}
+	return out;
 }
 
 findsub(s, p: string): int

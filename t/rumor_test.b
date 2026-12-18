@@ -98,6 +98,37 @@ init(nil: ref Draw->Context, nil: list of string)
 				"fallback substitutes name");
 		}
 
+	# Coda variety: assembled rumors (core plus a closing
+	# sentence, Qud-style slot assembly) give more shapes
+	# than the four core templates alone can.
+	{
+		names := array[] of {"the chest", "the stair down",
+			"a seal lever", "the boss door",
+			"the deep portal", "the fixed post",
+			"the chest", "a seal lever"};
+		norms := array[len names] of string;
+		distinct := 0;
+		for(i := 0; i < len names; i++){
+			tp := ref Topic(FEATURE, "tid", names[i],
+				"north, a short walk");
+			fb := ru->fallback(cat, tp, 1);
+			j := findsub(fb, names[i]);
+			norm := fb;
+			if(j >= 0)
+				norm = fb[0:j] + "X" +
+					fb[j + len names[i]:];
+			norms[i] = norm;
+			same := 0;
+			for(k := 0; k < i; k++)
+				if(norms[k] == norm)
+					same = 1;
+			if(!same)
+				distinct++;
+		}
+		t.assert(distinct >= 6,
+			"assembled rumors vary beyond core templates");
+	}
+
 	# Different seed still yields a valid choice.
 	(t3, q3) := ru->choose(cat, walk, rngmod->new(big 8));
 	t.assert(t3 != nil, "second seed topic");

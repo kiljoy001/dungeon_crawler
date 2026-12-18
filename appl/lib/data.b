@@ -658,7 +658,7 @@ parserumor(e: ref Vtab->Entry): ref RumorTemplate
 rumorkind(s: string): int
 {
 	case s {
-	"floor" or "feature" or "item" or "enemy" or "stair" or "gold" =>
+	"floor" or "feature" or "item" or "enemy" or "stair" or "gold" or "coda" =>
 		return 1;
 	}
 	return 0;

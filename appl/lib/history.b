@@ -297,26 +297,80 @@ makesealer(cat: ref Data->Catalog, rng: ref Rng->State,
 	# The calling down.
 	seq++;
 	if(prev == nil){
+		text0: string;
+		case rngmod->range(rng, 3) {
+		0 =>
+			text0 = "In " + string year + ", " + name +
+				" came to " + place + " when the deep " +
+				"stood open and no seal held, and the " +
+				"folk above were already dreaming of " +
+				burden + ".";
+		1 =>
+			text0 = "In " + string year + ", the word came " +
+				"up from " + place + " that the deep stood " +
+				"open, and " + name + " answered it, for " +
+				burden + " was already stirring in the " +
+				"dreams of the folk above.";
+		* =>
+			text0 = "In " + string year + ", no seal held " +
+				"at " + place + ", and the folk above " +
+				"dreamed of " + burden + "; so " + name +
+				" went down, and the age turned on " +
+				"that going.";
+		}
 		s.gospels = appendg(s.gospels, ref Gospel(seq, year, place,
-			"In " + string year + ", " + name + " came to " +
-			place + " when the deep stood open and no seal " +
-			"held, and the folk above were already dreaming " +
-			"of " + burden + ".", ""));
+			text0, ""));
 	}else{
+		text0: string;
+		case rngmod->range(rng, 3) {
+		0 =>
+			text0 = "In " + string year + ", " + name +
+				" came down to " + place + " because the " +
+				"seal " + prev.name + " had set on " +
+				prev.burden + " had begun to fail, and " +
+				name + " meant to answer it.";
+		1 =>
+			text0 = "In " + string year + ", the seal of " +
+				prev.name + " on " + prev.burden +
+				" began to fail at " + place + ", and " +
+				name + " came down to answer it before " +
+				"the folk above learned the word fail.";
+		* =>
+			text0 = "In " + string year + ", " + name +
+				" took up the watch at " + place +
+				" where " + prev.name + " had left it, " +
+				"for the old seal on " + prev.burden +
+				" was going the way of all seals.";
+		}
 		s.gospels = appendg(s.gospels, ref Gospel(seq, year, place,
-			"In " + string year + ", " + name + " came down to " +
-			place + " because the seal " + prev.name +
-			" had set on " + prev.burden + " had begun to " +
-			"fail, and " + name + " meant to answer it.", ""));
+			text0, ""));
 	}
 
 	# The stirring.
 	year += 2 + rngmod->range(rng, 8);
 	seq++;
-	s.gospels = appendg(s.gospels, ref Gospel(seq, year, place,
-		"At " + place + ", " + name + " found " +
-		signs(b, rng) + ", and knew " + burden +
-		" was awake under the floor.", ""));
+	{
+		sign := signs(b, rng);
+		text1: string;
+		case rngmod->range(rng, 3) {
+		0 =>
+			text1 = "At " + place + ", " + name +
+				" found " + sign + ", and knew " +
+				burden + " was awake under the floor.";
+		1 =>
+			text1 = "First there was " + sign + " at " +
+				place + ", and " + name + ", who " +
+				"found it, did not need telling what " +
+				"woke under the floor: " + burden + ".";
+		* =>
+			text1 = "At " + place + " the signs came " +
+				"in order: " + sign + ".  " + name +
+				" set a mark by each one, and the " +
+				"marks spelled " + burden + ".";
+		}
+		s.gospels = appendg(s.gospels, ref Gospel(seq, year, place,
+			text1, ""));
+	}
 
 	# The tool, taken up and named.
 	year += 1 + rngmod->range(rng, 5);
@@ -341,7 +395,7 @@ makesealer(cat: ref Data->Catalog, rng: ref Rng->State,
 		year += 3 + rngmod->range(rng, 9);
 		seq++;
 		text := "";
-		case rngmod->range(rng, 5) {
+		case rngmod->range(rng, 7) {
 		0 =>	# a crew raised
 			crew := pickname(cat, rng) + " " +
 				pickfrom(suffixes, rng);
@@ -370,11 +424,25 @@ makesealer(cat: ref Data->Catalog, rng: ref Rng->State,
 				"stair road for " + name + ", and kept " +
 				"the name one generation, until the " +
 				"old name crept back.";
-		* =>	# a worse sign
+		4 =>	# a worse sign
 			text = "Deep in the work at " + place +
 				", " + name + " met " + signs(b, rng) +
 				" a second time, and worked the faster " +
 				"for it, " + works(b, rng) + " by night.";
+		5 =>	# a debt owed upward
+			crew2 := pickname(cat, rng) + " " +
+				pickfrom(suffixes, rng);
+			text = "The " + crew2 + " carried stone " +
+				"for " + name + " at " + place +
+				" and were never paid in full; the " +
+				"debt is still read out in town on " +
+				"quiet nights, to no one who can pay it.";
+		* =>	# a sign misread
+			text = "Once, at " + place + ", " + name +
+				" read the signs wrong and lost a " +
+				"season to sealing an empty room.  " +
+				"The room is on the maps still, " +
+				"marked with a careful hand: nothing.";
 		}
 		s.gospels = appendg(s.gospels,
 			ref Gospel(seq, year, place, text, ""));
@@ -384,24 +452,62 @@ makesealer(cat: ref Data->Catalog, rng: ref Rng->State,
 	# there: that is the relic the world keeps.
 	year += 2 + rngmod->range(rng, 6);
 	seq++;
-	s.gospels = appendg(s.gospels, ref Gospel(seq, year, place,
-		"At " + place + ", " + name + " bound " + burden +
-		" under the floor, and set " + tname +
-		" in the seal to hold it, where it lies still.",
-		tname));
+	{
+		text2: string;
+		case rngmod->range(rng, 3) {
+		0 =>
+			text2 = "At " + place + ", " + name +
+				" bound " + burden + " under the " +
+				"floor, and set " + tname + " in the " +
+				"seal to hold it, where it lies still.";
+		1 =>
+			text2 = "The work ended the way such works " +
+				"end: " + burden + " bound under " +
+				place + ", and " + tname + " set in " +
+				"the seal by " + name + "'s own hand.";
+		* =>
+			text2 = "At " + place + ", " + name +
+				" made the seal and put " + tname +
+				" in it, and spoke the price aloud " +
+				"so the stone would know it: " +
+				burden + ", held.";
+		}
+		s.gospels = appendg(s.gospels, ref Gospel(seq, year, place,
+			text2, tname));
+	}
 	relic := ref Relic(tname, iid, place, flid(cat, place), name,
 		burdenaffix[b], burdenpower(b));
 
 	# The end of the age.
 	year += 20 + rngmod->range(rng, 40);
 	seq++;
+	leak := leakways(b, rng);
 	if(!lastage){
+		text3: string;
+		case rngmod->range(rng, 3) {
+		0 =>
+			text3 = "In " + string year + ", the seal at " +
+				place + " broke: " + leak + ".  " +
+				burden + " got out into the dark, " +
+				"the folk above knew a dark age, and " +
+				name + " died holding the stair.";
+		1 =>
+			text3 = "In " + string year + " it ended " +
+				"the way it began, with a sign no one " +
+				"heeded: " + leak + ".  The seal " +
+				"broke anyway; by the time the folk " +
+				"above named it a dark age, " +
+				burden + " was already out, and " +
+				name + " was dead at the stair foot.";
+		* =>
+			text3 = "In " + string year + ", " + name +
+				" died holding the stair at " + place +
+				", and behind that holding the seal " +
+				"broke: " + leak + ", and " +
+				burden + " went free into the dark.";
+		}
 		s.gospels = appendg(s.gospels, ref Gospel(seq, year, place,
-			"In " + string year + ", the seal at " + place +
-			" broke: " + leakways(b, rng) + ".  " +
-			burden + " got out into the dark, the folk " +
-			"above knew a dark age, and " + name +
-			" died holding the stair.", ""));
+			text3, ""));
 	}else{
 		s.gospels = appendg(s.gospels, ref Gospel(seq, year, place,
 			"In " + string year + ", " + name +
@@ -536,13 +642,23 @@ lead(ch: ref Chronicle, rng: ref Rng->State): (string, string)
 	if(r == nil)
 		r = hd ch.relics;
 	text: string;
-	if(rngmod->range(rng, 2) == 0)
+	case rngmod->range(rng, 4) {
+	0 =>
 		text = "They say the " + r.name + " sleeps in " + r.place +
 			".  No one here can say where on that floor it lies.";
-	else
+	1 =>
 		text = "The " + r.name + " was set in a seal in " +
 			r.place + " before my time.  Bring it home and " +
 			ch.town + " will remember your names.";
+	2 =>
+		text = "Every seal in " + r.place + " had a keeper, " +
+			"and every keeper a tool.  The " + r.name +
+			" is one of them, and it is still down there.";
+	* =>
+		text = "Ask the old maps about " + r.place +
+			".  They go quiet in one spot, and that spot " +
+			"is where the " + r.name + " waits.";
+	}
 	return ("relic:" + r.name, text);
 }
 
