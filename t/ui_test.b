@@ -173,6 +173,23 @@ init(nil: ref Draw->Context, nil: list of string)
 	ui->drawMenu(b, m, M_LOAD);
 	t.assert(len draw9->bytes(b) > 0, "menu draws");
 
+	# A deep portal must say how to take the drop: standing in
+	# the frame, the Look button inspects, so the verb stays
+	# empty and the hint names the action.
+	pf := ref Explore->Floor("portal-ui", "Portal", 1, 5, 4,
+		0, 0, nil, "", nil, "", "#####\n#...#\n#.P.#\n#####", "stone",
+		0, 20, 4, 170, 12, 7, 0);
+	pw := explore->newat(pf, 2, 2);
+	(pverb, nil, psub) := ui->contextInfo(pw);
+	t.assertseq(pverb, "", "standing in a portal keeps the Look button");
+	t.assertseq(psub, "DEEP PORTAL - TAP LOOK OR PRESS E TO DROP",
+		"standing in a portal shows the drop hint");
+	pw = explore->newat(pf, 2, 1);
+	pw.facing = Explore->SOUTH;
+	(pverb, nil, psub) = ui->contextInfo(pw);
+	t.assertseq(pverb, "DROP", "facing a portal offers the drop");
+	t.assertseq(psub, "ENTER PORTAL", "facing a portal names the action");
+
 	# Both screens produce draw9 batches.
 	b = draw9->new(1024, 600);
 	l = ui->exploreLayout(1024, 600, 11, 7);

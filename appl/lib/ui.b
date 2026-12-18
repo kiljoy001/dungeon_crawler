@@ -626,6 +626,11 @@ contextInfo(w: ref Explore->Walk): (string, string, string)
 		w.rows[ny][nx] == '#' || w.rows[ny][nx] == '~';
 	if(w.y >= 0 && w.y < len w.rows && w.x >= 0 && w.x < len w.rows[w.y]){
 		cur := w.rows[w.y][w.x];
+		# Standing in a deep portal: the drop is a choice made
+		# with Look, so no verb (the button stays LOOK and
+		# inspects) and the hint names the action.
+		if(cur == 'P')
+			return ("", "", "DEEP PORTAL - TAP LOOK OR PRESS E TO DROP");
 		if(aheadwall){
 			case cur {
 			'S' => return ("SHOP", "SHOP DOOR - CLICK SHOP OR PRESS W", "ENTER SHOP");
@@ -655,6 +660,8 @@ contextInfo(w: ref Explore->Walk): (string, string, string)
 			return ("DRINK", "FOUNTAIN AHEAD - BLESSING OR CURSE?", "DRINK");
 		if(ac == '>')
 			return ("DOWN", "STAIRS DOWN - CLICK DOWN OR PRESS W", "DESCEND");
+		if(ac == 'P')
+			return ("DROP", "DEEP PORTAL AHEAD - CLICK DROP OR PRESS W", "ENTER PORTAL");
 	}
 	return ("", "", "");
 }

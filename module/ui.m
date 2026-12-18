@@ -70,4 +70,6 @@ Ui: module
 	# Hit-test only; the caller applies the action (Game owns movement).
 	exploreTap:	fn(l: ref Layout, w: ref Explore->Walk,
 			ev: ref Input->Event): ref Action;
+	# The context verb, banner and hint for the party's cell.
+	contextInfo:	fn(w: ref Explore->Walk): (string, string, string);
 };
