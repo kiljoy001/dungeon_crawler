@@ -149,9 +149,11 @@ init(nil: ref Draw->Context, nil: list of string)
 							"shop rumor is the merchant's");
 					# Town NPCs have jobs.  The merchant buys a
 					# carried relic, the keeper rewards a return
-					# and then tells the chronicle in order, the
+					# and then names the next relic out, the
 					# guard trains for gold, and the villager
-					# tells the other version.
+					# gives town knowledge (inn, shops, folk).
+					# Nobody recites the chronicle as small
+					# talk: those lines all start "In 40,".
 					hist = load History History->PATH;
 					t.assert(hist != nil, "history loads for purposes");
 					if(hist != nil){
@@ -191,8 +193,10 @@ init(nil: ref Draw->Context, nil: list of string)
 							t.assert(g.run.gold > gold0,
 								"keeper paid a reward");
 							pt = cmd->purposeTest(g, "threshold-keeper");
-							t.assert(len pt > 0,
-								"keeper then tells the chronicle");
+							t.assert(findsub(pt, "Bring it back to me") >= 0,
+								"keeper then names the next relic out");
+							t.assert(findsub(pt, "In 40") < 0,
+								"keeper does not recite the chronicle");
 							g.run.gold = 100;
 							xp0 := g.run.party[0].c.xp;
 							pt = cmd->purposeTest(g, "town-guard");
@@ -201,8 +205,11 @@ init(nil: ref Draw->Context, nil: list of string)
 							t.assert(g.run.party[0].c.xp > xp0,
 								"training grants xp");
 							pt = cmd->purposeTest(g, "town-villager");
-							t.assert(findsub(pt, "otherwise") >= 0,
-								"villager tells it otherwise");
+							t.assert(findsub(pt, "inn") >= 0 &&
+								findsub(pt, "8 gold") >= 0,
+								"villager gives inn prices, not lore");
+							t.assert(findsub(pt, "In 40") < 0,
+								"villager does not recite the chronicle");
 						}
 					}
 				}

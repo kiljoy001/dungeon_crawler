@@ -776,10 +776,26 @@ npcpurpose(g: ref Game->State, npc: ref Data->NPC): (string, string, int)
 					"turnin:" + r.name, 1);
 			}
 		}
-		n := toldprefix(g, npc.id, "gospel:");
-		(gtopic, gtext) := history->gospelat(ch, n);
-		if(len gtext > 0)
-			return (gtext, gtopic, 1);
+		# Then his talk is work: the next seal relic
+		# still out, named with the floor it sleeps on
+		# and what bringing it back pays.  The chronicle
+		# is for shrines; as small talk it meant
+		# nothing, and every line starts near year 40.
+		for(ll := ch.relics; ll != nil; ll = tl ll){
+			rr := hd ll;
+			if(len rr.itemid > 0 &&
+				!marked(g, "relic", rr.name) &&
+				!rumortold(g, npc.id, "relic:" + rr.name))
+				return ("The " + rr.name + " sleeps in " +
+					rr.place + ".  Bring it back to me " +
+					"and I will pay 40 gold and half " +
+					"its price.", "relic:" + rr.name, 1);
+		}
+		if(!rumortold(g, npc.id, "purpose:gate"))
+			return ("The gate north of the square is the " +
+				"way out.  Rest at the inn east of here " +
+				"before you go, and bring me any seal " +
+				"relic you claim.", "purpose:gate", 1);
 	"town-guard" =>
 		# The watch trains the party for gold.
 		if(g.run.gold >= 15){
@@ -816,12 +832,26 @@ npcpurpose(g: ref Game->State, npc: ref Data->NPC): (string, string, int)
 			}
 		}
 	"town-villager" =>
-		# She tells the other version of the chronicle.
-		n := toldprefix(g, npc.id, "gospel:");
-		(gtopic, gtext) := history->gospelat(ch, n);
-		if(len gtext > 0)
-			return ("They tell it otherwise at the inn: " +
-				gtext, gtopic, 0);
+		# Her talk is town knowledge, each piece once:
+		# the inn, the shops, and who pays for what.
+		n := toldprefix(g, npc.id, "purpose:");
+		if(n == 0)
+			return ("The inn is just east of me.  A bed " +
+				"costs 8 gold and puts the whole party " +
+				"right: health, magic, and nerve, with " +
+				"every curse lifted.", "purpose:inn", 1);
+		if(n == 1)
+			return ("Threshold Goods is west of the " +
+				"square, the Smithy south-west, and the " +
+				"Relief Stall east.  Bramwell by the " +
+				"west shop pays over the odds for a " +
+				"claimed seal relic.", "purpose:shops", 1);
+		if(n == 2)
+			return ("The keeper in the square pays 40 " +
+				"gold and half the price for a returned " +
+				"seal relic.  Watchman Vance at the " +
+				"north gate will drill the party for " +
+				"15 gold.", "purpose:folk", 1);
 	}
 	return ("", "", 1);
 }
