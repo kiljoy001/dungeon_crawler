@@ -23,9 +23,6 @@ include "rumor.m";
 	Record: import ru;
 	FLOOR, FEATURE, ITEM, ENEMY, STAIR, GOLD: import ru;
 
-include "rumor9p.m";
-	r9: Rumor9P;
-
 RumorTest: module {
 	init: fn(ctxt: ref Draw->Context, args: list of string);
 };
@@ -42,9 +39,8 @@ init(nil: ref Draw->Context, nil: list of string)
 	explore = load Explore Explore->PATH;
 	rngmod = load Rng Rng->PATH;
 	ru = load Rumor Rumor->PATH;
-	r9 = load Rumor9P Rumor9P->PATH;
 	if(testing == nil || data == nil || explore == nil ||
-		rngmod == nil || ru == nil || r9 == nil){
+		rngmod == nil || ru == nil){
 		sys->fprint(stderr, "rumor_test: cannot load a module: %r\n");
 		raise "fail:load";
 	}
@@ -79,14 +75,6 @@ init(nil: ref Draw->Context, nil: list of string)
 		t.assert(t1.kind >= FLOOR && t1.kind <= GOLD, "topic kind range");
 		t.assert(q1 == 0 || q1 == 1, "truth is boolean");
 		t.assert(len ru->kindname(t1.kind) > 0, "kind has a name");
-		w := ru->world(cat, walk, t1, q1, npc, "Warden 1");
-		t.assert(len w > 0, "world text");
-		t.assert(findsub(w, "Topic:") >= 0, "world names topic");
-		t.assert(findsub(w, "Directive:") >= 0, "world has directive");
-		if(npc != nil){
-			req := ru->request(t1, npc);
-			t.assert(findsub(req, npc.name) >= 0, "request names npc");
-		}
 		fb := ru->fallback(cat, t1, q1);
 		t.assert(len fb > 0, "fallback text");
 		t.assert(findsub(fb, t1.name) >= 0, "fallback names topic");
@@ -115,13 +103,35 @@ init(nil: ref Draw->Context, nil: list of string)
 	t.assert(t3 != nil, "second seed topic");
 	t.assert(q3 == 0 || q3 == 1, "second seed truth");
 
-	# The 9P client's /info predicate and up-check gating.
-	t.asserteq(r9->done("Status: IDLE\n"), 1, "info idle done");
-	t.asserteq(r9->done("Status: GENERATING\n"), 0, "info generating");
-	t.asserteq(r9->done("Status: OFFLINE\n"), 0, "info offline");
-	t.asserteq(r9->done(""), 0, "info empty");
-	t.asserteq(r9->ready(""), 0, "ready empty addr is 0");
-	t.asserteq(r9->ready("local"), 0, "ready local without mount is 0");
+	# Template variety: rumors are phrased by procgen
+	# templates now, and one kind must not phrase every
+	# topic the same way.
+	{
+		names := array[] of {"the chest", "the stair down",
+			"a seal lever", "the boss door",
+			"the deep portal", "the fixed post"};
+		norms := array[len names] of string;
+		distinct := 0;
+		for(i := 0; i < len names; i++){
+			tp := ref Topic(FEATURE, "tid", names[i],
+				"north, a short walk");
+			fb := ru->fallback(cat, tp, 1);
+			j := findsub(fb, names[i]);
+			norm := fb;
+			if(j >= 0)
+				norm = fb[0:j] + "X" +
+					fb[j + len names[i]:];
+			norms[i] = norm;
+			same := 0;
+			for(k := 0; k < i; k++)
+				if(norms[k] == norm)
+					same = 1;
+			if(!same)
+				distinct++;
+		}
+		t.assert(distinct >= 3,
+			"fallback phrasing varies by topic");
+	}
 
 	# Rumors come from this floor's own state, not the catalog:
 	# no random items, no vault gold, enemies only from the

@@ -24,14 +24,12 @@ Cmd: module {
 	init: fn(ctxt: ref Draw->Context, args: list of string);
 	talkTest: fn(g: ref Game->State): int;
 	townTalkTest: fn(g: ref Game->State): int;
-	addrTalkTest: fn(g: ref Game->State, addr: string): int;
-	talkText: fn(g: ref Game->State, addr: string): string;
+	talkText: fn(g: ref Game->State): string;
 	purposeTest: fn(g: ref Game->State, npcid: string): string;
 	townNpcAtTest: fn(g: ref Game->State): string;
 };
 
 stderr: ref Sys->FD;
-deadaddr: con "tcp!127.0.0.1!1";
 
 init(nil: ref Draw->Context, nil: list of string)
 {
@@ -65,39 +63,33 @@ init(nil: ref Draw->Context, nil: list of string)
 			t.assert(g != nil && e2 == nil, "new run");
 			if(g != nil){
 				# The stranger waits on the entrance cell.  A hold
-				# there talks; with no 9P address the offline
-				# fallback from /data/rumors.tab must answer.
+				# there talks; procgen phrasing from
+				# /data/rumors.tab must answer.
 				t.asserteq(cmd->talkTest(g), 1,
-					"offline talk at the entrance starts a rumor");
-				# A configured but unreachable server must fall
-				# back too (DESIGN 13.4).  Start clean so this
-				# is a first talk, not a reuse.
-				g.run.rumors = nil;
-				t.asserteq(cmd->addrTalkTest(g, deadaddr), 1,
-					"down 9P server falls back to a rumor");
+					"talk at the entrance starts a rumor");
 				# Each NPC tells at most two rumors, never the
 				# same one twice: the second talk must tell a
 				# new rumor and add one record, and the third
 				# talk must add none.
 				g.run.rumors = nil;
-				txt1 := cmd->talkText(g, deadaddr);
+				txt1 := cmd->talkText(g);
 				t.assert(len txt1 > 0,
-					"live-down first talk starts a rumor");
+					"first talk starts a rumor");
 				n := len g.run.rumors;
-				txt2 := cmd->talkText(g, deadaddr);
+				txt2 := cmd->talkText(g);
 				t.assert(len txt2 > 0,
-					"live-down second talk starts a rumor");
+					"second talk starts a rumor");
 				t.assert(txt2 != txt1,
-					"live-down second talk tells a new rumor");
+					"second talk tells a new rumor");
 				t.asserteq(len g.run.rumors, n + 1,
-					"live-down second talk adds one record");
-				txt3 := cmd->talkText(g, deadaddr);
+					"second talk adds one record");
+				txt3 := cmd->talkText(g);
 				t.assert(len txt3 > 0,
-					"live-down third talk still answers");
+					"third talk still answers");
 				t.asserteq(len g.run.rumors, n + 1,
-					"live-down third talk adds no record");
+					"third talk adds no record");
 				# Townfolk encounters are rumors, not battles,
-				# and must answer offline as well.
+				# and must answer as well.
 				if(game->entertown(g) == nil){
 					t.asserteq(cmd->townTalkTest(g), 1,
 						"offline townfolk encounter starts a rumor");

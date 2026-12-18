@@ -227,37 +227,6 @@ kindname(kind: int): string
 	return "floor";
 }
 
-world(cat: ref Data->Catalog, walk: ref Explore->Walk, t: ref Topic,
-	truth: int, npc: ref Data->NPC, party: string): string
-{
-	w := "Floor: "+walk.f.name+" (depth "+string walk.f.depth+")\n";
-	w += "Player: ("+string walk.x+", "+string walk.y+"), steps "+
-		string walk.steps+"\n";
-	if(party != "")
-		w += "Party: "+party+"\n";
-	if(npc != nil)
-		w += "NPC: "+npc.name+"\n";
-	w += "Topic: "+t.name+" ("+kindname(t.kind)+")\n";
-	if(t.hint != "")
-		w += "Detail: "+t.hint+"\n";
-	if(truth)
-		w += "Directive: this rumor is TRUE; the engine has verified "+
-			"the topic exists.  Point at it.\n";
-	else
-		w += "Directive: this rumor is FALSE; the engine has planted "+
-			"nothing.  State it as a plausible claim, not a fact.\n";
-	w += "Describe only.  Do not invent state, items, places or outcomes.";
-	return w;
-}
-
-request(t: ref Topic, npc: ref Data->NPC): string
-{
-	name := "the stranger";
-	if(npc != nil)
-		name = npc.name;
-	return "The player asks "+name+" about "+t.name+".";
-}
-
 findfrom(s: string, start: int, pat: string): int
 {
 	if(len pat == 0 || start < 0)
@@ -289,6 +258,10 @@ hash(s: string): int
 	h := 0;
 	for(i := 0; i < len s; i++)
 		h = (h*31 + int s[i]) & 16r7FFFFFFF;
+	# Mix the high bits down: names that differ only in
+	# their first letters must not land on the same template.
+	h = (h ^ (h >> 13)) & 16r7FFFFFFF;
+	h = (h*17 + (h >> 7)) & 16r7FFFFFFF;
 	return h;
 }
 

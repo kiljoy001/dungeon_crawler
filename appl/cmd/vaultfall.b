@@ -9,7 +9,6 @@ include "game.m";
 
 include "rumor.m";
 
-include "rumor9p.m";
 
 include "history.m";
 
@@ -38,8 +37,7 @@ Vaultfall: module {
 	rumorTest: fn(g: ref Game->State): int;
 	talkTest: fn(g: ref Game->State): int;
 	townTalkTest: fn(g: ref Game->State): int;
-	addrTalkTest: fn(g: ref Game->State, addr: string): int;
-	talkText: fn(g: ref Game->State, addr: string): string;
+	talkText: fn(g: ref Game->State): string;
 	purposeTest: fn(g: ref Game->State, npcid: string): string;
 	townNpcAtTest: fn(g: ref Game->State): string;
 	titleTapTest: fn(g: ref Game->State, w, h, row: int): int;
@@ -121,10 +119,8 @@ dialogmod: Dialog;
 flowmod: Flow;
 battlemod: Battle;
 rumor: Rumor;
-rumor9p: Rumor9P;
 history: History;
 	ITEM, FEATURE: import rumor;
-rumoraddr: string;
 
 EXPLORE, BAG, LOG, BATTLE, DIALOG, PARTY, CREATE, TITLE, MENU, CONFIRM, LEVELUP, RUNEND, TOWN, RESULTS: con iota;
 CA_SAVE, CA_LOAD, CA_DESCEND, CA_DEEPDROP: con iota;
@@ -191,8 +187,6 @@ init(nil: ref Draw->Context, args: list of string)
 			datadir = a[6:];
 		else if(len a > 6 && a[0:6] == "-save=")
 			savepath = a[6:];
-		else if(len a > 7 && a[0:7] == "-rumor=")
-			rumoraddr = a[7:];
 	}
 	data = load Data Data->PATH;
 	game = load Game Game->PATH;
@@ -206,10 +200,7 @@ init(nil: ref Draw->Context, args: list of string)
 	uimod = load Ui Ui->PATH;
 	screenmod = load Screen Screen->PATH;
 	rumor = load Rumor Rumor->PATH;
-	rumor9p = load Rumor9P Rumor9P->PATH;
 	history = load History History->PATH;
-	if(rumoraddr == "")
-		rumoraddr = getenv("VAULT_RUMOR9P");
 	if(data == nil || game == nil || exploremod == nil || rules == nil ||
 		draw9 == nil || input == nil ||
 		flowmod == nil || battlemod == nil || bui == nil ||
@@ -691,21 +682,6 @@ picknpc(g: ref Game->State): ref Data->NPC
 	return nil;
 }
 
-storycontext(g: ref Game->State): string
-{
-	if(g == nil || g.run == nil || g.run.rumors == nil)
-		return "";
-	out := "\nstory_so_far:\n";
-	cnt := 0;
-	for(l := g.run.rumors; l != nil && cnt < 8; l = tl l){
-		r := hd l;
-		if(r != nil && r.text != ""){
-			out += "- " + r.npcid + ": " + r.text + "\n";
-			cnt++;
-		}
-	}
-	return out;
-}
 
 chronicle(g: ref Game->State): ref History->Chronicle
 {
@@ -1008,19 +984,9 @@ makerumor(g: ref Game->State): ref Rumor->Record
 	}
 	if(t == nil)
 		return nil;
-	text := "";
-	if(rumoraddr != "" && rumor9p != nil && rumor9p->ready(rumoraddr)){
-		wctx := rumor->world(cat, g.walk, t, truth, npc,
-			partysummary(g)) + "\nnpc=" + npc.name +
-			"\nfloor=" + g.walk.f.name +
-			"\ntopic=" + t.name + storycontext(g);
-		(tx, err) := rumor9p->ask(rumoraddr, wctx,
-			npc.voice, rumor->request(t, npc));
-		if(err == nil)
-			text = tx;
-	}
-	if(len text == 0)
-		text = rumor->fallback(cat, t, truth);
+	# Rumors are phrased by the procgen templates and the
+	# chronicle.  There is no language model in the loop.
+	text := rumor->fallback(cat, t, truth);
 	rec := rumor->record(npc.id, t, truth, text);
 	g.run.rumors = (ref Save->Rumor(rec.npcid, rec.topic, rec.text,
 		rec.kind, rec.truth)) :: g.run.rumors;
@@ -1137,17 +1103,13 @@ rumorTest(g: ref Game->State): int
 {
 	if(g == nil || cat == nil || rumor == nil)
 		return 0;
-	savedaddr := rumoraddr;
-	rumoraddr = "";
 	g.run.rumors = nil;
 	rec := makerumor(g);
 	if(rec == nil || len rec.text == 0){
-		rumoraddr = savedaddr;
-		return 0;
+			return 0;
 	}
 	if(g.run.rumors == nil){
-		rumoraddr = savedaddr;
-		return 0;
+			return 0;
 	}
 	# A turn-in talk also files a mark record, so count from here.
 	n1 := len g.run.rumors;
@@ -1157,7 +1119,6 @@ rumorTest(g: ref Game->State): int
 	if(rec2.text == rec.text)
 		return 0;
 	rec3 := makerumor(g);
-	rumoraddr = savedaddr;
 	if(rec3 == nil || len rec3.text == 0)
 		return 0;
 	# The standing invariant: no NPC ever repeats a topic.
@@ -1179,13 +1140,10 @@ talkTest(g: ref Game->State): int
 {
 	if(g == nil || g.walk == nil || g.run == nil)
 		return 0;
-	savedaddr := rumoraddr;
-	rumoraddr = "";
 	before := len g.run.rumors;
 	mode = EXPLORE;
 	screens = nil;
 	inspectat(g);
-	rumoraddr = savedaddr;
 	if(len g.run.rumors > before && mode == DIALOG)
 		return 1;
 	return 0;
@@ -1196,47 +1154,24 @@ townTalkTest(g: ref Game->State): int
 {
 	if(g == nil || g.walk == nil || g.run == nil)
 		return 0;
-	savedaddr := rumoraddr;
-	rumoraddr = "";
 	before := len g.run.rumors;
 	mode = EXPLORE;
 	screens = nil;
 	handlestep(g, ref Explore->Step(Explore->ENCOUNTER, 0, 1, "", "townfolk"));
-	rumoraddr = savedaddr;
-	if(len g.run.rumors > before && mode == DIALOG)
-		return 1;
-	return 0;
-}
-
-# Test-only: run the entrance talk path against a given address.
-addrTalkTest(g: ref Game->State, addr: string): int
-{
-	if(g == nil || g.walk == nil || g.run == nil)
-		return 0;
-	savedaddr := rumoraddr;
-	rumoraddr = addr;
-	before := len g.run.rumors;
-	mode = EXPLORE;
-	screens = nil;
-	inspectat(g);
-	rumoraddr = savedaddr;
 	if(len g.run.rumors > before && mode == DIALOG)
 		return 1;
 	return 0;
 }
 
 # Test-only: the dialog text produced by one entrance talk, or "".
-talkText(g: ref Game->State, addr: string): string
+talkText(g: ref Game->State): string
 {
 	if(g == nil || g.walk == nil || g.run == nil)
 		return "";
-	savedaddr := rumoraddr;
-	rumoraddr = addr;
 	mode = EXPLORE;
 	screens = nil;
 	dlg = nil;
 	inspectat(g);
-	rumoraddr = savedaddr;
 	if(mode != DIALOG || dlg == nil || dialogmod == nil)
 		return "";
 	return dialogmod->text(dlg);

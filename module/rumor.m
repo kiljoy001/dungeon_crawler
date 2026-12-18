@@ -30,12 +30,6 @@ Rumor: module
 
 	kindname:	fn(kind: int): string;
 
-	# Pure text assembly for the pinned world and the talk request.
-	world:	fn(cat: ref Data->Catalog, walk: ref Explore->Walk,
-			t: ref Topic, truth: int, npc: ref Data->NPC,
-			party: string): string;
-	request:	fn(t: ref Topic, npc: ref Data->NPC): string;
-
 	# Offline phrasing from data/rumors.tab, same topic and truth.
 	fallback:	fn(cat: ref Data->Catalog, t: ref Topic, truth: int): string;
 
