@@ -142,6 +142,33 @@ init(nil: ref Draw->Context, nil: list of string)
 	t.assert(len line > 0, "town line");
 	t.assert(findsub(line, ch.town) >= 0, "town line names town");
 	t.assert(findsub(line, ch.founder) >= 0, "town line names founder");
+	t.assert(findsub(line, "ancient elves") >= 0,
+		"town line names the ancient elves");
+
+	# The first age belongs to the ancient elves: they held the
+	# deep before the human sealers, and they vanished from it.
+	# The first human age opens by answering their failing seal.
+	if(ch.sealers != nil && tl ch.sealers != nil){
+		elf := hd ch.sealers;
+		human := hd tl ch.sealers;
+		elfsaid := "";
+		vanishyear := 0;
+		for(gl := elf.gospels; gl != nil; gl = tl gl){
+			elfsaid += (hd gl).text + "\n";
+			vanishyear = (hd gl).year;
+		}
+		t.assert(findsub(elfsaid, "ancient elves") >= 0,
+			"the first age is the ancient elves'");
+		t.assert(findsub(elfsaid, "vanish") >= 0,
+			"the elf age tells of the vanishing");
+		if(human != nil && human.gospels != nil){
+			t.assert(vanishyear < (hd human.gospels).year,
+				"the elves vanished before the human ages");
+			t.assert(findsub((hd human.gospels).text,
+				elf.name) >= 0,
+				"the first human age answers the elf seal");
+		}
+	}
 	t.assert(findsub(line, ch.faction) >= 0, "town line names faction");
 
 	# A lead names one relic and its floor, under a relic topic,
@@ -178,10 +205,11 @@ init(nil: ref Draw->Context, nil: list of string)
 		t.assert(len r.affix > 0, "relic has a power");
 	}
 
-	# Four ages, four sealers, each bound to one suppressed
-	# burden: at least five gospels in order, each naming its
-	# sealer, and the ages before this one ending in the leak.
-	t.asserteq(len ch.sealers, 4, "four sealers");
+	# Five ages, five sealers (the ancient elves first), each
+	# bound to one suppressed burden: at least five gospels in
+	# order, each naming its sealer, and the ages before this
+	# one ending in the leak.
+	t.asserteq(len ch.sealers, 5, "five sealers");
 	si := 0;
 	for(l6 := ch.sealers; l6 != nil; l6 = tl l6){
 		w := hd l6;

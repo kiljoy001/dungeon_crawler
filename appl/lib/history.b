@@ -247,10 +247,154 @@ burdenpower(b: int): string
 	0 =>	return "vicious";
 	1 =>	return "warding";
 	2 =>	return "stout";
-	3 =>	return "searing";
+	3 =>	return "ember";	# the catalog's fire prefix (shown as Arc)
 	4 =>	return "dread";
 	* =>	return "keen";
 	}
+}
+
+# The ancient elves held the deep before men kept years, and
+# vanished out of it in a single season.  One of their names is
+# still kept, the way one name stands for a whole people.
+elfnames := array[] of {
+	"Aelora", "Vaelith", "Thalune", "Ilvaeth",
+	"Corhael", "Nimael", "Saelune", "Orelith",
+};
+
+elfsigns := array[] of {
+	"their written names fading off the treaty stones",
+	"a lamp lit in an elven hall sealed for a hundred years",
+	"their road markers turned, every one, to face the deep",
+	"elven work found finished at dawn that no hand had touched at dusk",
+};
+
+deepfloor(cat: ref Data->Catalog): ref Data->Floor
+{
+	best: ref Data->Floor;
+	for(l := cat.floors; l != nil; l = tl l){
+		f := hd l;
+		if(best == nil || f.depth > best.depth)
+			best = f;
+	}
+	return best;
+}
+
+# The elf age: five gospels, from the height of the ancient
+# elves to the empty halls men inherited.  Their sealer stands
+# as the predecessor every first human age answers, and their
+# tool is a relic like any other: elven make, left in the deep.
+makeelves(cat: ref Data->Catalog, rng: ref Rng->State,
+	b: int): (ref Sealer, ref Relic)
+{
+	name := pickfrom(elfnames, rng);
+	burden := burdens[b];
+	s := ref Sealer(name, burden, "", nil);
+	place := "the elven halls";
+	df := deepfloor(cat);
+	if(df != nil)
+		place = df.name;
+	year := 40;
+	seq := 0;
+
+	seq++;
+	{
+		text0: string;
+		case rngmod->range(rng, 3) {
+		0 =>
+			text0 = name + " was keeper of " + place +
+				" when the ancient elves held the deep: " +
+				"they cut the stairs, raised the halls, " +
+				"and set the first seals over the " +
+				"burdens sleeping under the world.";
+		1 =>
+			text0 = "The ancient elves were in the deep " +
+				"before any human name was written, and " +
+				name + " kept their high hall at " +
+				place + ", and the seals under it.";
+		* =>
+			text0 = "In the first age, " + name + " of " +
+				"the ancient elves raised " + place +
+				" over the sealed dark, and kept it " +
+				"while their people held the whole deep.";
+		}
+		s.gospels = appendg(s.gospels, ref Gospel(seq, year,
+			place, text0, ""));
+	}
+
+	year += 160;
+	seq++;
+	it := pickgear(cat, rng);
+	tname := "an elven ward-iron";
+	iid := "";
+	if(it != nil){
+		tname = name + "'s " + it.name;
+		iid = it.id;
+	}
+	s.tool = tname;
+	s.gospels = appendg(s.gospels, ref Gospel(seq, year, place,
+		"The tools men now dig up and call relics are " +
+		"elven make.  " + name + " of the ancient elves " +
+		"worked " + tname + " for the sealing of " +
+		burden + ", and it is known by that name still.", ""));
+
+	year += 190;
+	seq++;
+	s.gospels = appendg(s.gospels, ref Gospel(seq, year, place,
+		"Near the end there were signs, and " + name +
+		" read them aloud to the ancient elves: " +
+		pickfrom(elfsigns, rng) + ".  " + name +
+		" set a mark by each one, and they went on " +
+		"with their work.", ""));
+
+	year = 460;
+	seq++;
+	{
+		text3: string;
+		case rngmod->range(rng, 3) {
+		0 =>
+			text3 = "In the year men now count as the " +
+				"Vanishing, the ancient elves vanished " +
+				"out of the world in a single season: " +
+				"halls stood open, meals stood laid, " +
+				"and no body was ever found.  " + name +
+				" was sought first, being keeper of " +
+				place + ", and " + name + " was not " +
+				"found either.";
+		1 =>
+			text3 = "In the year of the Vanishing, the " +
+				"ancient elves left no graves and no " +
+				"road-dust: they were at their work in " +
+				place + " at dusk, and by dawn they " +
+				"had vanished, " + name + " who kept " +
+				"the night watch gone with all their " +
+				"kin.";
+		* =>
+			text3 = "The ancient elves vanished between " +
+				"one watch and the next, all of them, " +
+				"everywhere under the hill at once.  " +
+				"Their lamps were still burning in " +
+				place + " a year later, " + name +
+				"'s lamp among them, in halls no one " +
+				"had entered.";
+		}
+		s.gospels = appendg(s.gospels, ref Gospel(seq, year,
+			place, text3, ""));
+	}
+
+	year += 12;
+	seq++;
+	s.gospels = appendg(s.gospels, ref Gospel(seq, year, place,
+		"Years after, men came down into halls still " +
+		"swept and lamps still trimmed, and found no " +
+		"one to ask leave of.  They took up the watch " +
+		"of the ancient elves as best they could.  " +
+		"Within a year the seal " + name + " had set " +
+		"on " + burden + " broke behind them, and " +
+		"the keeping of the deep fell to men.", ""));
+
+	relic := ref Relic(tname, iid, place, flid(cat, place), name,
+		burdenaffix[b], burdenpower(b));
+	return (s, relic);
 }
 
 appendg(l: list of ref Gospel, g: ref Gospel): list of ref Gospel
@@ -584,13 +728,23 @@ generate(cat: ref Data->Catalog, seed: big): ref Chronicle
 		tradegood = tit.name;
 	problem := pickfrom(problems, rng);
 
-	# Four ages in a chain; each seals a different burden.
+	# The elf age opens the record, then four human ages in a
+	# chain; each human age seals a different burden, and the
+	# first of them re-seals the one the elves left failing.
 	sealers: list of ref Sealer;
 	relics: list of ref Relic;
 	b0 := rngmod->range(rng, len burdens);
-	year := 40;
+	year := 520;
 	prev: ref Sealer;
 	used: list of string;
+	{
+		(es, er) := makeelves(cat, rng,
+			(b0 + 4) % len burdens);
+		sealers = appends(sealers, es);
+		relics = appendr(relics, er);
+		prev = es;
+		used = es.name :: used;
+	}
 	for(i = 0; i < 4; i++){
 		(s, r) := makesealer(cat, rng, year,
 			(b0 + i) % len burdens, prev, i == 3, used);
@@ -602,7 +756,7 @@ generate(cat: ref Data->Catalog, seed: big): ref Chronicle
 	}
 
 	events: list of string;
-	eyear := 180 + rngmod->range(rng, 120);
+	eyear := 580 + rngmod->range(rng, 120);
 	events = (string eyear + ": " + founder + " raised " + town +
 		" under the " + faction + ".") :: events;
 	eyear -= 20 + rngmod->range(rng, 40);
@@ -621,10 +775,11 @@ generate(cat: ref Data->Catalog, seed: big): ref Chronicle
 	eyear -= 10 + rngmod->range(rng, 30);
 	events = (string eyear + ": word reached " + town + " that " +
 		problem + ".  It is true still.") :: events;
-	# One town event is the first seal breaking, straight
-	# from the first age's record.
-	if(sealers != nil){
-		s1 := hd sealers;
+	# One town event is the first human seal breaking, straight
+	# from the first human age's record (the second in the list:
+	# the elf age stands before it).
+	if(sealers != nil && tl sealers != nil){
+		s1 := hd tl sealers;
 		gyear := 0;
 		gplace := "";
 		for(gl := s1.gospels; gl != nil; gl = tl gl){
@@ -635,6 +790,9 @@ generate(cat: ref Data->Catalog, seed: big): ref Chronicle
 			" set at " + gplace + " broke, and the dark " +
 			"age of " + s1.burden + " began.") :: events;
 	}
+	# The oldest town event is the Vanishing itself.
+	events = ("460: the ancient elves vanished from the deep, " +
+		"and no one has learned where they went.") :: events;
 
 	return ref Chronicle(town, founder, faction, tradegood, problem,
 		factions, relics, events, sealers);
@@ -653,7 +811,10 @@ townline(ch: ref Chronicle): string
 		return "";
 	return ch.town + " was raised by " + ch.founder + " under the " +
 		ch.faction + ".  Its " + ch.tradegood +
-		" feeds the valley, but " + ch.problem + ".";
+		" feeds the valley, but " + ch.problem +
+		".  It stands where the ancient elves kept their " +
+		"upper gate, before they vanished and left the " +
+		"deep to men.";
 }
 
 lead(ch: ref Chronicle, rng: ref Rng->State): (string, string)
