@@ -3,6 +3,7 @@ implement Game;
 include "game.m";
 
 include "loot.m";
+include "rumor.m";
 
 include "trail.m";
 
@@ -15,6 +16,7 @@ battlemod: Battle;
 flowmod: Flow;
 trailmod: Trail;
 lootmod: Loot;
+rumormod: Rumor;
 
 TRAILW: con 21;
 TRAILH: con 15;
@@ -39,6 +41,8 @@ inits()
 		trailmod = load Trail Trail->PATH;
 	if(lootmod == nil)
 		lootmod = load Loot Loot->PATH;
+	if(rumormod == nil)
+		rumormod = load Rumor Rumor->PATH;
 }
 
 # Parse dynamic floor id "<biome>" or "<biome>:<subfloor>"
@@ -993,6 +997,19 @@ appendenemy(a: array of ref Data->Enemy, e: ref Data->Enemy): array of ref Data-
 	return n;
 }
 
+
+holderclaimed(g: ref State, floorid: string): int
+{
+	if(g == nil || g.run == nil)
+		return 0;
+	for(l := g.run.rumors; l != nil; l = tl l){
+		r := hd l;
+		if(r.npcid == "holder" && r.topic == "holder:"+floorid)
+			return 1;
+	}
+	return 0;
+}
+
 startbattle(g: ref State, step: ref Explore->Step): string
 {
 	inits();
@@ -1020,6 +1037,42 @@ startbattle(g: ref State, step: ref Explore->Step): string
 	}
 	if(len enemies == 0)
 		return "empty encounter";
+	# A super monster leads ordinary encounters on its floor
+	# until it is killed: named, tougher, carrying the
+	# rumored item (paid out in endbattle).
+	if(step.kind == Explore->ENCOUNTER && g.walk != nil &&
+			g.walk.f != nil && rumormod != nil &&
+			!holderclaimed(g, g.walk.f.id)){
+		hold := rumormod->holder(g.cat, g.walk.f);
+		base: ref Data->Enemy;
+		if(hold != nil)
+			base = datamod->findenemy(g.cat, hold.enemyid);
+		if(base != nil){
+			ns := base.stats;
+			ns.physical += 2;
+			ns.agility += 1;
+			hfixed := base.hfixed;
+			if(hfixed <= 0){
+				if(base.hmax > 0)
+					hfixed = base.hmax * 5 / 2;
+				else
+					hfixed = 60;
+			}else
+				hfixed = hfixed * 5 / 2;
+			up := ref Data->Enemy(base.id, hold.name, ns,
+				base.hmin * 2, base.hmax * 2, hfixed,
+				base.abilities, base.ai, base.target,
+				base.loot,
+				"It carries the " + hold.itemname + ".",
+				base.xp, base.gmin * 2, base.gmax * 2,
+				0, base.shape);
+			enemies = appendenemy(enemies, up);
+			# Leader goes first in the line.
+			for(i := len enemies - 1; i > 0; i--)
+				enemies[i] = enemies[i-1];
+			enemies[0] = up;
+		}
+	}
 	party := array[len g.run.party] of ref Battle->Member;
 	for(i := 0; i < len party; i++){
 		m := g.run.party[i];
@@ -1058,6 +1111,32 @@ endbattle(g: ref State): int
 		}
 	}
 	g.drops = nil;
+	# The holder pays the rumored item when it dies here.
+	if(res == Battle->VICTORY && g.walk != nil && g.walk.f != nil &&
+			rumormod != nil && !holderclaimed(g, g.walk.f.id)){
+		hold2 := rumormod->holder(g.cat, g.walk.f);
+		if(hold2 != nil){
+			for(i := 0; i < len g.battle.units; i++){
+				u := g.battle.units[i];
+				if(u != nil && u.side == Battle->ENEMY &&
+						u.c.name == hold2.name &&
+						u.c.hp <= 0){
+					li := rumormod->holderitem(g.cat,
+						g.walk.f);
+					if(li != nil){
+						g.run.loot = li :: g.run.loot;
+						g.cat.items = li :: g.cat.items;
+						g.run.bag = bagadd(g.run.bag,
+							li.id, 1);
+						g.drops = li.name :: g.drops;
+					}
+					g.run.rumors = (ref Save->Rumor(
+						"holder", "holder:" + g.walk.f.id,
+						"", 2, 1)) :: g.run.rumors;
+				}
+			}
+		}
+	}
 	if(res == Battle->VICTORY){
 		for(i := 0; i < len g.battle.units; i++){
 			u := g.battle.units[i];

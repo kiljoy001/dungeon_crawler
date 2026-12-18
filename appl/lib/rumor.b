@@ -4,16 +4,23 @@ include "data.m";
 include "explore.m";
 include "rumor.m";
 include "spice.m";
+include "loot.m";
 
+datamod: Data;
 rngmod: Rng;
 spicemod: Spice;
+lootmod: Loot;
 
 inits()
 {
+	if(datamod == nil)
+		datamod = load Data Data->PATH;
 	if(rngmod == nil)
 		rngmod = load Rng Rng->PATH;
 	if(spicemod == nil)
 		spicemod = load Spice Spice->PATH;
+	if(lootmod == nil)
+		lootmod = load Loot Loot->PATH;
 }
 
 featurename(c: int): string
@@ -136,6 +143,13 @@ choose(cat: ref Data->Catalog, walk: ref Explore->Walk,
 			(tc, tt) = appendcand(tc, tt, ref Topic(ENEMY,
 				e.id, e.name, e.text), 1);
 	}
+	# The held item: a super monster on this floor carries
+	# it, and the rumor names the prize.
+	hold := holder(cat, walk.f);
+	if(hold != nil)
+		(tc, tt) = appendcand(tc, tt, ref Topic(ITEM,
+			"holder:" + walk.f.id, hold.itemname,
+			"somewhere on this floor"), 1);
 	fact := "the dark is honest here";
 	case walk.f.material {
 	"stone" =>	fact = "the stone sweats cold water";
@@ -216,6 +230,79 @@ pickforeign(cat: ref Data->Catalog, walk: ref Explore->Walk,
 		k--;
 	}
 	return nil;
+}
+
+
+
+holderitemrng(cat: ref Data->Catalog, f: ref Explore->Floor,
+	srng: ref Rng->State): ref Rules->Item
+{
+	forced := "";
+	if(f.depth >= 8)
+		forced = "epic";
+	else if(f.depth >= 4)
+		forced = "rare";
+	level := f.depth;
+	if(level < 1)
+		level = 1;
+	return lootmod->gen(cat, srng, level, forced);
+}
+
+holderitem(cat: ref Data->Catalog, f: ref Explore->Floor):
+	ref Rules->Item
+{
+	if(cat == nil || f == nil)
+		return nil;
+	inits();
+	if(rngmod == nil || lootmod == nil)
+		return nil;
+	return holderitemrng(cat, f,
+		rngmod->new(big hash(f.id + ":holder")));
+}
+
+holder(cat: ref Data->Catalog, f: ref Explore->Floor): ref Holder
+{
+	if(cat == nil || f == nil || f.encounters == nil)
+		return nil;
+	inits();
+	if(rngmod == nil || lootmod == nil)
+		return nil;
+	# Pure in the floor: seeded from its id, so every
+	# caller (rumor, battle, reward) derives the same holder.
+	srng := rngmod->new(big hash(f.id + ":holder"));
+	li := holderitemrng(cat, f, srng);
+	if(li == nil)
+		return nil;
+	total := 0;
+	for(l := f.encounters; l != nil; l = tl l)
+		total += (hd l).t1;
+	if(total <= 0)
+		return nil;
+	sel := rngmod->range(srng, total);
+	enemyid := "";
+	for(l2 := f.encounters; l2 != nil; l2 = tl l2){
+		(eid, w) := hd l2;
+		if(sel < w){
+			enemyid = eid;
+			break;
+		}
+		sel -= w;
+	}
+	if(enemyid == "")
+		return nil;
+	name := "";
+	if(datamod->namecount(cat) > 0)
+		name = datamod->nameat(cat, rngmod->range(srng,
+			datamod->namecount(cat)));
+	if(name == "")
+		name = "Nameless";
+	epi := "";
+	if(spicemod != nil)
+		epi = spicemod->draw(cat, "bodyprefixes", srng);
+	if(epi == "")
+		epi = "marked";
+	return ref Holder(enemyid, li.id, li.name,
+		name + " the " + epi);
 }
 
 kindname(kind: int): string

@@ -13,6 +13,9 @@ include "game.m";
 	game: Game;
 	State: import game;
 
+include "rumor.m";
+	rumor: Rumor;
+
 GameTest: module {
 	init: fn(ctxt: ref Draw->Context, args: list of string);
 };
@@ -37,6 +40,7 @@ init(nil: ref Draw->Context, nil: list of string)
 	rules = load Rules Rules->PATH;
 	explore = load Explore Explore->PATH;
 	save = load Save Save->PATH;
+	rumor = load Rumor Rumor->PATH;
 	rng = load Rng Rng->PATH;
 	if(testing == nil || game == nil || data == nil || rules == nil ||
 		explore == nil || save == nil || rng == nil){
@@ -200,6 +204,70 @@ init(nil: ref Draw->Context, nil: list of string)
 			t.asserteq(game->endbattle(bg), Battle->VICTORY, "battle ends");
 			t.assert(bg.battle == nil && bg.flow == nil, "battle released");
 			t.assert(bg.run.gold >= 0, "run survives battle");
+		}
+	}
+
+	# Super monster: the floor's holder (a named, buffed
+	# individual) leads an ordinary encounter, and killing
+	# it pays the rumored item into the bag.
+	(sg, se2) := game->newrun(cat, big 41);
+	t.assert(sg != nil && se2 == nil, "holder run");
+	if(sg != nil){
+		sg.walk = explore->new(tofloor(
+			data->findfloor(cat, "upper-stair")));
+		hh := rumor->holder(cat, sg.walk.f);
+		t.assert(hh != nil, "holder for battle floor");
+		sst := ref Explore->Step(Explore->ENCOUNTER, 0, 1, "",
+			"grout-rat");
+		t.assert(game->startbattle(sg, sst) == nil,
+			"holder battle starts");
+		if(sg.battle != nil && hh != nil){
+			seen := 0;
+			holderhp := 0;
+			basehp := 0;
+			for(ui := 0; ui < len sg.battle.units; ui++){
+				u := sg.battle.units[ui];
+				if(u == nil || u.side != Battle->ENEMY)
+					continue;
+				if(u.c.name == hh.name)
+					{ seen = 1; holderhp = u.maxhp; }
+				else if(basehp == 0)
+					basehp = u.maxhp;
+			}
+			t.assert(seen, "holder leads the pack");
+			t.assert(holderhp > basehp,
+				"holder is tougher than the pack");
+			for(ui = 0; ui < len sg.battle.units; ui++)
+				if(sg.battle.units[ui] != nil &&
+						sg.battle.units[ui].side ==
+						Battle->ENEMY)
+					sg.battle.units[ui].c.hp = 0;
+			sg.battle.result = Battle->VICTORY;
+			t.asserteq(game->endbattle(sg), Battle->VICTORY,
+				"holder battle ends");
+			found := 0;
+			for(bl := sg.run.bag; bl != nil; bl = tl bl)
+				if((hd bl).t0 == hh.itemid)
+					found = 1;
+			t.assert(found, "killing the holder pays the item");
+			# And it does not pay twice: the next battle on
+			# this floor has no holder.
+			sst2 := ref Explore->Step(Explore->ENCOUNTER, 0, 1,
+				"", "grout-rat");
+			t.assert(game->startbattle(sg, sst2) == nil,
+				"second battle starts");
+			if(sg.battle != nil){
+				seen = 0;
+				for(ui = 0; ui < len sg.battle.units; ui++){
+					u := sg.battle.units[ui];
+					if(u != nil && u.side == Battle->ENEMY &&
+							u.c.name == hh.name)
+						seen = 1;
+				}
+				t.assert(!seen, "holder stays dead");
+				sg.battle.result = Battle->FLED;
+				game->endbattle(sg);
+			}
 		}
 	}
 
@@ -674,6 +742,16 @@ bagcount(bag: list of (string, int), id: string): int
 			return n;
 	}
 	return 0;
+}
+
+tofloor(f: ref Data->Floor): ref Explore->Floor
+{
+	if(f == nil)
+		return nil;
+	return ref Explore->Floor(f.id, f.name, f.depth, f.width, f.height,
+		f.rate, f.calm, f.encounters, f.fixedgroup, f.chests, f.boss, f.map,
+		f.material, f.lightcolor, f.lightpower, f.lightrange, f.ambient,
+		f.fog, f.roomseed, f.outdoor);
 }
 
 finish(t: ref T)

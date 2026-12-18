@@ -21,6 +21,16 @@ Rumor: module
 		kind, truth: int;
 	};
 
+	# A super monster: a named, buffed individual of one of
+	# the floor's species, holding the floor's rumored item
+	# (the Grim Dawn / Diablo superunique pattern).  The
+	# holder is a pure function of the floor, so the rumor
+	# told beforehand names the prize the fight will pay.
+	Holder: adt
+	{
+		enemyid, itemid, itemname, name: string;
+	};
+
 	# Topics are derived from the floor's own state: its
 	# features, its encounter table, its stairs.  Roughly one
 	# rumor in four is a specific lie (a second stair, a
@@ -29,6 +39,17 @@ Rumor: module
 			rng: ref Rng->State): (ref Topic, int);
 
 	kindname:	fn(kind: int): string;
+
+	# The floor's holder, or nil when the floor breeds
+	# nothing or holds no item worth naming.
+	holder:	fn(cat: ref Data->Catalog, f: ref Explore->Floor):
+		ref Holder;
+
+	# The holder's item instance, regenerated exactly as
+	# holder() first derives it (same seed, same dice), so
+	# the prize can be paid into the bag on the kill.
+	holderitem:	fn(cat: ref Data->Catalog, f: ref Explore->Floor):
+		ref Rules->Item;
 
 	# Offline phrasing from data/rumors.tab, same topic and truth.
 	fallback:	fn(cat: ref Data->Catalog, t: ref Topic, truth: int): string;

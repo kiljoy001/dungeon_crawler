@@ -129,6 +129,36 @@ init(nil: ref Draw->Context, nil: list of string)
 			"assembled rumors vary beyond core templates");
 	}
 
+	# The rumored item is held by a super monster: a named,
+	# buffed individual of one of this floor's species.
+	# It is deterministic per floor, so the rumor told in
+	# town names the same prize the fight will pay.
+	h1 := ru->holder(cat, fl);
+	h2 := ru->holder(cat, fl);
+	t.assert(h1 != nil, "floor has a holder");
+	if(h1 != nil && h2 != nil){
+		t.assertseq(h1.itemname, h2.itemname,
+			"holder item deterministic");
+		t.assertseq(h1.name, h2.name,
+			"holder name deterministic");
+		t.assertseq(h1.enemyid, h2.enemyid,
+			"holder species deterministic");
+		t.assert(len h1.itemid > 0, "holder item id set");
+		t.assert(len h1.name > 0, "holder is named");
+	}
+	# choose() can offer the held item as a topic.
+	sawitem := 0;
+	for(sd := big 1; sd <= big 40; sd++){
+		(ti, qi) := ru->choose(cat, walk, rngmod->new(sd));
+		if(ti != nil && ti.kind == ITEM && qi == 1){
+			sawitem = 1;
+			if(h1 != nil)
+				t.assertseq(ti.name, h1.itemname,
+					"item topic names the held item");
+		}
+	}
+	t.assert(sawitem, "choose offers the held item");
+
 	# Different seed still yields a valid choice.
 	(t3, q3) := ru->choose(cat, walk, rngmod->new(big 8));
 	t.assert(t3 != nil, "second seed topic");
@@ -173,8 +203,15 @@ init(nil: ref Draw->Context, nil: list of string)
 		(tt, qq) := ru->choose(cat, walk, rngmod->new(seed));
 		if(tt == nil)
 			continue;
-		t.assert(tt.kind != ITEM && tt.kind != GOLD,
-			"no random catalog topics");
+		t.assert(tt.kind != GOLD, "no vault gold topics");
+		if(tt.kind == ITEM){
+			# Item topics are the floor's held item,
+			# never a random catalog entry.
+			t.asserteq(qq, 1, "held item rumor is true");
+			if(h1 != nil)
+				t.assertseq(tt.name, h1.itemname,
+					"item topic is the held item");
+		}
 		if(tt.kind == STAIR && qq == 1){
 			seenstair = 1;
 			t.assertseq(tt.name, "the stair down",

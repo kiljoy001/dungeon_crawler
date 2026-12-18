@@ -978,7 +978,12 @@ makerumor(g: ref Game->State): ref Rumor->Record
 	}
 	(t, truth) := rumor->choose(cat, g.walk, g.rng);
 	tries := 0;
-	while(t != nil && rumortold(g, npc.id, t.name) && tries < 8){
+	# A claimed holder is yesterday's news: its item is
+	# never rumored again on this floor.
+	while(t != nil && (rumortold(g, npc.id, t.name) ||
+			(t.kind == Rumor->ITEM &&
+			marked(g, "holder", "holder:" + g.walk.f.id))) &&
+			tries < 8){
 		(t, truth) = rumor->choose(cat, g.walk, g.rng);
 		tries++;
 	}
