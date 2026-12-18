@@ -2647,8 +2647,8 @@ resultsTest(g: ref Game->State, w, h: int): int
 	screens = nil;
 	pushscreen(BATTLE);
 	battleover = 0;
-	for(i := 0; i < len g.battle.units; i++){
-		u := g.battle.units[i];
+	for(j := 0; j < len g.battle.units; j++){
+		u := g.battle.units[j];
 		if(u != nil && u.side == Battle->ENEMY && u.c != nil)
 			u.c.hp = 1;
 	}
@@ -2715,8 +2715,8 @@ resultsLevelTest(g: ref Game->State, w, h: int): int
 			if(m != nil && m.c != nil)
 				m.c.xp = 100000;
 		}
-	for(i := 0; i < len g.battle.units; i++){
-		u := g.battle.units[i];
+	for(j := 0; j < len g.battle.units; j++){
+		u := g.battle.units[j];
 		if(u != nil && u.side == Battle->ENEMY && u.c != nil)
 			u.c.hp = 1;
 	}
