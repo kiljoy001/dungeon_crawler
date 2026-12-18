@@ -52,6 +52,13 @@ appendnpc(l: list of ref NPC, n: ref NPC): list of ref NPC
 	return hd l :: appendnpc(tl l, n);
 }
 
+appendspice(l: list of ref Spice, r: ref Spice): list of ref Spice
+{
+	if(l == nil)
+		return r :: nil;
+	return hd l :: appendspice(tl l, r);
+}
+
 appendrumor(l: list of ref RumorTemplate, r: ref RumorTemplate): list of ref RumorTemplate
 {
 	if(l == nil)
@@ -695,6 +702,30 @@ loadnpctext(cat: ref Catalog, npctext, rumorText: string): (ref Catalog, string)
 	return (cat, nil);
 }
 
+parsespice(e: ref Vtab->Entry): ref Spice
+{
+	return ref Spice(vtab->get(e, "category"),
+		vtab->get(e, "text"));
+}
+
+loadspicetext(cat: ref Catalog, spicetext: string): (ref Catalog, string)
+{
+	inits();
+	if(cat == nil)
+		return (nil, "nil catalog");
+	if(len spicetext > 0){
+		st := vtab->parse(spicetext);
+		if(st == nil)
+			return (nil, "spice: no schema");
+		cerr := requirecols(st, "spice", "id category text");
+		if(cerr != nil)
+			return (nil, cerr);
+		for(el := st.entries; el != nil; el = tl el)
+			cat.spice = appendspice(cat.spice, parsespice(hd el));
+	}
+	return (cat, nil);
+}
+
 loadmaterialtext(cat: ref Catalog, materialtext: string):
 	(ref Catalog, string)
 {
@@ -879,7 +910,7 @@ loadtextfull(abilitytext, effecttext, itemtext, enemytext, floortext,
 		return (nil, "cannot load Sys or Vtab");
 
 	cat := ref Catalog(nil, nil, nil, nil, nil, nil, nil, nil, nil, nil,
-		nil, nil, nil, nil);
+		nil, nil, nil, nil, nil);
 	at := vtab->parse(abilitytext);
 	et := vtab->parse(effecttext);
 	it := vtab->parse(itemtext);
@@ -1026,6 +1057,8 @@ loaddir(dir: string): (ref Catalog, string)
 	if(afxe != nil) return (nil, afxe);
 	(rar, rare) := readfile(d+"rarities.tab");
 	if(rare != nil) return (nil, rare);
+	(spc, spce) := readfile(d+"spice.tab");
+	if(spce != nil) return (nil, spce);
 	(twn, twne) := readfile(d+"town.tab");
 	if(twne != nil) return (nil, twne);
 	(cat, err) := loadtextfull(ab, ef, it, en, fl, xc, cl, nm);
@@ -1043,7 +1076,11 @@ loaddir(dir: string): (ref Catalog, string)
 	(cat4, err) = loadloottext(cat3, afx, rar);
 	if(err != nil)
 		return (nil, err);
-	return loadtowntext(cat4, twn);
+	cat5: ref Catalog;
+	(cat5, err) = loadspicetext(cat4, spc);
+	if(err != nil)
+		return (nil, err);
+	return loadtowntext(cat5, twn);
 }
 
 dupcheck(seen: list of string, id, kind: string): string
@@ -1216,6 +1253,11 @@ check(cat: ref Catalog): string
 		if(duperr != nil)
 			return duperr;
 		seenids = r2.id :: seenids;
+	}
+	for(spl := cat.spice; spl != nil; spl = tl spl){
+		sp2 := hd spl;
+		if(sp2.category == "" || sp2.text == "")
+			return "spice entry with empty field";
 	}
 
 	seenids = nil;

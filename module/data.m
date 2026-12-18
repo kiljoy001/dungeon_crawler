@@ -51,6 +51,14 @@ Data: module
 		truth: int;
 	};
 
+	# One entry of the spice file: the slot libraries the
+	# generators draw from, the way Qud draws from its
+	# spice.  Category is dotted ("elements.rust.signs").
+	Spice: adt
+	{
+		category, text: string;
+	};
+
 	Affix: adt
 	{
 		id, kind, text, stat: string;
@@ -96,6 +104,7 @@ Data: module
 		names: list of ref Name;
 		npcs: list of ref NPC;
 		rumors: list of ref RumorTemplate;
+		spice: list of ref Spice;
 		materials: list of ref Material->M;
 		affixes: list of ref Affix;
 		rarities: list of ref Rarity;
@@ -106,6 +115,8 @@ Data: module
 	loadtextfull:	fn(abilities, effects, items, enemies, floors, encounters,
 			callings, names: string): (ref Catalog, string);
 	loadnpctext:	fn(cat: ref Catalog, npctext, rumorText: string):
+			(ref Catalog, string);
+	loadspicetext:	fn(cat: ref Catalog, spicetext: string):
 			(ref Catalog, string);
 	loadmaterialtext:	fn(cat: ref Catalog, materialtext: string):
 			(ref Catalog, string);

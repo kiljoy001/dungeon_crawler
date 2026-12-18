@@ -2,13 +2,21 @@ implement History;
 
 include "data.m";
 include "history.m";
+include "spice.m";
 
 rngmod: Rng;
+spicemod: Spice;
+
+elementkeys := array[] of {
+	"rust", "pale", "drowned", "ash", "hollow", "unlit",
+};
 
 inits()
 {
 	if(rngmod == nil)
 		rngmod = load Rng Rng->PATH;
+	if(spicemod == nil)
+		spicemod = load Spice Spice->PATH;
 }
 
 suffixes := array[] of {
@@ -306,9 +314,14 @@ makesealer(cat: ref Data->Catalog, rng: ref Rng->State,
 				"folk above were already dreaming of " +
 				burden + ".";
 		1 =>
+			prof := "";
+			if(spicemod != nil)
+				prof = spicemod->draw(cat,
+					"professions", rng);
 			text0 = "In " + string year + ", the word came " +
 				"up from " + place + " that the deep stood " +
-				"open, and " + name + " answered it, for " +
+				"open, and " + name + ", a " + prof +
+				" by trade, answered it, for " +
 				burden + " was already stirring in the " +
 				"dreams of the folk above.";
 		* =>
@@ -395,7 +408,7 @@ makesealer(cat: ref Data->Catalog, rng: ref Rng->State,
 		year += 3 + rngmod->range(rng, 9);
 		seq++;
 		text := "";
-		case rngmod->range(rng, 7) {
+		case rngmod->range(rng, 8) {
 		0 =>	# a crew raised
 			crew := pickname(cat, rng) + " " +
 				pickfrom(suffixes, rng);
@@ -437,6 +450,20 @@ makesealer(cat: ref Data->Catalog, rng: ref Rng->State,
 				" and were never paid in full; the " +
 				"debt is still read out in town on " +
 				"quiet nights, to no one who can pay it.";
+		6 =>	# an omen, drawn from the spice
+			col := "";
+			adj := "";
+			if(spicemod != nil){
+				col = spicemod->draw(cat, "colors", rng);
+				adj = spicemod->draw(cat,
+					"adjectives", rng);
+			}
+			text = "Once, at " + place + ", the lamps " +
+				"of " + name + "'s crew burned " +
+				col + " for a night, and the " + adj +
+				" dark below kept its own counsel.  " +
+				name + " wrote it in the margin: " +
+				"watched, and watching.";
 		* =>	# a sign misread
 			text = "Once, at " + place + ", " + name +
 				" read the signs wrong and lost a " +
@@ -482,6 +509,13 @@ makesealer(cat: ref Data->Catalog, rng: ref Rng->State,
 	year += 20 + rngmod->range(rng, 40);
 	seq++;
 	leak := leakways(b, rng);
+	if(spicemod != nil && b >= 0 && b < len elementkeys &&
+			rngmod->range(rng, 2) == 0){
+		ew := spicemod->draw(cat,
+			"elements." + elementkeys[b] + ".endways", rng);
+		if(len ew > 0)
+			leak = ew;
+	}
 	if(!lastage){
 		text3: string;
 		case rngmod->range(rng, 3) {

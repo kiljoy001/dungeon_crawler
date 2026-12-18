@@ -3,13 +3,17 @@ implement Rumor;
 include "data.m";
 include "explore.m";
 include "rumor.m";
+include "spice.m";
 
 rngmod: Rng;
+spicemod: Spice;
 
 inits()
 {
 	if(rngmod == nil)
 		rngmod = load Rng Rng->PATH;
+	if(spicemod == nil)
+		spicemod = load Spice Spice->PATH;
 }
 
 featurename(c: int): string
@@ -286,6 +290,23 @@ fallback(cat: ref Data->Catalog, t: ref Topic, truth: int): string
 		cands = tl cands;
 	text := subst(subst((hd cands).text, "{name}", t.name),
 		"{hint}", t.hint);
+	# Some tellings open with a gossip lead-in from the
+	# spice, hashed so the same topic opens the same way.
+	if(spicemod != nil && hash(t.name + "lead") % 5 < 2){
+		lead := spicemod->drawh(cat, "gossip.leadins",
+			t.name);
+		if(len lead > 0 && len text > 0){
+			body := text;
+			# Lead-ins that end mid-sentence ("...and ")
+			# want the next word lower-case.
+			if(len lead < 3 || lead[len lead - 3:] != ".  "){
+				c := int body[0];
+				if(c >= 'A' && c <= 'Z')
+					body = string (c + 32) + body[1:];
+			}
+			text = lead + body;
+		}
+	}
 	# Slot assembly, the Qud way: most rumors also draw a
 	# closing sentence from the coda list, chosen by a
 	# different hash so core and coda vary independently.
@@ -299,11 +320,18 @@ fallback(cat: ref Data->Catalog, t: ref Topic, truth: int): string
 			m++;
 		h2 := hash(t.name + t.hint + "coda");
 		if(h2 % 4 != 0){
-			j := h2 % m;
-			for(; j > 0; j--)
-				codas = tl codas;
-			text += "  " + subst((hd codas).text,
-				"{name}", t.name);
+			cod := "";
+			if(spicemod != nil && h2 % 3 == 0)
+				cod = spicemod->drawh(cat,
+					"proverbs", t.name);
+			if(len cod == 0){
+				j := h2 % m;
+				cl3 := codas;
+				for(; j > 0; j--)
+					cl3 = tl cl3;
+				cod = (hd cl3).text;
+			}
+			text += "  " + subst(cod, "{name}", t.name);
 		}
 	}
 	return text;
