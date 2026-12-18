@@ -37,6 +37,8 @@ Cmd: module {
 	confirmTapTest: fn(g: ref Game->State, w, h, choice: int): int;
 	fxClearTest: fn(): int;
 	resultsTest: fn(g: ref Game->State, w, h: int): int;
+	resultsLevelTest: fn(g: ref Game->State, w, h: int): int;
+	resultsDefeatTest: fn(g: ref Game->State, w, h: int): int;
 };
 
 ntext: con "schema=dialog\n"+

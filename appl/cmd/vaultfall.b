@@ -2647,8 +2647,8 @@ resultsTest(g: ref Game->State, w, h: int): int
 	screens = nil;
 	pushscreen(BATTLE);
 	battleover = 0;
-	for(j := 0; j < len g.battle.units; j++){
-		u := g.battle.units[j];
+	for(i := 0; i < len g.battle.units; i++){
+		u := g.battle.units[i];
 		if(u != nil && u.side == Battle->ENEMY && u.c != nil)
 			u.c.hp = 1;
 	}
@@ -2787,16 +2787,23 @@ resultsDefeatTest(g: ref Game->State, w, h: int): int
 	if(g.run != nil)
 		for(i := 0; i < len g.run.party; i++){
 			m := g.run.party[i];
-			if(m != nil && m.c != nil)
+			if(m != nil && m.c != nil){
 				m.c.hp = 1;
+				m.c.stats.physical = 1;
+			}
 		}
+	for(j := 0; j < len g.battle.units; j++){
+		u := g.battle.units[j];
+		if(u != nil && u.side == Battle->ENEMY && u.c != nil)
+			u.c.hp = 100000;
+	}
 	for(tries := 0; tries < 60 &&
 		battlemod->result(g.battle) == Battle->ONGOING; tries++){
 		l := bui->layout(w, h, g.battle);
 		if(l == nil)
 			return 0;
 		if(flowmod->modeof(g.flow) == Flow->TARGET){
-			for(i := 0; i < len g.battle.units; i++){
+			for(i = 0; i < len g.battle.units; i++){
 				u := g.battle.units[i];
 				if(u != nil && u.side == Battle->ENEMY &&
 					u.c != nil && u.c.hp > 0){
