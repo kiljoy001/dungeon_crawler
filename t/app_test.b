@@ -219,6 +219,14 @@ init(nil: ref Draw->Context, nil: list of string)
 				"results battle starts");
 			t.asserteq(cmd->resultsTest(rg2, 1024, 600), 7,
 				"kill plays, results show, dismiss returns");
+			t.assert(game->startbattle(rg2, kst) == nil,
+				"level-up results battle starts");
+			t.asserteq(cmd->resultsLevelTest(rg2, 1024, 600), 7,
+				"results with level-up spend and return");
+			t.assert(game->startbattle(rg2, kst) == nil,
+				"defeat results battle starts");
+			t.asserteq(cmd->resultsDefeatTest(rg2, 1024, 600), 3,
+				"defeat results dismiss to a clean mode");
 		}
 	}
 

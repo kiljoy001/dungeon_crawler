@@ -46,6 +46,8 @@ Vaultfall: module {
 	confirmTapTest: fn(g: ref Game->State, w, h, choice: int): int;
 	fxClearTest: fn(): int;
 	resultsTest: fn(g: ref Game->State, w, h: int): int;
+	resultsLevelTest: fn(g: ref Game->State, w, h: int): int;
+	resultsDefeatTest: fn(g: ref Game->State, w, h: int): int;
 };
 
 stderr: ref Sys->FD;
@@ -2684,6 +2686,138 @@ resultsTest(g: ref Game->State, w, h: int): int
 	dismissresults(g);
 	if(g.battle == nil && mode == EXPLORE)
 		bits |= 4;
+	return bits;
+}
+
+# Victory with level-up points waiting: results show, dismiss
+# enters the level-up screen, spending and finishing returns
+# to explore.  Bits: 1 results shown, 2 level-up entered,
+# 4 back in explore with the battle cleared.
+resultsLevelTest(g: ref Game->State, w, h: int): int
+{
+	if(g == nil || g.battle == nil || g.flow == nil)
+		return 0;
+	if(bui == nil)
+		bui = load BattleUI BattleUI->PATH;
+	if(flowmod == nil)
+		flowmod = load Flow Flow->PATH;
+	if(battlemod == nil)
+		battlemod = load Battle Battle->PATH;
+	if(bui == nil || flowmod == nil || battlemod == nil)
+		return 0;
+	mode = EXPLORE;
+	screens = nil;
+	pushscreen(BATTLE);
+	battleover = 0;
+	if(g.run != nil)
+		for(i := 0; i < len g.run.party; i++){
+			m := g.run.party[i];
+			if(m != nil && m.c != nil)
+				m.c.xp = 100000;
+		}
+	for(i := 0; i < len g.battle.units; i++){
+		u := g.battle.units[i];
+		if(u != nil && u.side == Battle->ENEMY && u.c != nil)
+			u.c.hp = 1;
+	}
+	for(tries := 0; tries < 24 &&
+		battlemod->result(g.battle) == Battle->ONGOING; tries++){
+		l := bui->layout(w, h, g.battle);
+		if(l == nil)
+			return 0;
+		if(flowmod->modeof(g.flow) == Flow->TARGET){
+			for(i = 0; i < len g.battle.units; i++){
+				u := g.battle.units[i];
+				if(u != nil && u.side == Battle->ENEMY &&
+					u.c != nil && u.c.hp > 0){
+					battleTap(g, l.units[i].x + 2,
+						l.units[i].y + 2, w, h);
+					break;
+				}
+			}
+		}else
+			battleTap(g, l.commands[0].x + 2,
+				l.commands[0].y + 2, w, h);
+	}
+	bits := 0;
+	showresults(g);
+	if(mode == RESULTS)
+		bits |= 1;
+	dismissresults(g);
+	if(mode == LEVELUP)
+		bits |= 2;
+	for(guard := 0; mode == LEVELUP && guard < 40; guard++){
+		spent := 0;
+		if(g.run != nil && levelmember >= 0 &&
+			levelmember < len g.run.party){
+			m := g.run.party[levelmember];
+			if(m != nil && m.c != nil)
+				for(s := 0; s < 5 && m.c.points > 0; s++)
+					if(game->level(g, levelmember, s))
+						spent = 1;
+		}
+		if(!spent)
+			break;
+		levelDone(g);
+	}
+	if(g.battle == nil && mode == EXPLORE)
+		bits |= 4;
+	return bits;
+}
+
+# A lost battle: results show, dismiss reloads the last save
+# or falls back to the title, never a dead screen.
+# Bits: 1 results shown, 2 dismissed to a clean mode.
+resultsDefeatTest(g: ref Game->State, w, h: int): int
+{
+	if(g == nil || g.battle == nil || g.flow == nil)
+		return 0;
+	if(bui == nil)
+		bui = load BattleUI BattleUI->PATH;
+	if(flowmod == nil)
+		flowmod = load Flow Flow->PATH;
+	if(battlemod == nil)
+		battlemod = load Battle Battle->PATH;
+	if(bui == nil || flowmod == nil || battlemod == nil)
+		return 0;
+	mode = EXPLORE;
+	screens = nil;
+	pushscreen(BATTLE);
+	battleover = 0;
+	if(g.run != nil)
+		for(i := 0; i < len g.run.party; i++){
+			m := g.run.party[i];
+			if(m != nil && m.c != nil)
+				m.c.hp = 1;
+		}
+	for(tries := 0; tries < 60 &&
+		battlemod->result(g.battle) == Battle->ONGOING; tries++){
+		l := bui->layout(w, h, g.battle);
+		if(l == nil)
+			return 0;
+		if(flowmod->modeof(g.flow) == Flow->TARGET){
+			for(i := 0; i < len g.battle.units; i++){
+				u := g.battle.units[i];
+				if(u != nil && u.side == Battle->ENEMY &&
+					u.c != nil && u.c.hp > 0){
+					battleTap(g, l.units[i].x + 2,
+						l.units[i].y + 2, w, h);
+					break;
+				}
+			}
+		}else
+			battleTap(g, l.commands[0].x + 2,
+				l.commands[0].y + 2, w, h);
+	}
+	if(battlemod->result(g.battle) != Battle->DEFEAT)
+		return 0;
+	bits := 0;
+	showresults(g);
+	if(mode == RESULTS)
+		bits |= 1;
+	dismissresults(g);
+	if((mode == EXPLORE || mode == TITLE) && screens == nil)
+		bits |= 2;
 	return bits;
 }
 
