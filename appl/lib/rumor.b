@@ -388,8 +388,14 @@ fallback(cat: ref Data->Catalog, t: ref Topic, truth: int): string
 			# want the next word lower-case.
 			if(len lead < 3 || lead[len lead - 3:] != ".  "){
 				c := int body[0];
-				if(c >= 'A' && c <= 'Z')
-					body = string (c + 32) + body[1:];
+				if(c >= 'A' && c <= 'Z'){
+					# string(int) prints the code as digits
+					# (the "116here" bug); go through bytes
+					# so the letter itself is spliced in.
+					bs := array of byte body;
+					bs[0] = byte (c + 32);
+					body = string bs;
+				}
 			}
 			text = lead + body;
 		}

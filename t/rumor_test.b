@@ -87,6 +87,26 @@ init(nil: ref Draw->Context, nil: list of string)
 		}
 	}
 
+	# A lead-in lowercases the body's first letter as a
+	# letter, never as its character code: no digit may sit
+	# glued to a lowercase word in the finished text.
+	{
+		names := array[] of {"the stair down", "a second stair",
+			"the Cistern eel", "the boss door", "a Warding rapier",
+			"the chest", "the Grout rat"};
+		for(i := 0; i < len names; i++)
+			for(tr := 0; tr <= 1; tr++){
+				tp := ref Topic(ENEMY, "tid", names[i], "");
+				fb := ru->fallback(cat, tp, tr);
+				bad := 0;
+				for(j := 0; j + 1 < len fb; j++)
+					if(fb[j] >= '0' && fb[j] <= '9' &&
+						fb[j + 1] >= 'a' && fb[j + 1] <= 'z')
+						bad = 1;
+				t.assert(!bad, "no character codes in: " + fb);
+			}
+	}
+
 	# Every kind has a true and a false template that substitutes the name.
 	kinds := array[] of {FLOOR, FEATURE, ITEM, ENEMY, STAIR, GOLD};
 	for(i := 0; i < len kinds; i++)
