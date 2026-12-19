@@ -16,6 +16,11 @@ Rules:
 - A scenario with no passing proof is a wish, not a spec.
   Write the failing test first, watch it fail, then make it
   pass — the usual loop, with the scenario as the contract.
+- Where a real behavior has no proof yet, the scenario says
+  `# proves: NONE - <reason>` instead. The checker prints
+  every such gap on each run, and the gap count may not grow
+  past twelve without a decision. Closing a gap means adding
+  the test and replacing the NONE line with its name.
 - When a behavior changes, change the scenario and the test
   in the same commit. Stale scenarios are deleted, not left
   to describe a game that no longer exists.
