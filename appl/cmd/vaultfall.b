@@ -3077,6 +3077,20 @@ writescene(g: ref Game->State, w: ref Explore->Walk)
 	text := "kind " + kline + "\n" + scenemap + scenedrop +
 		sys->sprint("camera %d 1600 %d %d 0\n", cx, cz, yaw) +
 		sys->sprint("light %d 2400 %d 1000 700 350 1000\n", cx, cz);
+	# The living party rides along, so the music can count it.
+	if(g != nil && g.run != nil){
+		prow := "";
+		for(i := 0; i < len g.run.party; i++){
+			m := g.run.party[i];
+			if(m == nil || m.c == nil || m.c.hp <= 0)
+				continue;
+			if(prow != "")
+				prow += " ";
+			prow += m.c.calling;
+		}
+		if(prow != "")
+			text += "party " + prow + "\n";
+	}
 	if(exploremod != nil)
 		for(k := 0; k < exploremod->leakcount(w); k++){
 			(lx, ly) := exploremod->leakpos(w, k);

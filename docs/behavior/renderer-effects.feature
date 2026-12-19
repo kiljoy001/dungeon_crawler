@@ -114,3 +114,14 @@ Feature: Spells, hits, and places sound and look like themselves
     And looking at a surface from straight on or from a shallow angle changes its shine the right way
     # proves: Online_Resume/scripts/test_webgpu_modules.mjs :: procedural-materials: WGSL library exposes triplanar, bump/normal, POM, water, and waterline
     # proves: Online_Resume/scripts/test_webgpu_modules.mjs :: procedural-materials: triplanarWeights normalize to 1 and favor dominant axis
+
+  Scenario: The band fills in with the party and follows the fight
+    Given a walker in the field whose party grows one member at a time
+    When the overland song plays
+    Then a lone walker hears the lead alone
+    And the second member adds the bass, the third the harmony, and the fourth the drums
+    When a fight turns against the party and a member falls
+    Then the harmony drops out and the drums soften, even as foes fall too
+    # proves: Online_Resume/scripts/test_webgpu_modules.mjs :: fm-bgm: field layers grow with the party, Phantasy Star III style
+    # proves: Online_Resume/scripts/test_webgpu_modules.mjs :: fm-bgm: battle layers follow how the fight is going
+    # proves: Online_Resume/scripts/test_webgpu_modules.mjs :: webgpu3d: scenes feed party size and battle status to the music
