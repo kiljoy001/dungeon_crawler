@@ -115,13 +115,20 @@ Feature: Spells, hits, and places sound and look like themselves
     # proves: Online_Resume/scripts/test_webgpu_modules.mjs :: procedural-materials: WGSL library exposes triplanar, bump/normal, POM, water, and waterline
     # proves: Online_Resume/scripts/test_webgpu_modules.mjs :: procedural-materials: triplanarWeights normalize to 1 and favor dominant axis
 
-  Scenario: The band fills in with the party and follows the fight
+  Scenario: The band fills in with the party
     Given a walker in the field whose party grows one member at a time
     When the overland song plays
     Then a lone walker hears the lead alone
     And the second member adds the bass, the third the harmony, and the fourth the drums
-    When a fight turns against the party and a member falls
-    Then the harmony drops out and the drums soften, even as foes fall too
     # proves: Online_Resume/scripts/test_webgpu_modules.mjs :: fm-bgm: field layers grow with the party, Phantasy Star III style
-    # proves: Online_Resume/scripts/test_webgpu_modules.mjs :: fm-bgm: battle layers follow how the fight is going
-    # proves: Online_Resume/scripts/test_webgpu_modules.mjs :: webgpu3d: scenes feed party size and battle status to the music
+
+  Scenario: The battle song changes as the fight turns
+    Given a fight has started with its opening sting and the normal battle song
+    When the party falls below about a third of its health, or loses a member while half hurt
+    Then a dreadful battle song takes over at the next bar line
+    When half the foes are down and the party is still well
+    Then a battle song that cheers the party on takes over instead
+    And a single blow or a little healing does not flip the song back
+    And winning the fight still ends on the victory song
+    # proves: Online_Resume/scripts/test_webgpu_modules.mjs :: fm-bgm: the battle song changes as the fight turns, Phantasy Star III style
+    # proves: Online_Resume/scripts/test_webgpu_modules.mjs :: webgpu3d: scenes feed party size, health and battle status to the music

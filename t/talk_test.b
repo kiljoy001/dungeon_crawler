@@ -94,11 +94,20 @@ init(nil: ref Draw->Context, nil: list of string)
 					t.asserteq(cmd->townTalkTest(g), 1,
 						"offline townfolk encounter starts a rumor");
 					# The first town telling is a history hook:
-					# a relic lead or a keeper's gospel.
+					# a lead to one of the chronicle's relics, in
+					# any of its four tellings, or a keeper's gospel.
 					if(g.run.rumors != nil){
 						r := hd g.run.rumors;
-						t.assert(findsub(r.text, "sleeps in") >= 0 ||
-							findsub(r.text, "was lost in") >= 0 ||
+						hk := load History History->PATH;
+						lead := 0;
+						if(hk != nil){
+							hch := hk->generate(cat, g.run.seed);
+							for(rl := hch.relics; hch != nil && rl != nil; rl = tl rl)
+								if((r.topic == (hd rl).name || r.topic == "relic:" + (hd rl).name) &&
+									findsub(r.text, (hd rl).name) >= 0)
+									lead = 1;
+						}
+						t.assert(lead ||
 							findsub(r.topic, "gospel:") >= 0 ||
 							findsub(r.topic, "turnin:") >= 0,
 							"town first talk is a history hook");
@@ -109,38 +118,69 @@ init(nil: ref Draw->Context, nil: list of string)
 					# merchant, by the east inn the
 					# villager, in the square the keeper,
 					# and at the north gate the guard.
-					g.walk.x = 2; g.walk.y = 4;
-					t.assertseq(cmd->townNpcAtTest(g),
-						"town-merchant",
-						"talk by the shop is the merchant");
-					g.walk.x = 12; g.walk.y = 6;
-					t.assertseq(cmd->townNpcAtTest(g),
-						"town-villager",
-						"talk by the inn is the villager");
-					g.walk.x = 7; g.walk.y = 6;
-					t.assertseq(cmd->townNpcAtTest(g),
-						"threshold-keeper",
-						"talk in the square is the keeper");
-					g.walk.x = 7; g.walk.y = 2;
-					t.assertseq(cmd->townNpcAtTest(g),
-						"town-guard",
-						"talk at the gate is the guard");
-					# District guesses get these wrong:
-					# the south-west corner is nearer the
-					# keeper than the merchant, and the
-					# north-east is nearer the villager
-					# than the gate guard.
-					g.walk.x = 4; g.walk.y = 13;
-					t.assertseq(cmd->townNpcAtTest(g),
-						"threshold-keeper",
-						"south-west talk is the keeper");
-					g.walk.x = 13; g.walk.y = 3;
-					t.assertseq(cmd->townNpcAtTest(g),
-						"town-villager",
-						"north-east talk is the villager");
+					# Each stands where the town's streets put
+					# them (game->townplaces).
+					who := array[] of {
+						("town-shop", "town-merchant", "talk by the shop is the merchant"),
+						("town-inn", "town-villager", "talk by the inn is the villager"),
+						("town", "threshold-keeper", "talk in the square is the keeper"),
+						("town-gate", "town-guard", "talk at the gate is the guard"),
+					};
+					for(wi := 0; wi < len who; wi++){
+						(where, npcid, why) := who[wi];
+						stood := 0;
+						for(pl := game->townplaces(g.run.seed); pl != nil; pl = tl pl)
+							if((hd pl).name == "npc " + where){
+								g.walk.x = (hd pl).x;
+								g.walk.y = (hd pl).y;
+								stood = 1;
+								break;
+							}
+						t.assert(stood, "the town has a place for " + where);
+						t.assertseq(cmd->townNpcAtTest(g), npcid, why);
+					}
+					# A district guess gets corners wrong: from
+					# each corner of the town, talk reaches the
+					# townsperson standing nearest.
+					where2id := array[] of {
+						("town-shop", "town-merchant"), ("town-inn", "town-villager"),
+						("town", "threshold-keeper"), ("town-gate", "town-guard"),
+					};
+					corners := array[] of {
+						(1, 1), (g.walk.f.width - 2, 1),
+						(1, g.walk.f.height - 2), (g.walk.f.width - 2, g.walk.f.height - 2),
+					};
+					for(ci := 0; ci < len corners; ci++){
+						(qx, qy) := corners[ci];
+						nd := 1000;
+						for(pl := game->townplaces(g.run.seed); pl != nil; pl = tl pl){
+							p := hd pl;
+							if(len p.name > 4 && p.name[0:4] == "npc " && abs(p.x - qx) + abs(p.y - qy) < nd)
+								nd = abs(p.x - qx) + abs(p.y - qy);
+						}
+						g.walk.x = qx;
+						g.walk.y = qy;
+						got := cmd->townNpcAtTest(g);
+						nearest := 0;
+						for(pl = game->townplaces(g.run.seed); pl != nil; pl = tl pl){
+							p := hd pl;
+							if(len p.name < 5 || p.name[0:4] != "npc " || abs(p.x - qx) + abs(p.y - qy) != nd)
+								continue;
+							for(wi = 0; wi < len where2id; wi++){
+								(wh, id) := where2id[wi];
+								if(wh == p.name[4:] && id == got)
+									nearest = 1;
+							}
+						}
+						t.assert(nearest, "corner talk is the nearest townsperson: " + got);
+					}
 					# And a real talk there is recorded
 					# under that NPC's own name.
-					g.walk.x = 2; g.walk.y = 4;
+					for(pl := game->townplaces(g.run.seed); pl != nil; pl = tl pl)
+						if((hd pl).name == "npc town-shop"){
+							g.walk.x = (hd pl).x;
+							g.walk.y = (hd pl).y;
+						}
 					t.asserteq(cmd->townTalkTest(g), 1,
 						"talk by the shop starts a rumor");
 					if(g.run.rumors != nil)
@@ -244,4 +284,11 @@ findsub(s, p: string): int
 		if(s[i:i+len p] == p)
 			return i;
 	return -1;
+}
+
+abs(n: int): int
+{
+	if(n < 0)
+		return -n;
+	return n;
 }

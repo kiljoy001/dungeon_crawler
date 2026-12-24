@@ -61,4 +61,32 @@ History: module
 	# The n-th gospel in written order (0-based), for keepers who
 	# tell a life from the beginning.  ("", "") past the end.
 	gospelat:	fn(ch: ref Chronicle, n: int): (string, string);
+
+	# The burden a floor shows, as a slug ("rust-choir"): the
+	# burden of the youngest age sealed at that place (a floor's
+	# catalog name; a generated floor's " (B3)" is ignored), or,
+	# where no age sealed one, the age as old as the floor is
+	# deep: the youngest age on B1, the elves at the bottom.
+	# "" for a chronicle with no ages.
+	floorburden:	fn(ch: ref Chronicle, place: string, depth: int): string;
+
+	# The notice posted at cell k of a floor (see floorburden for
+	# which age a floor belongs to): an order of that age's keeper,
+	# or of the town's faction, a crew's tally, a surveyor's plate,
+	# or an elven ward; some with what came of it written under
+	# them.  The same text every time it is read.
+	notice:	fn(ch: ref Chronicle, place: string, depth: int, k: int): string;
+
+	# The town's trouble as a slug for the screen ("ash-well",
+	# "wolves", "burned-barn", "flood", "blue-lamps",
+	# "sealed-voice"); "" for none.
+	problemslug:	fn(ch: ref Chronicle): string;
+
+	# The n-th of the town board's BOARDNOTICES notices, read in
+	# turn: the faction's circular, its order on the town's
+	# trouble, the missing, the year's tally of parties (with the
+	# party's own, led by lead, chalked last once it has walked
+	# any floors), and the memorial stone of the keepers.
+	BOARDNOTICES:	con 5;
+	board:	fn(cat: ref Data->Catalog, ch: ref Chronicle, n: int, lead: string, walked: int): string;
 };

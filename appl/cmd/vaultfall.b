@@ -32,6 +32,9 @@ Vaultfall: module {
 	dialogTest: fn(r: ref Dialog->Runner, w, h: int): int;
 	uiTest: fn(w, h: int): int;
 	createTest: fn(): ref Game->State;
+	sceneRow: fn(w: ref Explore->Walk, y: int): string;
+	sceneText: fn(g: ref Game->State, w: ref Explore->Walk): string;
+	stepTest: fn(g: ref Game->State, step: ref Explore->Step): string;
 	createCycleTest: fn(): int;
 	createSeedTest: fn(): int;
 	rumorTest: fn(g: ref Game->State): int;
@@ -81,6 +84,11 @@ scenefloor: string;
 sceneopened: int;
 scenemap: string;
 scenedrop: string;
+# The burden the floor shows (History->floorburden), sent as a burden line.
+sceneburden: string;
+burdenfloor: string;	# the floor sceneburden was found for
+scenetown: string;	# the town's trouble, on the town's scene (history problemslug)
+boardread := 0;	# town board notices read this visit, in turn
 mode: int;
 screens: list of int;
 bagsel: int;
@@ -649,19 +657,20 @@ picknpc(g: ref Game->State): ref Data->NPC
 		return nil;
 	if(g.walk.f.id == "town"){
 		# Talk speaks to the real town NPC standing nearest
-		# you.  The spots mirror where the 3D town places
-		# them: two guards at the north gate, the merchant
-		# by the west shop, the keeper in the square, and
-		# the villager by the east inn.
-		spots := array[] of {
-			("town-gate", 6, 2), ("town-gate", 8, 2),
-			("town-shop", 2, 4), ("town", 7, 6),
-			("town-inn", 12, 6),
-		};
+		# you, where the town's streets put them (game->townplaces):
+		# the guards at the gate, the merchant by the shop, the
+		# keeper in the square, the villager by the inn.  The 3D
+		# town stands them in the same places.
+		spots: list of (string, int, int);
+		for(pl := game->townplaces(g.run.seed); pl != nil; pl = tl pl){
+			p := hd pl;
+			if(len p.name > 4 && p.name[0:4] == "npc ")
+				spots = (p.name[4:], p.x, p.y) :: spots;
+		}
 		best := "";
 		bestd := 1000000;
-		for(i := 0; i < len spots; i++){
-			(where, sx, sy) := spots[i];
+		for(; spots != nil; spots = tl spots){
+			(where, sx, sy) := hd spots;
 			dx := g.walk.x - sx;
 			if(dx < 0) dx = -dx;
 			dy := g.walk.y - sy;
@@ -1109,7 +1118,7 @@ inspectat(g: ref Game->State)
 	}else if(y >= 0 && y < len g.walk.rows && x >= 0 &&
 		x < len g.walk.rows[y] &&
 		(g.walk.rows[y][x] == 'S' || g.walk.rows[y][x] == 'W' ||
-		 g.walk.rows[y][x] == 'A')){
+		 (g.walk.rows[y][x] == 'A' && g.walk.f.id == "town"))){
 		# A shop door (town or dungeon stall): walk into the
 		# room; at the counter inside, open its shelf.
 		shopdoor(g);
@@ -1591,11 +1600,18 @@ run(g: ref Game->State)
 				else if(key == "back" && mode != EXPLORE &&
 					mode != CREATE && mode != TITLE)
 					popscreen();
-				else if((key == "interact" || key == "e" || key == " " || key == "enter") &&
-					mode == DIALOG)
-					dialogTap(w/2, h - 60, w, h);
 				else if(key == "menu" && mode == EXPLORE)
 					pushscreen(MENU);
+				drawnow = 1;
+			}else if(ev.kind == Input->KEY &&
+				(ev.key == "interact" || ev.key == "e" ||
+				 ev.key == " " || ev.key == "enter")){
+				if(mode == DIALOG)
+					dialogTap(w/2, h - 60, w, h);
+				else if(mode == RESULTS)
+					dismissresults(g);
+				else if(mode == LEVELUP)
+					levelDone(g);
 				drawnow = 1;
 			}else if(ev.kind == Input->KEY && mode == EXPLORE){
 				ox := -1;
@@ -1815,7 +1831,12 @@ handlestep(g: ref Game->State, step: ref Explore->Step)
 			logmsg("The last lever turns. Stone grinds open below.");
 			lastnotice = "THE SEAL BREAKS — THE STAIR IS OPEN";
 		}
-		playsfx("secret", g.walk);
+		if(step.item == "sealed")
+			playsfx("sealed", g.walk);
+		else if(step.count > 0)
+			playsfx("lever", g.walk);
+		else
+			playsfx("seal", g.walk);
 		mapdirty = 1;
 	}else if(step.kind == Explore->GATE){
 		setout(g);
@@ -1901,13 +1922,37 @@ handlestep(g: ref Game->State, step: ref Explore->Step)
 			playsfx("curse", g.walk);
 		else
 			playsfx("fountain", g.walk);
+	}else if(step.kind == Explore->NOTICE){
+		# A notice on the wall, from the age the floor belongs to.
+		ch := chronicle(g);
+		text := "";
+		if(ch != nil)
+			text = history->notice(ch, g.walk.f.name, g.walk.f.depth, step.index);
+		if(text == "")
+			text = "A notice was nailed here once.  The nails are left.";
+		logmsg(text);
+		playsfx("notice", g.walk);
+	}else if(step.kind == Explore->BOARD){
+		# The town board's notices, one each time the party
+		# stands at it, in turn.
+		ch := chronicle(g);
+		text := "";
+		if(ch != nil)
+			text = history->board(cat, ch, boardread, partylead(g), floorswalked(g));
+		boardread++;
+		if(text == "")
+			text = "The town board is bare.";
+		logmsg(text);
+		playsfx("notice", g.walk);
 	}else if(step.kind == Explore->STAIRS)
 		askconfirm("The stair breathes cold air.  Descend?", CA_DESCEND);
 	else if(step.kind == Explore->DEEPPORTAL)
 		askconfirm("The portal shows a deeper dark.  Drop two floors?",
 			CA_DEEPDROP);
-	else if(step.kind == Explore->CLIMB)
+	else if(step.kind == Explore->CLIMB){
 		logmsg("You climb the ladder, slow and exposed.");
+		playsfx("climb", g.walk);
+	}
 	else if(step.kind == Explore->BLOCKED){
 		if(step.item == "hollow")
 			lastnotice = "HOLLOW WALL — PRESS E / SPACE TO SEARCH";
@@ -2256,14 +2301,6 @@ startlevelup(g: ref Game->State): int
 
 levelDone(g: ref Game->State)
 {
-	if(g != nil && g.run != nil && levelmember >= 0 &&
-		levelmember < len g.run.party){
-		m := g.run.party[levelmember];
-		if(m != nil && m.c != nil && m.c.points > 0){
-			logmsg("spend all points first");
-			return;
-		}
-	}
 	nextlevel(g);
 }
 
@@ -2918,8 +2955,21 @@ writebattlescene(g: ref Game->State)
 				prow += " ";
 			prow += m.c.calling;
 		}
-	text := sys->sprint("kind %s\nmap %d 1\nrow %s\nparty %s\ncamera 0 1900 3900 0 0\nlight 0 2600 2200 1000 720 380 1000\n",
-		kind, len erow, erow, prow);
+	# The whole party's hit points, fallen members counting 0, so
+	# the web view's music can tell how the fight is going.
+	hp := 0;
+	hpmax := 0;
+	if(g.run != nil && rules != nil)
+		for(i = 0; i < len g.run.party; i++){
+			m := g.run.party[i];
+			if(m == nil || m.c == nil)
+				continue;
+			if(m.c.hp > 0)
+				hp += m.c.hp;
+			hpmax += rules->charmaxhp(m.c);
+		}
+	text := sys->sprint("kind %s\nmap %d 1\nrow %s\nparty %s\nhp %d %d\ncamera 0 1900 3900 0 0\nlight 0 2600 2200 1000 720 380 1000\n",
+		kind, len erow, erow, prow, hp, hpmax);
 	by := array of byte text;
 	if(sys->write(scenefd, by, len by) != len by)
 		sys->fprint(stderr, "vaultfall: short battle scene write\n");
@@ -3013,6 +3063,46 @@ writescene(g: ref Game->State, w: ref Explore->Walk)
 {
 	if(scenefd == nil || w == nil || w.f == nil)
 		return;
+	by := array of byte sceneText(g, w);
+	if(sys->write(scenefd, by, len by) != len by)
+		sys->fprint(stderr, "vaultfall: short scene write\n");
+}
+
+# The scene record for a walk: what writescene sends the 3D view.
+# The name the party goes by: its first member's.
+partylead(g: ref Game->State): string
+{
+	if(g == nil || g.run == nil || g.run.party == nil || len g.run.party == 0 ||
+		g.run.party[0] == nil || g.run.party[0].c == nil)
+		return "";
+	return g.run.party[0].c.name;
+}
+
+# The dungeon floors the run has walked: every floor it has a state
+# for but the town and the trail.
+floorswalked(g: ref Game->State): int
+{
+	if(g == nil || g.run == nil)
+		return 0;
+	n := 0;
+	for(l := g.run.floors; l != nil; l = tl l){
+		id := (hd l).id;
+		if(id != "town" && !(len id >= 5 && id[0:5] == "trail"))
+			n++;
+	}
+	return n;
+}
+
+# Hand a step to the game as play would, and say what the party is told.
+stepTest(g: ref Game->State, step: ref Explore->Step): string
+{
+	lastnotice = "";
+	handlestep(g, step);
+	return lastnotice;
+}
+
+sceneText(g: ref Game->State, w: ref Explore->Walk): string
+{
 	kind := floorkind(w.f);
 	yaw := 0;
 	case w.facing {
@@ -3027,23 +3117,31 @@ writescene(g: ref Game->State, w: ref Explore->Walk)
 	if(w.state != nil)
 		for(ol := w.state.opened; ol != nil; ol = tl ol)
 			ocnt++;
+	# Found once a floor, when the run is at hand; a new run (the
+	# map reset) finds it again.
+	if(scenemap == "" || burdenfloor != w.f.id){
+		sceneburden = "";
+		scenetown = "";
+		burdenfloor = "";
+		boardread = 0;
+		if(g != nil){
+			burdenfloor = w.f.id;
+			if(!w.f.outdoor && w.f.id != "town" && w.f.depth > 0){
+				ch := chronicle(g);
+				if(ch != nil)
+					sceneburden = history->floorburden(ch, w.f.name, w.f.depth);
+			}
+			if(w.f.id == "town"){
+				ch := chronicle(g);
+				if(ch != nil)
+					scenetown = history->problemslug(ch);
+			}
+		}
+	}
 	if(scenemap == "" || scenefloor != w.f.id || sceneopened != ocnt){
 		m := sys->sprint("map %d %d\n", w.f.width, w.f.height);
-		for(y := 0; y < len w.rows; y++){
-			row := w.rows[y];
-			if(ocnt > 0){
-				out := "";
-				for(x := 0; x < len row; x++){
-					c := row[x];
-					if((c == 'C' || c == 'T' || c == 'D') && chestopened(w, y * w.f.width + x))
-						out += ".";
-					else
-						out += row[x:x+1];
-				}
-				row = out;
-			}
-			m += "row " + row + "\n";
-		}
+		for(y := 0; y < len w.rows; y++)
+			m += "row " + sceneRow(w, y) + "\n";
 		scenefloor = w.f.id;
 		sceneopened = ocnt;
 		scenemap = m;
@@ -3074,7 +3172,23 @@ writescene(g: ref Game->State, w: ref Explore->Walk)
 	kline := kind;
 	if(sfxseq > 0 && sfxtag != "")
 		kline += ":" + sfxtag + ":" + string sfxseq;
-	text := "kind " + kline + "\n" + scenemap + scenedrop +
+	bline := "";
+	if(sceneburden != "")
+		bline = "burden " + sceneburden + "\n";
+	if(scenetown != "")
+		bline += "town " + scenetown + "\n";
+	# Where the town's people and its landmarks stand, as the town's
+	# streets put them: "place npc:town-gate 6 2 6 2".
+	if(w.f.id == "town" && g != nil && g.run != nil)
+		for(pl := game->townplaces(g.run.seed); pl != nil; pl = tl pl){
+			p := hd pl;
+			nm := p.name;
+			for(i := 0; i < len nm; i++)
+				if(nm[i] == ' ')
+					nm[i] = ':';
+			bline += sys->sprint("place %s %d %d %d %d\n", nm, p.x, p.y, p.x2, p.y2);
+		}
+	text := "kind " + kline + "\n" + scenemap + scenedrop + bline +
 		sys->sprint("camera %d 1600 %d %d 0\n", cx, cz, yaw) +
 		sys->sprint("light %d 2400 %d 1000 700 350 1000\n", cx, cz);
 	# The living party rides along, so the music can count it.
@@ -3098,9 +3212,7 @@ writescene(g: ref Game->State, w: ref Explore->Walk)
 				text += sys->sprint("leak %d %d\n",
 					lx * 1000 + 500, ly * 1000 + 500);
 		}
-	by := array of byte text;
-	if(sys->write(scenefd, by, len by) != len by)
-		sys->fprint(stderr, "vaultfall: short scene write\n");
+	return text;
 }
 
 # A step repaints only the minimap well; the rest of the HUD stays on
@@ -3597,6 +3709,29 @@ listlenstr(l: list of string): int
 	n := 0;
 	for(; l != nil; l = tl l) n++;
 	return n;
+}
+
+# Row y of the floor as the 3D view gets it.  An opened chest is
+# floor again; a turned lever and a found secret door keep their
+# cell, lower-cased, so the view can show the lever down and the
+# wall slid away.
+sceneRow(w: ref Explore->Walk, y: int): string
+{
+	row := w.rows[y];
+	out := "";
+	for(x := 0; x < len row; x++){
+		c := row[x];
+		opened := chestopened(w, y * w.f.width + x);
+		if((c == 'C' || c == 'T') && opened)
+			out += ".";
+		else if(c == 'D' && opened)
+			out += "d";
+		else if(c == 'L' && opened)
+			out += "l";
+		else
+			out += row[x:x+1];
+	}
+	return out;
 }
 
 chestopened(w: ref Explore->Walk, idx: int): int

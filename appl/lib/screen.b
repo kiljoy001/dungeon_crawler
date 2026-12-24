@@ -420,11 +420,72 @@ drawBag(b: ref d9->Batch, l: ref BagLayout, bag: list of (string, int),
 			else if(it.use != "")
 				sub = "USE: " + it.use;
 			d9->text(b, l.detail.x + 48, l.detail.y + 30, 1, ACCENT, sub);
+			cmp := "";
+			cmpcol := GOLD;
+			if(it.slot != ""){
+				curid := "";
+				if(party != nil && member >= 0 && member < len party &&
+					party[member] != nil && party[member].c != nil){
+					mc := party[member].c;
+					case it.slot {
+					"weapon" => curid = mc.weapon;
+					"armor"  => curid = mc.armor;
+					"charm"  => curid = mc.charm;
+					"helm"   => curid = mc.helm;
+					"boots"  => curid = mc.boots;
+					"gloves" => curid = mc.gloves;
+					"ring"   => curid = mc.ring;
+					"amulet" => curid = mc.amulet;
+					}
+				}
+				cur := datamod->finditem(cat, curid);
+				if(it.slot == "weapon"){
+					dp := it.power;
+					ds := it.scale;
+					if(cur != nil){
+						dp -= cur.power;
+						ds -= cur.scale;
+					}
+					dps := "";
+					if(dp > 0) dps = " (+" + string dp + ")";
+					else if(dp < 0) dps = " (" + string dp + ")";
+					dss := "";
+					if(ds > 0) dss = " (+" + string ds + ")";
+					else if(ds < 0) dss = " (" + string ds + ")";
+					cmp = "PWR " + string it.power + dps +
+						"  SCL " + string it.scale + "%" + dss;
+					if(it.stat != "")
+						cmp += "  " + it.stat;
+					if(it.wtype != "")
+						cmp += "/" + it.wtype;
+					if(dp < 0) cmpcol = HPCOL;
+					else if(dp > 0) cmpcol = GOLD;
+					else cmpcol = ACCENT;
+				}else{
+					dd := it.defense;
+					if(cur != nil) dd -= cur.defense;
+					dds := "";
+					if(dd > 0) dds = " (+" + string dd + ")";
+					else if(dd < 0) dds = " (" + string dd + ")";
+					if(it.defense != 0 || (cur != nil && cur.defense != 0))
+						cmp = "DEF " + string it.defense + dds;
+					if(it.physical != 0) cmp += " PHY+" + string it.physical;
+					if(it.agility != 0) cmp += " AGI+" + string it.agility;
+					if(it.willpower != 0) cmp += " WIL+" + string it.willpower;
+					if(it.charisma != 0) cmp += " CHA+" + string it.charisma;
+					if(it.intelligence != 0) cmp += " INT+" + string it.intelligence;
+					if(dd < 0) cmpcol = HPCOL;
+					else if(dd > 0) cmpcol = GOLD;
+					else cmpcol = ACCENT;
+				}
+			}
+			if(cmp != "")
+				d9->text(b, l.detail.x + 8, l.detail.y + 42, 1, cmpcol, cmp);
 			tx := it.text;
 			maxc := (l.detail.w - 16) / 6;
 			if(maxc > 3 && len tx > maxc)
 				tx = tx[0:maxc - 2] + "..";
-			d9->text(b, l.detail.x + 8, l.detail.y + 50, 1, FG, tx);
+			d9->text(b, l.detail.x + 8, l.detail.y + 54, 1, FG, tx);
 		}
 	}
 	if(seluse != "")

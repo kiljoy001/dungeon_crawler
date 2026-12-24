@@ -33,7 +33,13 @@ Feature: Moving through the floors
     When the party searches the walls beside and ahead of where it stands
     Then the hidden door is found and opened, and the way through can be walked
     And searching where nothing is hidden finds nothing
-    # proves: NONE - explore search and the Inspect handler exist in code, but no test asserts a secret door is found, opened, or missed
+    # proves: dungeon_crawler/t/explore_test.b :: search finds nothing away from the door
+    # proves: dungeon_crawler/t/explore_test.b :: secret door blocks like wall
+    # proves: dungeon_crawler/t/explore_test.b :: secret door sounds hollow
+    # proves: dungeon_crawler/t/explore_test.b :: search finds the secret door
+    # proves: dungeon_crawler/t/explore_test.b :: found door is open
+    # proves: dungeon_crawler/t/explore_test.b :: a found door is not found twice
+    # proves: dungeon_crawler/t/explore_test.b :: walk through the found door
 
   Scenario: A chest gives its contents once
     Given an unopened chest on the floor, ahead of or behind the party
@@ -138,3 +144,19 @@ Feature: Moving through the floors
     # proves: dungeon_crawler/t/explore_test.b :: descended floor
     # proves: dungeon_crawler/t/game_test.b :: no floor below the vault
     # proves: dungeon_crawler/t/dungeon_test.b :: deep drop goes two floors down
+
+  Scenario: A notice is read by standing at it
+    Given a floor with a notice on a room's back wall
+    When the party steps onto the notice's cell
+    Then the notice is read, and read again whenever the party comes back to it
+    And the notice's cell is floor, not wall
+    And every floor has its notices, the made ones and the generated ones, each on a wall and each reachable
+    # proves: dungeon_crawler/t/explore_test.b :: standing at a notice reads it
+    # proves: dungeon_crawler/t/explore_test.b :: the notice's cell
+    # proves: dungeon_crawler/t/explore_test.b :: a notice is no wall
+    # proves: dungeon_crawler/t/explore_test.b :: walking on past it
+    # proves: dungeon_crawler/t/explore_test.b :: and back, it is read again
+    # proves: dungeon_crawler/t/dungeon_test.b :: a notice hangs on a wall
+    # proves: dungeon_crawler/t/dungeon_test.b :: a notice can be reached
+    # proves: dungeon_crawler/t/app_test.b :: the first floor has a notice
+    # proves: dungeon_crawler/t/app_test.b :: standing at a notice reads the chronicle's notice

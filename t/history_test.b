@@ -349,6 +349,138 @@ init(nil: ref Draw->Context, nil: list of string)
 		t.assertseq(etext, "", "gospelat past the end is empty");
 	}
 
+	# A floor shows the burden sealed there; elsewhere, the age as
+	# old as the floor is deep.
+	{
+		ages: list of ref History->Sealer;
+		for(sl := ch.sealers; sl != nil; sl = tl sl)
+			ages = hd sl :: ages;	# young to old
+		youngest := hd ages;
+		oldest: ref History->Sealer;
+		for(sl = ch.sealers; sl != nil && oldest == nil; sl = tl sl)
+			oldest = hd sl;
+		yplace := (hd youngest.gospels).place;
+		t.assertseq(hist->floorburden(ch, yplace, 1), slugof(youngest.burden),
+			"floor burden is the burden sealed there");
+		t.assertseq(hist->floorburden(ch, yplace + " (B4)", 9), slugof(youngest.burden),
+			"a generated floor keeps its place's burden");
+		t.assertseq(hist->floorburden(ch, yplace + " (B4 Sanctum)", 9), slugof(youngest.burden),
+			"a sanctum keeps its place's burden");
+		t.assertseq(hist->floorburden(ch, "nowhere sealed", 1), slugof(youngest.burden),
+			"an unsealed first floor shows the youngest age");
+		t.assertseq(hist->floorburden(ch, "nowhere sealed", 99), slugof(oldest.burden),
+			"an unsealed deep floor shows the oldest age");
+		t.assertseq(hist->floorburden(nil, "x", 1), "", "no chronicle, no burden");
+		seen := 0;
+		for(d := 1; d <= 5; d++)
+			if(hist->floorburden(ch, "nowhere sealed", d) != hist->floorburden(ch, "nowhere sealed", d + 1))
+				seen++;
+		t.assert(seen >= 3, "unsealed floors change burden with depth");
+	}
+
+	# Notices: the same text each time a cell's notice is read, written
+	# from the age its floor belongs to, in every form a keeper's stair
+	# has (an order, the faction's notice, a crew's tally, a surveyor's
+	# plate, an order with a later hand under it); on the elves' floors,
+	# ward-script.
+	{
+		ages: list of ref History->Sealer;
+		for(sl := ch.sealers; sl != nil; sl = tl sl)
+			ages = hd sl :: ages;	# young to old
+		youngest := hd ages;
+		yplace := (hd youngest.gospels).place;
+		n0 := hist->notice(ch, yplace + " (B2)", 2, 40);
+		t.assert(len n0 > 0, "a notice has something written on it");
+		t.assertseq(hist->notice(ch, yplace + " (B2)", 2, 40), n0, "a notice reads the same every time");
+		t.assertseq(hist->notice(nil, yplace, 2, 40), "", "no chronicle, no notice");
+		orders := 0; faction := 0; tally := 0; survey := 0; later := 0; other := 0;
+		distinct: list of string;
+		for(k := 0; k < 120; k++){
+			txt := hist->notice(ch, yplace + " (B2)", 2, k * 37);
+			if(findsub(txt, "By order of " + youngest.name) >= 0)
+				orders++;
+			else if(findsub(txt, "A notice of the " + ch.faction) >= 0)
+				faction++;
+			else if(findsub(txt, "worked " + youngest.name + "'s seal") >= 0 &&
+				findsub(txt, "WENT DOWN") >= 0)
+				tally++;
+			else if(findsub(txt, yplace + ", surveyed for " + youngest.name) >= 0 &&
+				findsub(txt, "(B2)") < 0)
+				survey++;
+			else if(findsub(txt, "in a later hand") >= 0)
+				later++;
+			else
+				other++;
+			dup := 0;
+			for(dl := distinct; dl != nil; dl = tl dl)
+				if(hd dl == txt)
+					dup = 1;
+			if(!dup)
+				distinct = txt :: distinct;
+		}
+		t.assert(orders > 0, "a keeper's order names the keeper of the floor's seal");
+		t.assert(faction > 0, "the town's faction posts notices of its own");
+		t.assert(tally > 0, "a crew's tally counts who went down and who came up");
+		t.assert(survey > 0, "a surveyor's plate names the place, not its floor");
+		t.assert(later > 0, "some orders have a later hand under them");
+		t.asserteq(other, 0, "every notice is one of the keepers' forms");
+		t.assert(len distinct >= 12, "the stair is not papered with one notice");
+		t.assert(findsub(hist->notice(ch, "nowhere sealed", 99, 5), "Ward-script") == 0,
+			"the elves' floors carry ward-script, not notices");
+	}
+
+	# The town: its trouble named for the screen, and its board's
+	# notices read in turn.
+	{
+		slugs := array[] of { "ash-well", "wolves", "burned-barn", "flood", "blue-lamps", "sealed-voice" };
+		ps := hist->problemslug(ch);
+		known := 0;
+		for(i := 0; i < len slugs; i++)
+			if(ps == slugs[i])
+				known = 1;
+		t.assert(known, "the town's trouble has its name: " + ps);
+		t.assertseq(hist->problemslug(nil), "", "no chronicle, no trouble");
+		seenslugs := 0;
+		for(sd := big 1; sd <= big 40; sd++){
+			c2 := hist->generate(cat, sd);
+			if(c2 != nil && hist->problemslug(c2) != ps)
+				seenslugs++;
+		}
+		t.assert(seenslugs > 0, "towns have different troubles");
+
+		circ := hist->board(cat, ch, 0, "Bram", 0);
+		t.assert(findsub(circ, ch.faction + " reminds the people of " + ch.town) >= 0,
+			"the board's first notice is the faction's circular");
+		t.assert(findsub(hist->board(cat, ch, 1, "Bram", 0), "by order of the " + ch.faction) >= 0,
+			"the faction posts its order on the town's trouble");
+		t.assert(findsub(hist->board(cat, ch, 2, "Bram", 0), "MISSING, last seen at the stair") >= 0,
+			"the board lists the missing");
+		t.assertseq(hist->board(cat, ch, 2, "Bram", 0), hist->board(cat, ch, 2, "Bram", 0),
+			"the missing are the same names each time");
+		for(sd3 := big 1; sd3 <= big 30; sd3++){
+			c3 := hist->generate(cat, sd3);
+			if(c3 == nil)
+				continue;
+			miss := hist->board(cat, c3, 2, "", 0);
+			for(sl := c3.sealers; sl != nil; sl = tl sl)
+				t.assert(findsub(miss, " " + (hd sl).name + ",") < 0 && findsub(miss, " " + (hd sl).name + ".") < 0,
+					"none of the missing is a keeper: " + (hd sl).name);
+		}
+		tally0 := hist->board(cat, ch, 3, "Bram", 0);
+		t.assert(findsub(tally0, "parties gone down the stair") >= 0, "the board keeps the year's tally");
+		t.assert(findsub(tally0, "Bram") < 0, "a party that has walked no floors is not on it");
+		t.assert(findsub(hist->board(cat, ch, 3, "Bram", 4), "Bram's party: 4 floors walked.  Came back.") >= 0,
+			"a party that has been down is chalked last");
+		mem := hist->board(cat, ch, 4, "Bram", 0);
+		allnamed := 1;
+		for(sl := ch.sealers; sl != nil; sl = tl sl)
+			if(findsub(mem, (hd sl).name + ",") < 0 && findsub(mem, (hd sl).name + " of the ancient elves") < 0)
+				allnamed = 0;
+		t.assert(allnamed, "the memorial stone names every keeper");
+		t.assertseq(hist->board(cat, ch, 5, "Bram", 0), circ, "the board's notices come round again");
+		t.assertseq(hist->board(cat, nil, 0, "Bram", 0), "", "no chronicle, no board");
+	}
+
 	finish(t);
 }
 
@@ -375,6 +507,18 @@ stripall(s, p: string): string
 		rest = rest[j + len p:];
 	}
 	return out;
+}
+
+slugof(b: string): string
+{
+	slugs := array[] of { "rust-choir", "pale-brood", "drowned-saint",
+		"ash-parliament", "hollow-engine", "unlit-flock" };
+	names := array[] of { "the Rust Choir", "the Pale Brood", "the Drowned Saint",
+		"the Ash Parliament", "the Hollow Engine", "the Unlit Flock" };
+	for(i := 0; i < len names; i++)
+		if(names[i] == b)
+			return slugs[i];
+	return "?";
 }
 
 findsub(s, p: string): int

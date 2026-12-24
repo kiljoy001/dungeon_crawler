@@ -158,6 +158,16 @@ init(nil: ref Draw->Context, nil: list of string)
 			t.assert(st != nil && st.kind == DEEPPORTAL,
 				"activating a deep portal offers the drop");
 		}
+		# Notices hang on a room's back wall, two or three to a
+		# floor, each where the party can reach and read it.
+		nn := countc(f.map, 'N');
+		t.assert(nn >= 1 && nn <= 3, "a floor has its notices: " + string nn);
+		for(y = 1; y < len rows; y++)
+			for(x := 0; x < len rows[y]; x++)
+				if(rows[y][x] == 'N'){
+					t.assert(rows[y - 1][x] == '#', "a notice hangs on a wall");
+					t.assert(vis[y * f.width + x] != 0, "a notice can be reached");
+				}
 		if(countc(f.map, 'X') >= 1){
 			xw := explore->new(f);
 			xidx := findcell(rows, 'X');

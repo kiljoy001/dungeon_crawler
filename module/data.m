@@ -125,6 +125,9 @@ Data: module
 	loadtowntext:	fn(cat: ref Catalog, towntext: string):
 			(ref Catalog, string);
 	loaddir:	fn(dir: string): (ref Catalog, string);
+	# Whether a town record holds together: one E, R and G, a shop,
+	# only the cells a town has, and its doors reached from E; nil if so.
+	checktown:	fn(t: ref Town): string;
 	check:	fn(cat: ref Catalog): string;
 
 	findability:	fn(cat: ref Catalog, id: string): ref Rules->Ability;

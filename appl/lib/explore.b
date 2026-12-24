@@ -359,7 +359,7 @@ move(w: ref Walk, dx, dy: int, roll: int): ref Step
 	# forward into it.  Never auto-enter just by walking past or backing up.
 	if(w.y >= 0 && w.y < len w.rows && w.x >= 0 && w.x < len w.rows[w.y]){
 		dk := doorkind(w.rows[w.y][w.x]);
-		if(dk >= 0 && iswall(w, nx, ny)){
+		if(dk >= 0 && (w.rows[w.y][w.x] != 'A' || w.f.id == "town") && iswall(w, nx, ny)){
 			(fx, fy) := deltas(w.facing);
 			if(dx == fx && dy == fy)
 				return step(dk, w.y * w.f.width + w.x, 1, "", "");
@@ -368,7 +368,8 @@ move(w: ref Walk, dx, dy: int, roll: int): ref Step
 	if(ny < 0 || ny >= len w.rows || nx < 0 || nx >= len w.rows[ny])
 		return step(BLOCKED, -1, 1, "", "");
 	cell := w.rows[ny][nx];
-	if(cell == '#' || cell == '~')
+	# a town's well ('O') stands in the way as a wall does
+	if(cell == '#' || cell == '~' || cell == 'O')
 		return step(BLOCKED, -1, 1, "", "");
 	if(cell == 'D' && !opened(w, ny * w.f.width + nx))
 		return step(BLOCKED, ny * w.f.width + nx, 1, "hollow", "");
@@ -389,7 +390,7 @@ move(w: ref Walk, dx, dy: int, roll: int): ref Step
 	# the door and expect rest, not a second step into the wall.
 	if(cell == 'R')
 		return step(REST, index, 1, "", "");
-	if(doorkind(cell) >= 0)
+	if(doorkind(cell) >= 0 && (cell != 'A' || w.f.id == "town"))
 		return step(MOVED, index, 1, "", "");
 	if(cell == 'C' && !opened(w, index)){
 		w.state.opened = index :: w.state.opened;
@@ -444,6 +445,13 @@ move(w: ref Walk, dx, dy: int, roll: int): ref Step
 		w.state.opened = index :: w.state.opened;
 		return step(FOUNTAIN, index, 1, "", "");
 	}
+	# A notice posted on the wall beside the cell: read each time
+	# the party stands there.
+	if(cell == 'N')
+		return step(NOTICE, index, 1, "", "");
+	# The town board: its notices are read in turn.
+	if(cell == 'K')
+		return step(BOARD, index, 1, "", "");
 
 	# A wandering leak that has drifted onto the party's cell
 	# is a fight with whatever the floor breeds.

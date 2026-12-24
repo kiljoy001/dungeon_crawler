@@ -248,6 +248,56 @@ init(nil: ref Draw->Context, nil: list of string)
 	r2 := explore->move(w2, 0, 1, 54321);
 	t.assertseq(r1.encounter, r2.encounter, "deterministic encounter");
 
+	# A secret door blocks like wall, sounds hollow when bumped, and opens
+	# only to a search made beside it.
+	smap := "#######\n#E.D..#\n#######";
+	sf := ref Explore->Floor("secret-test", "Secret", 1, 7, 3,
+		0, 0, nil, "", nil, "", smap, "stone",
+		0, 20, 4, 170, 12, 7, 0);
+	sw := explore->newat(sf, 1, 1);
+	ret = explore->search(sw);
+	t.asserteq(ret.kind, Explore->BLOCKED, "search finds nothing away from the door");
+	ret = explore->move(sw, 1, 0, 0);
+	t.asserteq(ret.kind, Explore->MOVED, "walk up to the secret door");
+	ret = explore->move(sw, 1, 0, 0);
+	t.asserteq(ret.kind, Explore->BLOCKED, "secret door blocks like wall");
+	t.assertseq(ret.item, "hollow", "secret door sounds hollow");
+	t.asserteq(sw.x, 2, "blocked by the secret door");
+	ret = explore->search(sw);
+	t.asserteq(ret.kind, Explore->SECRET, "search finds the secret door");
+	t.asserteq(ret.index, 1 * 7 + 3, "found door's cell");
+	t.assert(explore->isopened(sw, 1 * 7 + 3), "found door is open");
+	ret = explore->search(sw);
+	t.asserteq(ret.kind, Explore->BLOCKED, "a found door is not found twice");
+	ret = explore->move(sw, 1, 0, 0);
+	t.asserteq(ret.kind, Explore->MOVED, "walk through the found door");
+	t.asserteq(sw.x, 3, "standing in the doorway");
+
+	# A notice is read by standing at it, every time, and is no wall.
+	nmap := "#####\n#ENE#\n#####";
+	nf := ref Explore->Floor("notice-test", "Notice", 1, 5, 3,
+		0, 0, nil, "", nil, "", nmap, "stone",
+		0, 20, 4, 170, 12, 7, 0);
+	nw := explore->newat(nf, 1, 1);
+	ret = explore->move(nw, 1, 0, 0);
+	t.asserteq(ret.kind, Explore->NOTICE, "standing at a notice reads it");
+	t.asserteq(ret.index, 1 * 5 + 2, "the notice's cell");
+	t.asserteq(nw.x, 2, "a notice is no wall");
+	ret = explore->move(nw, 1, 0, 0);
+	t.asserteq(ret.kind, Explore->MOVED, "walking on past it");
+	ret = explore->move(nw, -1, 0, 0);
+	t.asserteq(ret.kind, Explore->NOTICE, "and back, it is read again");
+
+	# The town board is read by standing at it too.
+	kmap := "#####\n#EK.#\n#####";
+	kf := ref Explore->Floor("town", "Board", 0, 5, 3,
+		0, 0, nil, "", nil, "", kmap, "plaster",
+		0, 20, 4, 170, 12, 7, 0);
+	kw := explore->newat(kf, 1, 1);
+	ret = explore->move(kw, 1, 0, 0);
+	t.asserteq(ret.kind, Explore->BOARD, "standing at the town board reads it");
+	t.asserteq(kw.x, 2, "the board is no wall");
+
 	# Rune-lever puzzle: the stair is sealed until the lever turns.
 	lmap := "######\n#E..>#\n#.##.#\n#..L.#\n######";
 	lf := ref Explore->Floor("lever-test", "Levers", 1, 6, 5,

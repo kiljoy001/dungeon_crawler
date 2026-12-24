@@ -19,6 +19,19 @@ Game: module
 
 	BAG_USE, BAG_EQUIP: con iota;
 
+	# A place in the generated town (towngen): what stands there or
+	# who ("npc " and the NPC's where, as "npc town-gate"), and the
+	# cells it covers, x..x2 by y..y2.
+	TownPlace: adt
+	{
+		name: string;
+		x, y, x2, y2: int;
+	};
+
+	# The town for a run's seed: its map (rows split by newline),
+	# width, height and places; the same for the same seed.
+	towngen:	fn(seed: big): (string, int, int, list of ref TownPlace);
+	townplaces:	fn(seed: big): list of ref TownPlace;
 	newrun:	fn(cat: ref Data->Catalog, seed: big): (ref State, string);
 	newrunwith:	fn(cat: ref Data->Catalog, seed: big,
 			callings, names: list of string): (ref State, string);

@@ -496,33 +496,38 @@ init(nil: ref Draw->Context, nil: list of string)
 		t.assert(game->entertown(gth) == nil, "enter town");
 		t.assertseq(gth.walk.f.id, "town", "town floor id");
 		t.assertseq(gth.run.floor, "town", "town saved as floor");
-		t.asserteq(gth.walk.x, 7, "town entrance x");
-		t.asserteq(gth.walk.y, 13, "town entrance y");
+		t.asserteq(gth.walk.rows[gth.walk.y][gth.walk.x], 'E', "town entrance is the stair");
+		t.asserteq(gth.walk.y, gth.walk.f.height - 2, "town entrance on the south street");
 		t.assert(gth.walk.f.rate > 0, "town has quiet encounters");
 		t.assert(gth.walk.f.encounters != nil, "townfolk encounters");
 
-		# Walk onto shop threshold, then step forward into shop door.
-		gth.walk.x = 2;
-		gth.walk.y = 5;
-		gth.walk.facing = Explore->WEST;
-		gs := game->move(gth, -1, 0);
+		# Walk onto shop threshold, then step forward into shop door,
+		# coming at it from the street across from its house.
+		(sx, sy, sdx, sdy) := towndoor(gth.walk.rows, 'S');
+		t.assert(sx >= 0, "the town has a shop door with a house behind it");
+		gth.walk.x = sx - sdx;
+		gth.walk.y = sy - sdy;
+		gth.walk.facing = facingof(sdx, sdy);
+		gs := game->move(gth, sdx, sdy);
 		t.assert(gs != nil && gs.kind == Explore->MOVED,
 			"town shop threshold");
-		gs = game->move(gth, -1, 0);
+		gs = game->move(gth, sdx, sdy);
 		t.assert(gs != nil && gs.kind == Explore->SHOP,
 			"town shop door");
 
 		# Stepping onto the inn cell itself rests the party:
 		# players step on the door, they do not know to then
 		# step into the wall behind it.
-		gth.walk.x = 12;
-		gth.walk.y = 5;
-		gth.walk.facing = Explore->EAST;
-		gs = game->move(gth, 1, 0);
+		(rx, ry, rdx, rdy) := towndoor(gth.walk.rows, 'R');
+		t.assert(rx >= 0, "the town has an inn door");
+		gth.walk.x = rx - rdx;
+		gth.walk.y = ry - rdy;
+		gth.walk.facing = facingof(rdx, rdy);
+		gs = game->move(gth, rdx, rdy);
 		t.assert(gs != nil && gs.kind == Explore->REST,
 			"stepping on the inn rests");
-		gth.walk.x = 1;
-		gth.walk.y = 5;
+		gth.walk.x = rx - rdx;
+		gth.walk.y = ry - rdy;
 
 		# The inn heals the party for 8 gold.
 		gth.run.gold = 20;
@@ -563,13 +568,14 @@ init(nil: ref Draw->Context, nil: list of string)
 		t.assert(gth.returnwalk == nil, "return spent");
 
 		# Town saves reload as the town floor.
+		(savedx, savedy) := (gth.walk.x, gth.walk.y);
 		t.assert(game->save(gth, dir) == nil, "save in town");
 		(gtl, etl) := game->loadrun(cat, dir);
 		t.assert(gtl != nil && etl == nil, "load town: "+etl);
 		if(gtl != nil){
 			t.assertseq(gtl.walk.f.id, "town", "town reloaded");
-			t.asserteq(gtl.walk.x, 1, "town x kept");
-			t.asserteq(gtl.walk.y, 5, "town y kept");
+			t.asserteq(gtl.walk.x, savedx, "town x kept");
+			t.asserteq(gtl.walk.y, savedy, "town y kept");
 		}
 	}
 
@@ -762,4 +768,37 @@ finish(t: ref T)
 	}
 	testing->summary(1, 1, 0);
 	raise "fail:game tests failed";
+}
+
+# A town door c, and the way into it: the house is one step on from the
+# door, and the street one step back.  (-1, ...) if there is none.
+towndoor(rows: array of string, c: int): (int, int, int, int)
+{
+	for(y := 1; y + 1 < len rows; y++)
+		for(x := 1; x + 1 < len rows[y]; x++){
+			if(rows[y][x] != c)
+				continue;
+			for(d := 0; d < 4; d++){
+				(dx, dy) := (0, -1);
+				case d {
+				1 =>	(dx, dy) = (1, 0);
+				2 =>	(dx, dy) = (0, 1);
+				3 =>	(dx, dy) = (-1, 0);
+				}
+				if(rows[y+dy][x+dx] == '#' && rows[y-dy][x-dx] == '.')
+					return (x, y, dx, dy);
+			}
+		}
+	return (-1, -1, 0, 0);
+}
+
+facingof(dx, dy: int): int
+{
+	if(dy < 0)
+		return Explore->NORTH;
+	if(dx > 0)
+		return Explore->EAST;
+	if(dy > 0)
+		return Explore->SOUTH;
+	return Explore->WEST;
 }

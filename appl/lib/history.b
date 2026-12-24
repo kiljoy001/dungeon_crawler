@@ -44,6 +44,21 @@ problems := array[] of {
 	"a voice calls some nights from the sealed stair",
 };
 
+# The town's trouble, as the screen names it: problems[i] is problemslugs[i].
+problemslugs := array[] of {
+	"ash-well", "wolves", "burned-barn", "flood", "blue-lamps", "sealed-voice",
+};
+
+# The faction's word on its own trouble, posted on the town board.
+problemorders := array[] of {
+	"All water drawn from the well is to be boiled, and tasted by no one under twelve.  The water is safe.",
+	"The north road is closed after dark.  A bounty is paid at the gate on wolf ears, by the pair.  Do not bring the rest.",
+	"The tithe is due as before.  The barn will not be rebuilt this year.  Do not go into the barn.",
+	"Residents of the lower road are reminded that the water rises every spring, as it does.  Do not wade.  Do not let the children wade.",
+	"A lamp that burns blue is not to be put out.  Report any lamp that changes back.",
+	"The voice at the sealed stair is not to be answered.  It does not know your name.  Do not tell it.",
+};
+
 # The suppressed: what the vaults hold back.  Each age seals one,
 # and no two ages in one chronicle seal the same burden.
 burdens := array[] of {
@@ -906,4 +921,299 @@ gospelat(ch: ref Chronicle, n: int): (string, string)
 		}
 	}
 	return ("", "");
+}
+
+floorburden(ch: ref Chronicle, place: string, depth: int): string
+{
+	s := floorsealer(ch, place, depth);
+	if(s == nil)
+		return "";
+	return slug(s.burden);
+}
+
+# The age a floor belongs to: its sealer (see floorburden).
+floorsealer(ch: ref Chronicle, place: string, depth: int): ref Sealer
+{
+	if(ch == nil || ch.sealers == nil)
+		return nil;
+	place = placename(place);
+	n := 0;
+	match: ref Sealer;
+	for(l := ch.sealers; l != nil; l = tl l){
+		n++;
+		if((hd l).gospels != nil && (hd (hd l).gospels).place == place)
+			match = hd l;	# the list runs old to young: keep the last
+	}
+	if(match == nil){
+		# Oldest first, so B1 takes the last age and the deep the first.
+		k := n - depth;
+		if(k < 0)
+			k = 0;
+		if(k > n - 1)
+			k = n - 1;
+		for(l = ch.sealers; l != nil && k > 0; l = tl l)
+			k--;
+		match = hd l;
+	}
+	return match;
+}
+
+# The town's trouble as a slug for the screen ("ash-well"); "" for none.
+problemslug(ch: ref Chronicle): string
+{
+	if(ch == nil)
+		return "";
+	for(i := 0; i < len problems; i++)
+		if(problems[i] == ch.problem)
+			return problemslugs[i];
+	return "";
+}
+
+# What is posted on the town board, the n-th notice of five read in turn:
+# the faction's circular, its order on the town's trouble, the missing,
+# the tally of parties gone down and come up (the party's own chalked
+# last once it has walked any floors), and the memorial to the keepers.
+board(cat: ref Data->Catalog, ch: ref Chronicle, n: int, lead: string, walked: int): string
+{
+	if(ch == nil)
+		return "";
+	inits();
+	if(n < 0)
+		n = -n;
+	rng := rngmod->new(big len ch.town * big 7919 + big len ch.faction * big 131 + big 5);
+	case n % BOARDNOTICES {
+	0 =>
+		return "On the town board, in the " + ch.faction + "'s good hand: \"The " +
+			ch.faction + " reminds the people of " + ch.town + " that the stair is " +
+			"closed from dusk to the second bell.  The " + ch.faction + " thanks you " +
+			"for your patience, as ever.\"";
+	1 =>
+		i := 0;
+		for(; i < len problems; i++)
+			if(problems[i] == ch.problem)
+				break;
+		if(i >= len problems)
+			i = 0;
+		return "On the town board, by order of the " + ch.faction + ": \"" +
+			problemorders[i] + "\"";
+	2 =>
+		# four of the missing, none named twice, and none a keeper's name
+		names := "";
+		got: list of string;
+		for(k := 0; k < 4 * 8 && len got < 4; k++){
+			nm := pickname(cat, rng);
+			taken := 0;
+			for(gl := got; gl != nil; gl = tl gl)
+				if(hd gl == nm)
+					taken = 1;
+			for(sl := ch.sealers; sl != nil; sl = tl sl)
+				if((hd sl).name == nm)
+					taken = 1;
+			if(taken)
+				continue;
+			if(got != nil)
+				names += ", ";
+			names += nm;
+			got = nm :: got;
+		}
+		return "On the town board: \"MISSING, last seen at the stair: " + names +
+			".  If found, do not bring them back up the stair.  Send word.\"";
+	3 =>
+		down := 14 + rngmod->range(rng, 20);
+		up := down / 3 + rngmod->range(rng, down / 4 + 1);
+		t := "On the town board, a tally for the year: " + string down +
+			" parties gone down the stair, " + string up + " come back up.";
+		if(walked > 0 && lead != "")
+			t += "  Last, in fresh chalk: \"" + lead + "'s party: " + string walked +
+				" floors walked.  Came back.\"  Someone has added a mark after came back, " +
+				"and rubbed it out.";
+		return t;
+	* =>
+		t := "The memorial stone by the board, cut for the keepers of the seals:";
+		first := 1;
+		for(l := ch.sealers; l != nil; l = tl l){
+			sl := hd l;
+			if(first){
+				t += "  " + sl.name + " of the ancient elves, against " + sl.burden + ".";
+				first = 0;
+				continue;
+			}
+			yr := 0;
+			if(sl.gospels != nil)
+				yr = (hd sl.gospels).year;
+			t += "  " + sl.name + ", " + string yr + ", against " + sl.burden + ".";
+		}
+		return t + "  Below the last name the stone has been left smooth.";
+	}
+	return "";
+}
+
+# "The cistern (B3)" and "The cistern (B3 Sanctum)" are the cistern.
+placename(place: string): string
+{
+	for(i := len place - 1; i > 0; i--)
+		if(place[i] == '(' && place[i-1] == ' ')
+			return place[0:i-1];
+	return place;
+}
+
+# Notices: what the keepers of a seal, and the town after them, posted
+# on the stair.  They are written the way such orders are written, plainly
+# and for the record, and the record is the trouble: each rule is there
+# because of a sign the gospels name, and under some of them a later hand
+# has written what came of keeping it.
+noticerules := array[] of {
+	array[] of {
+		"Do not strike iron on this stair, with a tool or with a hand.",
+		"Any tool that rings untouched is to be wrapped in wax cloth and left where it lies.",
+		"Workers will not hum, whistle or sing below the second landing.",
+	},
+	array[] of {
+		"Pale young found on the stair are not to be fed, followed or counted.",
+		"Tracks that begin at no door are to be swept before dark.",
+		"Report any litter seen.  Do not report the same litter twice.",
+	},
+	array[] of {
+		"Water standing above the painted line is to be reported to the keeper.",
+		"Do not answer voices from the grate, even when they use your name.",
+		"Count the steps down.  Do not count them aloud.",
+	},
+	array[] of {
+		"Ash falling indoors is to be swept against the wind and not handled.",
+		"No council, vote or show of hands is to be held below the gate.",
+		"Any worker who dreams a vote is to abstain, and say so at the gate.",
+	},
+	array[] of {
+		"Any machine found warm is to be reported and not touched.",
+		"Flywheels stay chocked with timber.  A loose chock is to be replaced, not removed.",
+		"Workers who hear gears in a sealed room will stop work and leave by the stair.",
+	},
+	array[] of {
+		"Lamps on this stair are kept in strict order.  A lamp found out of order is to be reported, and not relit by hand.",
+		"Count your shadows at dusk.  Report any shadow that arrives before you do.",
+		"Do not walk this stair with fewer than two lights.",
+	},
+};
+
+noticescrawls := array[] of {
+	array[] of {
+		"we wrapped them all.  it sings through the wax",
+		"someone has been humming on the second landing.  it was not one of us",
+		"it is still singing",
+	},
+	array[] of {
+		"we counted them anyway",
+		"the tracks come up to the door now",
+		"they know the stairs better than we do",
+	},
+	array[] of {
+		"the line has been painted again, higher",
+		"she knows my name",
+		"the water was at the line this morning.  it is past it now",
+	},
+	array[] of {
+		"I abstained.  they counted me anyway",
+		"the vote is tonight",
+		"do not sweep the ash on the benches.  they are sitting there",
+	},
+	array[] of {
+		"the chocks are on the floor again",
+		"it turned once while we were eating",
+		"it is warm.  it has been warm for a week",
+	},
+	array[] of {
+		"the lamps went out in order.  we did not report it",
+		"my shadow came back without me",
+		"relit by hand.  it went out again, in order",
+	},
+};
+
+elfwards := array[] of {
+	"Here a burden is kept.  Keep it.",
+	"We will come back for this.",
+	"Do not follow us down.",
+};
+
+elfglosses := array[] of {
+	"translated by order of the keeper.  no further translation is to be made",
+	"we followed the road markers.  they all face down",
+	"they did not leave.  look closer",
+};
+
+burdenindex(b: string): int
+{
+	for(i := 0; i < len burdens; i++)
+		if(burdens[i] == b)
+			return i;
+	return 0;
+}
+
+# The notice posted at cell k of a floor: plain text, the same every time
+# it is read.  "" for a chronicle with no ages.
+notice(ch: ref Chronicle, place: string, depth: int, k: int): string
+{
+	s := floorsealer(ch, place, depth);
+	if(s == nil)
+		return "";
+	inits();
+	rng := rngmod->new(big k * big 7919 + big depth * big 104729 + big 17);
+	b := burdenindex(s.burden);
+	year := 0;
+	if(s.gospels != nil)
+		year = (hd s.gospels).year;
+	rule := noticerules[b][rngmod->range(rng, 3)];
+	scrawl := noticescrawls[b][rngmod->range(rng, 3)];
+	if(s == hd ch.sealers){
+		# the elves' age: ward-script, older than the stair
+		w := elfwards[rngmod->range(rng, len elfwards)];
+		return "Ward-script cut into the stone in an elven hand, " +
+			"older than the stair: \"" + w + "\"  Scratched " +
+			"under it in a human hand: \"" + elfglosses[rngmod->range(rng, len elfglosses)] + "\"";
+	}
+	case rngmod->range(rng, 5) {
+	0 =>
+		return "A notice, nailed up in " + string year + ": \"By order of " +
+			s.name + ", keeper of the seal on " + s.burden + ".  " +
+			rule + "\"";
+	1 =>
+		return "A notice of the " + ch.faction + ", newer than the " +
+			"stone it is nailed to: \"" + rule + "  The " +
+			ch.faction + " accepts no claim for loss below " +
+			"this point.\"";
+	2 =>
+		down := 9 + rngmod->range(rng, 30);
+		up := down / 3 + rngmod->range(rng, down / 3 + 1);
+		return "Chalked on the wall, a tally for the crew that " +
+			"worked " + s.name + "'s seal: " + string down +
+			" marks under WENT DOWN, " + string up + " under " +
+			"CAME UP.  The second column has been rubbed out " +
+			"and chalked again, smaller.";
+	3 =>
+		return "A surveyor's plate, " + string year + ": \"" +
+			placename(place) + ", surveyed for " + s.name + ".  This room: " +
+			"nothing.\"  The word nothing is underlined twice, in " +
+			"another ink.";
+	* =>
+		return "A notice, nailed up in " + string year + ": \"" +
+			rule + "\"  Under it, in a later hand: \"" +
+			scrawl + "\"";
+	}
+	return "";
+}
+
+# "the Rust Choir" -> "rust-choir"
+slug(s: string): string
+{
+	if(len s > 4 && (s[0:4] == "the " || s[0:4] == "The "))
+		s = s[4:];
+	out := "";
+	for(i := 0; i < len s; i++){
+		c := s[i];
+		if(c >= 'A' && c <= 'Z')
+			c += 'a' - 'A';
+		if(c == ' ')
+			c = '-';
+		out[len out] = c;
+	}
+	return out;
 }

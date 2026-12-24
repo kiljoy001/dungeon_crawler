@@ -20,3 +20,83 @@ Feature: Town talk has a purpose
     When they rest
     Then rest costs 8 gold
     # proves: dungeon_crawler/t/game_test.b :: rest costs 8 gold
+
+  Scenario: The town board's notices are read in turn
+    Given a chronicle and its town, with the board in the square
+    When the party stands at the board again and again
+    Then it reads, in turn, the faction's circular, the faction's order on the town's trouble, the missing last seen at the stair, the year's tally of parties gone down and come up, and the memorial stone of the keepers
+    And then the first again
+    And the missing are the same names every time, none named twice and none a keeper's name
+    And the tally chalks the party's own last, by its leader's name, once it has walked a floor of the dungeon
+    And the memorial stone names every keeper of the seals, the elves first
+    # proves: dungeon_crawler/t/history_test.b :: the board's first notice is the faction's circular
+    # proves: dungeon_crawler/t/history_test.b :: the faction posts its order on the town's trouble
+    # proves: dungeon_crawler/t/history_test.b :: the board lists the missing
+    # proves: dungeon_crawler/t/history_test.b :: the missing are the same names each time
+    # proves: dungeon_crawler/t/history_test.b :: none of the missing is a keeper
+    # proves: dungeon_crawler/t/history_test.b :: the board keeps the year's tally
+    # proves: dungeon_crawler/t/history_test.b :: a party that has walked no floors is not on it
+    # proves: dungeon_crawler/t/history_test.b :: a party that has been down is chalked last
+    # proves: dungeon_crawler/t/history_test.b :: the memorial stone names every keeper
+    # proves: dungeon_crawler/t/history_test.b :: the board's notices come round again
+    # proves: dungeon_crawler/t/history_test.b :: no chronicle, no board
+    # proves: dungeon_crawler/t/explore_test.b :: standing at the town board reads it
+    # proves: dungeon_crawler/t/explore_test.b :: the board is no wall
+    # proves: dungeon_crawler/t/app_test.b :: the town has its board
+    # proves: dungeon_crawler/t/app_test.b :: the board's first notice is read first
+    # proves: dungeon_crawler/t/app_test.b :: and the next one after it
+
+  Scenario: The town's trouble is named on the town's scene
+    Given a chronicle whose town has one of the six troubles
+    When the town is drawn
+    Then its scene names the trouble, as a slug
+    And towns of other chronicles have other troubles
+    And a scene line that is not a short lower-case slug is ignored, and a new kind of scene clears it
+    # proves: dungeon_crawler/t/history_test.b :: the town's trouble has its name
+    # proves: dungeon_crawler/t/history_test.b :: no chronicle, no trouble
+    # proves: dungeon_crawler/t/history_test.b :: towns have different troubles
+    # proves: dungeon_crawler/t/app_test.b :: the town scene names the town's trouble
+    # proves: disvm-sharp/Draw9.Tests/SceneBurdenTests.cs :: TownSceneCarriesItsTrouble
+    # proves: disvm-sharp/Draw9.Tests/SceneBurdenTests.cs :: AMalformedTroubleIsIgnored
+
+  Scenario: Each run's town is laid out from its seed
+    Given a run's seed
+    When its town is made
+    Then it is a walled town of blocks of houses between lanes, the gate in the north wall, the stair on the south street, and a square on the line between them
+    And it has one each of the shop, the arms dealer, the shrine, the inn and the board, each door against a house
+    And every street is reached from the stair, and the catalog's own town check passes it
+    And the same seed makes the same town, other seeds other towns, of more than one size
+    And it says where its people stand, two guards at the gate, the merchant by the shop, the villager by the inn, the keeper in the square, none on another's cell or on the old stair
+    And it says where its well, tithe barn, old stair, square and low street are, each where it belongs
+    # proves: dungeon_crawler/t/town_test.b :: every town is whole, its doors usable and its places where they belong
+    # proves: dungeon_crawler/t/town_test.b :: towns differ from seed to seed
+    # proves: dungeon_crawler/t/town_test.b :: towns differ in size
+    # proves: dungeon_crawler/t/town_test.b :: the run's town is its seed's town
+    # proves: dungeon_crawler/t/town_test.b :: the party comes into town on the stair
+    # proves: dungeon_crawler/t/game_test.b :: town entrance is the stair
+    # proves: dungeon_crawler/t/game_test.b :: town shop door
+    # proves: dungeon_crawler/t/game_test.b :: stepping on the inn rests
+    # proves: dungeon_crawler/t/game_test.b :: town x kept
+
+  Scenario: Talk in town reaches whoever stands nearest, where the town put them
+    Given a run's town and the places its streets give its people
+    When the party talks standing at each of them, or at any corner of the town
+    Then the merchant, the villager, the keeper and the guard each answer at their own place
+    And from a corner the nearest of them answers
+    And a talk by the shop is recorded under the merchant's name
+    # proves: dungeon_crawler/t/talk_test.b :: talk by the shop is the merchant
+    # proves: dungeon_crawler/t/talk_test.b :: talk by the inn is the villager
+    # proves: dungeon_crawler/t/talk_test.b :: talk in the square is the keeper
+    # proves: dungeon_crawler/t/talk_test.b :: talk at the gate is the guard
+    # proves: dungeon_crawler/t/talk_test.b :: corner talk is the nearest townsperson
+    # proves: dungeon_crawler/t/talk_test.b :: shop rumor is the merchant's
+
+  Scenario: The town's scene says where its people and landmarks stand
+    Given the town's scene
+    When it is written for the screen
+    Then it carries a place line for each of the town's people and landmarks
+    And the web view keeps them, ignores a malformed one, keeps no more than its limit, and forgets them with a new kind of scene
+    # proves: dungeon_crawler/t/app_test.b :: the town scene says where its people and landmarks stand
+    # proves: disvm-sharp/Draw9.Tests/SceneBurdenTests.cs :: TownSceneSaysWhereItsPlacesAre
+    # proves: disvm-sharp/Draw9.Tests/SceneBurdenTests.cs :: AMalformedPlaceIsIgnored
+    # proves: disvm-sharp/Draw9.Tests/SceneBurdenTests.cs :: ASceneKeepsNoMoreThanItsPlaces

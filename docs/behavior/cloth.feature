@@ -16,10 +16,10 @@ Feature: Cloth is cheap in play and staged for the intro
     Then a high-resolution hero banner joins the gate pieces
     And the full solver runs five iterations for twelve seconds
     And the pieces then revert to the play set
-    # proves: Online_Resume/scripts/test_webgpu_modules.mjs :: webgpu3d: cloth has a cheap play tier and a full-solver intro showcase
+    # proves: Online_Resume/scripts/test_webgpu_modules.mjs :: webgpu3d: cloth has a smooth play tier and a full-solver intro showcase
 
-  Scenario: Play cloth is the cheap tier
+  Scenario: Play cloth is the smooth tier
     Given any ordinary town or trail scene
     When the cloth steps
-    Then it uses two iterations at a third-rate step
-    # proves: Online_Resume/scripts/test_webgpu_modules.mjs :: webgpu3d: cloth has a cheap play tier and a full-solver intro showcase
+    Then it uses two iterations, stepped every frame
+    # proves: Online_Resume/scripts/test_webgpu_modules.mjs :: webgpu3d: cloth has a smooth play tier and a full-solver intro showcase

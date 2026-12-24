@@ -829,7 +829,7 @@ checktown(t: ref Town): string
 			'S' or 'W' or 'A' =>	shop++;
 			'R' =>	rest++;
 			'G' =>	gate++;
-			'#' or '.' =>
+			'#' or '.' or 'K' or 'O' =>
 				;
 			* =>
 				return "town: bad map character";
@@ -1313,7 +1313,7 @@ check(cat: ref Catalog): string
 				'T' =>	t++;
 				'>' =>	stairs++;
 				'B' =>	boss++;
-				'#' or '.' or '+' or '!' or '~' or 'H' or 'X' or 'C' or 'S' =>
+				'#' or '.' or '+' or '!' or '~' or 'H' or 'X' or 'C' or 'S' or 'N' =>
 					;
 				* =>
 					return "floor "+f.id+": bad map character";

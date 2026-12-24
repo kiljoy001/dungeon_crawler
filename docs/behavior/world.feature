@@ -82,7 +82,7 @@ Feature: The world below is made fresh, but it holds together
     # proves: dungeon_crawler/t/talk_test.b :: third talk adds no record
 
   Scenario: Talk in town comes from the person the party stands beside
-    Given a party standing by the west shop in town
+    Given a party standing by the shop in town
     When the party talks there
     Then the talk comes from the shopkeeper at that spot
     And the tale heard there is kept under that shopkeeper's name

@@ -112,6 +112,403 @@ partylevel(party: array of ref Save->Member): int
 	return avg;
 }
 
+# The town, made from the run's seed (towngen): a walled town of streets
+# between blocks of houses, a square where the streets meet in the middle,
+# the gate in the north wall and the stair down on the south street, on
+# one line through the square.  The shops and the inn open on the square,
+# the board and the well stand in it, and where each of the town's people
+# and its troubles belong is given with it (TownPlace).
+TOWNMINW: con 19;
+TOWNMINH: con 17;
+
+towngen(seed: big): (string, int, int, list of ref TownPlace)
+{
+	inits();
+	x, y, i, d, c: int;
+	gl: list of (int, int);
+	rng := rngmod->new(seed * big 2654435761 + big 977);
+	w := TOWNMINW + 2 * rngmod->range(rng, 4);
+	h := TOWNMINH + 2 * rngmod->range(rng, 3);
+	g := array[h] of array of byte;
+	for(y = 0; y < h; y++){
+		g[y] = array[w] of byte;
+		for(x = 0; x < w; x++)
+			g[y][x] = byte '#';
+	}
+
+	# The town's line, gate to stair, a cross street through the square,
+	# and the low street along the south wall.
+	gx := w / 2 + rngmod->range(rng, 3) - 1;
+	cy := h / 2 + rngmod->range(rng, 3) - 1;
+	for(y = 1; y < h - 1; y++)
+		g[y][gx] = byte '.';
+	for(x = 1; x < w - 1; x++){
+		g[cy][x] = byte '.';
+		g[h-2][x] = byte '.';
+	}
+	# The square, about the crossing.
+	sw := 3 + rngmod->range(rng, 2);
+	sh := 2 + rngmod->range(rng, 2);
+	sx0 := gx - sw;
+	sx1 := gx + sw;
+	sy0 := cy - sh;
+	sy1 := cy + sh;
+	if(sy0 < 4)
+		sy0 = 4;
+	if(sy1 > h - 5)
+		sy1 = h - 5;
+	for(y = sy0; y <= sy1; y++)
+		for(x = sx0; x <= sx1; x++)
+			g[y][x] = byte '.';
+	# A yard inside the gate.
+	for(y = 1; y <= 2; y++)
+		for(x = gx - 1; x <= gx + 1; x++)
+			g[y][x] = byte '.';
+
+	# Each quarter of the town, split into blocks of houses by lanes.
+	townsplit(g, rng, 1, 1, gx - 1, cy - 1, 0, w, h);
+	townsplit(g, rng, gx + 1, 1, w - 2, cy - 1, 0, w, h);
+	townsplit(g, rng, 1, cy + 1, gx - 1, h - 3, 0, w, h);
+	townsplit(g, rng, gx + 1, cy + 1, w - 2, h - 3, 0, w, h);
+
+	places: list of ref TownPlace;
+	g[1][gx] = byte 'G';
+	for(d = -1; d <= 1; d += 2)
+		places = ref TownPlace("npc town-gate", gx + d, 2, gx + d, 2) :: places;
+	places = ref TownPlace("gate", gx, 1, gx, 1) :: places;
+	g[h-2][gx] = byte 'E';
+	places = ref TownPlace("stair", gx, h - 2, gx, h - 2) :: places;
+	places = ref TownPlace("lowstreet", 1, h - 2, w - 2, h - 2) :: places;
+	places = ref TownPlace("square", sx0, sy0, sx1, sy1) :: places;
+	# The old stair, sealed, in the square, off the line and the cross.
+	scx := gx + 2;
+	scy := cy - 1;
+	if(scy < sy0)
+		scy = sy0;
+	places = ref TownPlace("hatch", scx, scy, scx, scy) :: places;
+
+	# The shops, the inn and the board: doors on the square's edge, each
+	# against a house, spread apart.
+	doors := array[] of { 'S', 'W', 'A', 'R', 'K' };
+	who := array[] of { "npc town-shop", "", "", "npc town-inn", "" };
+	got: list of (int, int);
+	for(d = 0; d < len doors; d++){
+		bx := -1;
+		by := -1;
+		best := -1000;
+		for(y = 3; y < h - 2; y++)
+			for(x = 1; x < w - 1; x++){
+				if(g[y][x] != byte '.' || x == gx || (x == scx && y == scy))
+					continue;
+				if(!townhouse(g, w, h, x, y))
+					continue;
+				near := townnear(x, y, sx0, sy0, sx1, sy1);
+				if(near > 2)
+					continue;
+				far := 1000;
+				for(gl = got; gl != nil; gl = tl gl){
+					(ox, oy) := hd gl;
+					dd := townabs(ox - x) + townabs(oy - y);
+					if(dd < far)
+						far = dd;
+				}
+				if(far < 3)
+					continue;
+				if(far > 8)
+					far = 8;
+				score := far * 4 - near * 8 + rngmod->range(rng, 5);
+				if(score > best){
+					bx = x;
+					by = y;
+					best = score;
+				}
+			}
+		if(bx < 0)
+			continue;
+		g[by][bx] = byte doors[d];
+		got = (bx, by) :: got;
+		if(who[d] != ""){
+			(nx, ny) := townbeside(g, w, h, bx, by, scx, scy, places);
+			places = ref TownPlace(who[d], nx, ny, nx, ny) :: places;
+		}
+	}
+
+	# The well, in a corner of the square no door opens beside.
+	wx := -1;
+	wy := -1;
+	for(c = 0; c < 8 && wx < 0; c++){
+		x = sx0 + 1 + (c >> 2);
+		if(c & 1)
+			x = sx1 - 1 - (c >> 2);
+		y = sy0 + 1;
+		if(c & 2)
+			y = sy1 - 1;
+		if(g[y][x] != byte '.' || x == gx || y == cy || (x == scx && y == scy))
+			continue;
+		clear := 1;
+		for(gl = got; gl != nil; gl = tl gl){
+			(ox, oy) := hd gl;
+			if(townabs(ox - x) + townabs(oy - y) < 2)
+				clear = 0;
+		}
+		if(!clear)
+			continue;
+		g[y][x] = byte 'O';
+		if(towntogether(g, w, h)){
+			wx = x;
+			wy = y;
+		}else
+			g[y][x] = byte '.';
+	}
+	if(wx >= 0)
+		places = ref TownPlace("well", wx, wy, wx, wy) :: places;
+
+	# The keeper stands in the square by the old stair.
+	kx := scx;
+	ky := scy;
+	kbest := 1000;
+	for(y = sy0; y <= sy1; y++)
+		for(x = sx0; x <= sx1; x++){
+			if(g[y][x] != byte '.' || (x == scx && y == scy) || x == gx || towntaken(places, x, y))
+				continue;
+			dd := townabs(x - scx) + townabs(y - scy);
+			if(dd < kbest){
+				kbest = dd;
+				kx = x;
+				ky = y;
+			}
+		}
+	places = ref TownPlace("npc town", kx, ky, kx, ky) :: places;
+
+	# The tithe barn: two by two of houses on a street, away from the
+	# square, toward the gate.
+	b0x := -1;
+	b0y := -1;
+	bbest := -1000;
+	for(y = 2; y + 1 < h - 2; y++)
+		for(x = 2; x + 1 < w - 2; x++){
+			if(g[y][x] != byte '#' || g[y][x+1] != byte '#' || g[y+1][x] != byte '#' || g[y+1][x+1] != byte '#')
+				continue;
+			seen := 0;
+			for(i = 0; i < 2; i++){
+				if(g[y-1][x+i] != byte '#' || g[y+2][x+i] != byte '#')
+					seen = 1;
+				if(g[y+i][x-1] != byte '#' || g[y+i][x+2] != byte '#')
+					seen = 1;
+			}
+			near := townnear(x, y, sx0, sy0, sx1, sy1);
+			if(!seen || near < 3)
+				continue;
+			score := near - y * 2 + rngmod->range(rng, 4);
+			if(score > bbest){
+				b0x = x;
+				b0y = y;
+				bbest = score;
+			}
+		}
+	if(b0x >= 0)
+		places = ref TownPlace("barn", b0x, b0y, b0x + 1, b0y + 1) :: places;
+
+	m := "";
+	for(y = 0; y < h; y++){
+		if(y > 0)
+			m += "\n";
+		m += string g[y];
+	}
+	return (m, w, h, places);
+}
+
+# Split a quarter of the town, x0..x1 by y0..y1, into blocks of houses:
+# a lane across it where it is big enough, and each side split again;
+# a block left whole may have a doorway's recess in its front.
+townsplit(g: array of array of byte, rng: ref Rng->State, x0, y0, x1, y1, depth, w, h: int)
+{
+	bw := x1 - x0 + 1;
+	bh := y1 - y0 + 1;
+	if(bw < 1 || bh < 1)
+		return;
+	small := bw <= 5 && bh <= 4;
+	if(small || (depth >= 2 && rngmod->range(rng, 3) == 0)){
+		townrecess(g, rng, x0, y0, x1, y1, w, h);
+		return;
+	}
+	vertical := 0;
+	if(bw >= 7 && (bw * 3 >= bh * 4 || bh < 6))
+		vertical = 1;
+	else if(bh < 6){
+		townrecess(g, rng, x0, y0, x1, y1, w, h);
+		return;
+	}
+	if(vertical){
+		sx := x0 + 2 + rngmod->range(rng, bw - 4);
+		for(y := y0; y <= y1; y++)
+			g[y][sx] = byte '.';
+		townsplit(g, rng, x0, y0, sx - 1, y1, depth + 1, w, h);
+		townsplit(g, rng, sx + 1, y0, x1, y1, depth + 1, w, h);
+	}else{
+		sy := y0 + 2 + rngmod->range(rng, bh - 4);
+		for(x := x0; x <= x1; x++)
+			g[sy][x] = byte '.';
+		townsplit(g, rng, x0, y0, x1, sy - 1, depth + 1, w, h);
+		townsplit(g, rng, x0, sy + 1, x1, y1, depth + 1, w, h);
+	}
+}
+
+# A recess in one front of a block, on a side that faces a street.
+townrecess(g: array of array of byte, rng: ref Rng->State, x0, y0, x1, y1, w, h: int)
+{
+	if(x1 - x0 < 2 || y1 - y0 < 2 || rngmod->range(rng, 2) != 0)
+		return;
+	for(tries := 0; tries < 4; tries++){
+		x := x0 + 1 + rngmod->range(rng, x1 - x0 - 1);
+		y := y0 + 1 + rngmod->range(rng, y1 - y0 - 1);
+		case rngmod->range(rng, 4) {
+		0 =>	(x, y) = (x, y0);
+			if(y0 - 1 < 1 || g[y0-1][x] == byte '#') continue;
+		1 =>	(x, y) = (x, y1);
+			if(y1 + 1 > h - 2 || g[y1+1][x] == byte '#') continue;
+		2 =>	(x, y) = (x0, y);
+			if(x0 - 1 < 1 || g[y][x0-1] == byte '#') continue;
+		* =>	(x, y) = (x1, y);
+			if(x1 + 1 > w - 2 || g[y][x1+1] == byte '#') continue;
+		}
+		if(g[y][x] == byte '#'){
+			g[y][x] = byte '.';
+			return;
+		}
+	}
+}
+
+townabs(n: int): int
+{
+	if(n < 0)
+		return -n;
+	return n;
+}
+
+# Whether every open cell of the town is reached from every other.
+towntogether(g: array of array of byte, w, h: int): int
+{
+	seen := array[w * h] of { * => 0 };
+	start := -1;
+	open := 0;
+	for(y := 0; y < h; y++)
+		for(x := 0; x < w; x++)
+			if(townopen(g[y][x])){
+				open++;
+				if(start < 0)
+					start = y * w + x;
+			}
+	if(start < 0)
+		return 1;
+	stack := start :: nil;
+	seen[start] = 1;
+	n := 0;
+	while(stack != nil){
+		c := hd stack;
+		stack = tl stack;
+		n++;
+		x := c % w;
+		y = c / w;
+		for(d := 0; d < 4; d++){
+			nx := x;
+			ny := y;
+			case d {
+			0 => ny--;
+			1 => nx++;
+			2 => ny++;
+			* => nx--;
+			}
+			if(nx < 0 || ny < 0 || nx >= w || ny >= h)
+				continue;
+			k := ny * w + nx;
+			if(!seen[k] && townopen(g[ny][nx])){
+				seen[k] = 1;
+				stack = k :: stack;
+			}
+		}
+	}
+	return n == open;
+}
+
+townopen(c: byte): int
+{
+	return c != byte '#' && c != byte 'O';
+}
+
+# Whether the open cell has a house beside it: a wall that is not the
+# town's own outer wall.
+townhouse(g: array of array of byte, w, h, x, y: int): int
+{
+	for(d := 0; d < 4; d++){
+		nx := x;
+		ny := y;
+		case d {
+		0 => ny--;
+		1 => nx++;
+		2 => ny++;
+		* => nx--;
+		}
+		if(nx <= 0 || ny <= 0 || nx >= w - 1 || ny >= h - 1)
+			continue;
+		if(g[ny][nx] == byte '#')
+			return 1;
+	}
+	return 0;
+}
+
+# How many cells the cell is from the square: 0 inside it.
+townnear(x, y, x0, y0, x1, y1: int): int
+{
+	dx := 0;
+	if(x < x0)
+		dx = x0 - x;
+	else if(x > x1)
+		dx = x - x1;
+	dy := 0;
+	if(y < y0)
+		dy = y0 - y;
+	else if(y > y1)
+		dy = y - y1;
+	return dx + dy;
+}
+
+# Whether one of the town's people already stands at x, y.
+towntaken(pl: list of ref TownPlace, x, y: int): int
+{
+	for(; pl != nil; pl = tl pl)
+		if((hd pl).name[0:1] == "n" && (hd pl).x == x && (hd pl).y == y)
+			return 1;
+	return 0;
+}
+
+# An open cell beside a door, for its keeper to stand on: not the one at
+# ax, ay, nor where another of the town's people stands.
+townbeside(g: array of array of byte, w, h, x, y, ax, ay: int, pl: list of ref TownPlace): (int, int)
+{
+	for(d := 0; d < 4; d++){
+		nx := x;
+		ny := y;
+		case d {
+		0 => nx++;
+		1 => nx--;
+		2 => ny++;
+		* => ny--;
+		}
+		if(nx > 0 && ny > 0 && nx < w - 1 && ny < h - 1 && g[ny][nx] == byte '.' &&
+			(nx != ax || ny != ay) && !towntaken(pl, nx, ny))
+			return (nx, ny);
+	}
+	return (x, y);
+}
+
+# The town's places (towngen) for the run's seed.
+townplaces(seed: big): list of ref TownPlace
+{
+	(nil, nil, nil, pl) := towngen(seed);
+	return pl;
+}
+
 # Wizardry / NetHack-style procedural dungeon generator:
 # rooms + winding corridors + loops + secret room & secret door ('D') +
 # traps ('^') + shrine ('A') + fountains ('F') + chests + ambush + waystone + stairs/boss.
@@ -484,6 +881,35 @@ nethackmap(w, h, depth, hasFixed, hasBoss, seed: int): string
 		traps++;
 	}
 
+	# Notices ('N'), posted on a room's back wall: the first room's
+	# (at the way in) and one or two more.  Placed last and without
+	# the rng, so nothing else on the floor moves for them.
+	maxNotices := 2;
+	if(w >= 27)
+		maxNotices = 3;
+	# Every other room first, then the rest; in a room, the back
+	# row's middle first, then outward along it.
+	notices := 0;
+	for(pass := 0; pass < 2 && notices < maxNotices; pass++)
+		for(i = pass; i < nrooms && notices < maxNotices; i += 2){
+			ny := ry[i];
+			if(ny <= 0)
+				continue;
+			mid := rx[i] + rw[i] / 2;
+			for(off := 0; off < rw[i]; off++){
+				nx := mid + off / 2;
+				if(off & 1)
+					nx = mid - (off + 1) / 2;
+				if(nx < rx[i] || nx >= rx[i] + rw[i])
+					continue;
+				if(grid[ny][nx] == byte '.' && grid[ny - 1][nx] == byte '#'){
+					grid[ny][nx] = byte 'N';
+					notices++;
+					break;
+				}
+			}
+		}
+
 	out := "";
 	for(y = 0; y < h; y++){
 		if(y > 0)
@@ -627,7 +1053,7 @@ loadrun(cat: ref Data->Catalog, dir: string): (ref State, string)
 			fs = hd l;
 	fl: ref Explore->Floor;
 	if(run.floor == "town"){
-		fl = townfloor(cat);
+		fl = townfloor(cat, run.seed);
 	}else if(run.floor == "trail" || run.floor == "trail-return"){
 		(tfl, dsx, dsy, dex, dey) := trailfloor(run.trailseed,
 			run.trailmode);
@@ -1317,14 +1743,17 @@ trailfloor(seed, mode: int): (ref Explore->Floor, int, int, int, int)
 	return (f, sx, sy, ex, ey);
 }
 
-townfloor(cat: ref Data->Catalog): ref Explore->Floor
+# The town's floor: the catalog's town, its light and its people, on the
+# streets the run's seed lays out (towngen).
+townfloor(cat: ref Data->Catalog, seed: big): ref Explore->Floor
 {
 	if(cat == nil || cat.town == nil)
 		return nil;
 	t := cat.town;
-	return ref Explore->Floor("town", t.name, 0, t.width, t.height,
+	(m, w, h, nil) := towngen(seed);
+	return ref Explore->Floor("town", t.name, 0, w, h,
 		t.rate, t.calm, ("townsfolk", 1) :: nil, "", nil, "",
-		t.map, t.material, t.lightcolor, t.lightpower,
+		m, t.material, t.lightcolor, t.lightpower,
 		t.lightrange, t.ambient, t.fog, t.roomseed, 1);
 }
 
@@ -1333,7 +1762,7 @@ entertown(g: ref State): string
 	inits();
 	if(g == nil || g.run == nil || g.cat == nil)
 		return "game: no run";
-	fl := townfloor(g.cat);
+	fl := townfloor(g.cat, g.run.seed);
 	if(fl == nil)
 		return "game: no town";
 	w := exploremod->new(fl);

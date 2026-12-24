@@ -102,3 +102,111 @@ Feature: The renderer shows the right place, from the right seat
     # proves: Online_Resume/scripts/test_webgpu_modules.mjs :: models: the browser parser actually reads clips from a bin
     # proves: Online_Resume/scripts/test_webgpu_modules.mjs :: mpfb: every town NPC model is MPFB-built and model fetches are cache-busted
     # proves: Online_Resume/scripts/test_webgpu_modules.mjs :: webgpu3d: party bone matrices use the party bake, not NPC fields
+
+  Scenario: Rune-levers stand on the floor and the stair shows its seal
+    Given a floor whose stair down is held shut by rune-levers
+    When the floor is built for the screen
+    Then each lever stands on a pedestal, its rune lit and its arm up while it sleeps
+    And the stair is covered by two stone leaves with a rune stud for every lever, lit for each one still asleep
+    When the party turns a lever
+    Then its arm is thrown over the slot and its rune goes dark, moving while the party watches
+    And the last lever swings the seal's leaves down into the pit
+    And a lever already turned before the party arrives is simply shown turned
+    And a lever, the seal opening, and a stair still sealed each have their own sound
+    # proves: dungeon_crawler/t/app_test.b :: scene row lowers a turned lever and a found door
+    # proves: Online_Resume/scripts/test_webgpu_modules.mjs :: scene-mesh: rune-levers are drawn, glow while they sleep, and seal the stair
+    # proves: Online_Resume/scripts/test_webgpu_modules.mjs :: mechanisms: a lever turns about its pivot, eased, and only when watched
+    # proves: Online_Resume/scripts/test_webgpu_modules.mjs :: webgpu3d: moving scenery follows its bone, a climb can fade the view, and each has its sound
+
+  Scenario: A secret door looks like the wall around it until it is found
+    Given a stretch of wall that is secretly a door
+    When it is built for the screen
+    Then it is the same stone as the wall beside it, with no frame and no glint, only a hairline joint seen close up
+    When the party finds it
+    Then the stone sinks into the floor while the party watches, and the way through is open
+    # proves: dungeon_crawler/t/app_test.b :: scene row lowers a turned lever and a found door
+    # proves: Online_Resume/scripts/test_webgpu_modules.mjs :: scene-mesh: a secret door is wall to look at, and sinks away when found
+
+  Scenario: Climbing a ladder is seen, not cut to
+    Given a gallery joined to the floor below by a ladder
+    When the floor is built for the screen
+    Then the ladder on the floor below climbs to a hatch in the ceiling, and the gallery's ladder rises from a hatch in its floor
+    When the party climbs
+    Then the view steps to the ladder, rises toward the hatch and goes dark there
+    And it comes back once the party is out of the other end's hatch, standing where the game put it
+    # proves: Online_Resume/scripts/test_webgpu_modules.mjs :: mechanisms: a ladder's ends tell the gallery from the floor you enter by
+    # proves: Online_Resume/scripts/test_webgpu_modules.mjs :: mechanisms: a climb goes through the hatch in the dark and out at the far end
+    # proves: Online_Resume/scripts/test_webgpu_modules.mjs :: scene-mesh: a ladder climbs to a ceiling hatch, and its gallery end rises from a floor hatch
+    # proves: Online_Resume/scripts/test_webgpu_modules.mjs :: webgpu3d: moving scenery follows its bone, a climb can fade the view, and each has its sound
+
+  Scenario: A floor is dressed for the burden sealed on it
+    Given a floor whose scene names its burden
+    When the floor is built for the screen
+    Then its stone, its torches and its air take the burden's colour
+    And its walls and floors carry the burden's own marks: the Rust Choir's organ pipes, rust and fallen bells; the Pale Brood's egg clutches and hanging threads; the Drowned Saint's standing water, votive candles and the Saint herself; the Ash Parliament's soot, ash drifts, embers and benches; the Hollow Engine's brass conduits, pistons and gears overhead; the Unlit Flock's roosts and watching eyes, with most torches cold
+    And anything that stands tall stands against a wall, out of the way the party walks
+    And a floor with no burden, and the surface, look as they always did
+    And a battle on the floor keeps the floor's air
+    And the widest floor, however it is dressed, stays inside the vertex budget
+    # proves: Online_Resume/scripts/test_webgpu_modules.mjs :: burdens: each burden dresses its floor its own way, and no burden leaves it as it was
+    # proves: Online_Resume/scripts/test_webgpu_modules.mjs :: burdens: the stone takes the burden's tint, and the Unlit Flock keeps it dark
+    # proves: Online_Resume/scripts/test_webgpu_modules.mjs :: burdens: every burden has its own air, set below ground only, and a battle keeps its floor's
+    # proves: Online_Resume/scripts/test_webgpu_modules.mjs :: burdens: the widest floor stays inside the vertex budget however it is dressed
+    # proves: Online_Resume/scripts/test_webgpu_modules.mjs :: webgpu3d: a floor's burden reaches its mesh and rebuilds it when it changes
+
+  Scenario: A burdened floor shows the signs its gospels name
+    Given a floor whose scene names its burden
+    When the party walks it
+    Then the signs the chronicle tells of that burden happen there, each with its sound
+    And the Rust Choir's pipes swell with light and sing when the party stands near, though no one struck them
+    And the Pale Brood's litters huddle on the floor, run for a crack in the wall when the party comes, and are gone
+    And the Drowned Saint's water stands higher the longer the party stays, and rain rises upward off the stones
+    And ash falls on the Ash Parliament's floor with no fire lit
+    And the Hollow Engine's gears all turn a tooth together when the party comes near one, and then rest
+    And the Unlit Flock's torches go out as the party nears them, and burn again once it is well past
+    And on the Unlit Flock's floor a man's shadow with no man walks on along the wall once it is seen, and is gone
+    And the Drowned Saint, and the burned dead on the Ash Parliament's benches, turn their heads toward the party only while no one is looking at them
+    And what an omen has done on a floor stays done when the floor's mesh is built again
+    # proves: Online_Resume/scripts/test_webgpu_modules.mjs :: omens: a bone can shrink a part about its pivot, and a part is in view only ahead
+    # proves: Online_Resume/scripts/test_webgpu_modules.mjs :: omens: the torch ahead goes out as the party nears it, and lights again once they are past
+    # proves: Online_Resume/scripts/test_webgpu_modules.mjs :: omens: a head turns toward the party only while nobody looks at it
+    # proves: Online_Resume/scripts/test_webgpu_modules.mjs :: omens: the machine's gears all turn a tooth together, once, then rest
+    # proves: Online_Resume/scripts/test_webgpu_modules.mjs :: omens: the litter runs for the wall and is gone; the shadow walks only once it is seen
+    # proves: Online_Resume/scripts/test_webgpu_modules.mjs :: omens: the pipes swell and sing when the party stands near; the water creeps up while it stays
+    # proves: Online_Resume/scripts/test_webgpu_modules.mjs :: omens: every burden puts its own omens on its floor, their parts drawn on their bones
+    # proves: Online_Resume/scripts/test_webgpu_modules.mjs :: webgpu3d: omens run every frame, dim the lights they put out, and each has its sound and motes
+
+  Scenario: A notice is nailed to the wall with a candle to read it by
+    Given a floor with a notice cell
+    When the floor is built for the screen
+    Then a written sheet is nailed to the wall beside the cell, facing the room, at reading height
+    And a candle stub burns below it, and reading it is heard
+    # proves: Online_Resume/scripts/test_webgpu_modules.mjs :: scene-mesh: a notice is nailed to the wall beside its cell, with a candle to read it by
+
+  Scenario: The town is dressed for its trouble, and its board stands in the square
+    Given the town, and the trouble its chronicle names
+    When the town is built for the screen
+    Then the trouble is there to see: the well's water grey and ash drifted on the walls and falling; stakes, pelts and claw marks at the north gate; one block burned black with its beams standing; the low street under water with sandbags; half the lamps, glass and light, burning blue; or the old stair in the square slabbed, chained and sealed
+    And the wolves past the gate, and the voice under the slab, are heard when the party comes near, and again after a while
+    And no two troubles look alike, the town without one is as it was, and only the town has one
+    And the town board stands papered with notices on the wall south of its cell, the memorial stone beside it
+    # proves: Online_Resume/scripts/test_webgpu_modules.mjs :: town-trouble: each trouble dresses the town its own way, and the board stands in every town
+    # proves: Online_Resume/scripts/test_webgpu_modules.mjs :: town-trouble: blue lamps burn blue, glass and light; wolves and the voice are heard; ash falls
+
+  Scenario: A generated town is built where its places say
+    Given a town the game generated, and the places its scene sends
+    When the town is built for the screen
+    Then each of its people stands at their place, and walkers walk its longest streets
+    And banners hang on the town wall either side of the gate and on the houses about the square, with the gate's hero banner, and the people wear their capes
+    And its well is drawn on its own cell, and its troubles stand at its own places: the barn it names burned, its low street flooded
+    And a town given no places still builds
+    # proves: Online_Resume/scripts/test_webgpu_modules.mjs :: town: a generated town stands its people, hangs its cloth and dresses its troubles where its places say
+
+  Scenario: A town is many houses, not one house repeated
+    Given a town the game generated
+    When the town is built for the screen
+    Then each block of houses is split into houses of one to three cells, and every house cell belongs to one
+    And each house has its own kind, its height of one, two or three storeys, its roof, hipped, ridged or steep, its tint and its shutters, and some a chimney or a door of their own
+    And a house with a shop's, the inn's or the gate's door on it stands two storeys at least
+    And next-door houses mostly differ, and where one stands over another its side wall rises above the lower roof
+    # proves: Online_Resume/scripts/test_webgpu_modules.mjs :: town: its blocks are many houses, and no two neighbours need look alike
