@@ -968,6 +968,7 @@ dungeonfloor(cat: ref Data->Catalog, id: string, trailseed, plv, ow, oh: int): r
 	hasFix := (f.fixedgroup != "" && sub == 1);
 	m := nethackmap(w, h, ad, hasFix, isBoss, fseed);
 	m = addpensdoor(m, w, h, fseed, f.depth, isBoss);
+	m = adddoors(m, w, h, ad, fseed);
 	fname := f.name + " (B" + string ad + ")";
 	if(isBoss)
 		fname = f.name + " (B" + string ad + " Sanctum)";
@@ -1054,6 +1055,149 @@ addpensdoor(m: string, w, h, fseed, bdepth, isboss: int): string
 			}
 	}
 	return m;
+}
+
+# Doors ('+') on the mouths of rooms, and a use for the gallery a ladder
+# climbs to.  Drawn from a generator of their own once the floor is made,
+# so nothing else on it moves for them.
+adddoors(m: string, w, h, depth, fseed: int): string
+{
+	r := rngmod->new(big (fseed ^ 16r2D00A5));
+	rows := splitmap(m);
+	if(len rows != h)
+		return m;
+	furnishgallery(rows, w, h, r);
+	want := 2 + depth / 2;
+	if(want > 6)
+		want = 6;
+	for(; want > 0; want--){
+		n := 0;
+		for(y := 1; y < h - 1; y++)
+			for(x := 1; x < w - 1; x++)
+				if(doorcell(rows, x, y))
+					n++;
+		if(n == 0)
+			break;
+		k := rngmod->range(r, n);
+		for(y = 1; y < h - 1 && k >= 0; y++)
+			for(dx := 1; dx < w - 1 && k >= 0; dx++)
+				if(doorcell(rows, dx, y) && k-- == 0)
+					rows[y][dx] = '+';
+	}
+	return joinmap(rows);
+}
+
+# Where a door can hang: passage floor with rock on both sides, floor to
+# stand on before and behind it, one of those in a room.
+doorcell(rows: array of string, x, y: int): int
+{
+	if(rows[y][x] != '.')
+		return 0;
+	if(rows[y-1][x] == '#' && rows[y+1][x] == '#')
+		return footing(rows[y][x-1]) && footing(rows[y][x+1]) &&
+			(roomy(rows, x-1, y) || roomy(rows, x+1, y));
+	if(rows[y][x-1] == '#' && rows[y][x+1] == '#')
+		return footing(rows[y-1][x]) && footing(rows[y+1][x]) &&
+			(roomy(rows, x, y-1) || roomy(rows, x, y+1));
+	return 0;
+}
+
+footing(c: int): int
+{
+	case c {
+	'.' or '^' or 'N' or 'T' or 'C' or 'L' or 'F' =>
+		return 1;
+	}
+	return 0;
+}
+
+roomy(rows: array of string, x, y: int): int
+{
+	n := 0;
+	for(yy := y - 1; yy <= y + 1; yy++)
+		for(xx := x - 1; xx <= x + 1; xx++)
+			if(yy >= 0 && yy < len rows && xx >= 0 && xx < len rows[yy] &&
+				rows[yy][xx] != '#')
+				n++;
+	return n >= 5;
+}
+
+# The gallery is the ladder end in a four by three hall with rock all
+# round.  A wall parts its far end off, with two chests in it: behind a
+# door with a keeper ('M') between them, or behind an iron gate ('=')
+# whose wheel ('J') is somewhere on the floor below.
+furnishgallery(rows: array of string, w, h: int, r: ref Rng->State)
+{
+	for(y := 2; y < h - 2; y++)
+		for(x := 2; x < w - 3; x++){
+			if(rows[y][x] != 'U' || !galleryat(rows, x - 1, y - 1, w, h))
+				continue;
+			if(rngmod->range(r, 2) == 0){
+				rows[y][x+1] = '+';
+				rows[y][x+2] = 'M';
+			}else{
+				(jx, jy) := wheelcell(rows, w, h, x, y, r);
+				if(jx < 0)
+					return;
+				rows[jy][jx] = 'J';
+				rows[y][x+1] = '=';
+			}
+			rows[y-1][x+1] = '#';
+			rows[y+1][x+1] = '#';
+			rows[y-1][x+2] = 'T';
+			rows[y+1][x+2] = 'C';
+			return;
+		}
+}
+
+galleryat(rows: array of string, x0, y0, w, h: int): int
+{
+	if(x0 < 1 || y0 < 1 || x0 + 4 >= w || y0 + 3 >= h)
+		return 0;
+	for(y := y0 - 1; y <= y0 + 3; y++)
+		for(x := x0 - 1; x <= x0 + 4; x++){
+			edge := y == y0 - 1 || y == y0 + 3 || x == x0 - 1 || x == x0 + 4;
+			if(edge != (rows[y][x] == '#'))
+				return 0;
+		}
+	return 1;
+}
+
+# A plain cell in a room the party can walk to, clear of the gallery and
+# of the way in, for a wheel; (-1, -1) with none.
+wheelcell(rows: array of string, w, h, gx, gy: int, r: ref Rng->State): (int, int)
+{
+	ex := ey := -1;
+	for(y := 0; y < h; y++)
+		for(x := 0; x < w; x++)
+			if(rows[y][x] == 'E'){
+				ex = x;
+				ey = y;
+			}
+	if(ex < 0)
+		return (-1, -1);
+	dist := walkdist(rows, w, h, ex, ey);
+	n := 0;
+	k := -1;
+	for(pass := 0; pass < 2; pass++){
+		if(pass == 1){
+			if(n == 0)
+				return (-1, -1);
+			k = rngmod->range(r, n);
+		}
+		for(y = 1; y < h - 1; y++)
+			for(x := 1; x < w - 1; x++){
+				if(rows[y][x] != '.' || dist[y*w+x] < 4 || !roomy(rows, x, y))
+					continue;
+				if(x >= gx - 1 && x <= gx + 2 && y >= gy - 1 && y <= gy + 1)
+					continue;
+				if(pass == 0)
+					n++;
+				else if(k-- == 0)
+					return (x, y);
+			}
+	}
+	return (-1, -1);
 }
 
 pensdoorcell(rows: array of string, x, y: int): int
@@ -1173,21 +1317,32 @@ pensfloor(cat: ref Data->Catalog, outer: ref Explore->Floor): ref Explore->Floor
 # where the party can walk without searching (no hidden doors).
 farthest(rows: array of string, w, h, sx, sy: int): (int, int)
 {
+	dist := walkdist(rows, w, h, sx, sy);
+	bx := -1; by := -1; bd := -1;
+	for(d := 0; d < w * h; d++)
+		if(dist[d] > bd && d / w < len rows && d % w < len rows[d / w] &&
+			rows[d / w][d % w] == '.'){
+			bd = dist[d];
+			bx = d % w;
+			by = d / w;
+		}
+	return (bx, by);
+}
+
+# Steps from (sx, sy) to every cell, -1 where the party cannot walk
+# without searching or climbing.
+walkdist(rows: array of string, w, h, sx, sy: int): array of int
+{
 	dist := array[w * h] of { * => -1 };
 	q := array[w * h] of int;
 	qh := 0;
 	qt := 0;
 	dist[sy * w + sx] = 0;
 	q[qt++] = sy * w + sx;
-	bx := -1; by := -1; bd := -1;
 	while(qh < qt){
 		c := q[qh++];
 		cx := c % w;
 		cy := c / w;
-		if(rows[cy][cx] == '.' && dist[c] > bd){
-			bd = dist[c];
-			bx = cx; by = cy;
-		}
 		for(d := 0; d < 4; d++){
 			nx := cx; ny := cy;
 			case d {
@@ -1208,7 +1363,7 @@ farthest(rows: array of string, w, h, sx, sy: int): (int, int)
 			}
 		}
 	}
-	return (bx, by);
+	return dist;
 }
 
 # Through a sealed door into the lower pens: the floor it opens from
@@ -1830,6 +1985,23 @@ startbattle(g: ref State, step: ref Explore->Step): string
 			# Leader goes first in the line.
 			enemies[0] = up;
 		}
+	}
+	# A gallery's keeper: one of the floor's own, named, and as much
+	# tougher as a super monster is, with a plain one at its side.
+	if(step.item == "keeper"){
+		base := enemies[0];
+		ks := base.stats;
+		ks.physical += 2;
+		ks.agility += 1;
+		keeper := ref *base;
+		keeper.name = "Gallery Keeper";
+		keeper.stats = ks;
+		keeper.hmin = base.hmin * 3 / 2;
+		keeper.hmax = base.hmax * 3 / 2;
+		keeper.hfixed = base.hfixed * 3 / 2;
+		keeper.gmin = base.gmin * 2;
+		keeper.gmax = base.gmax * 2;
+		enemies = array[] of { keeper, base };
 	}
 	for(k := 0; k < len enemies; k++)
 		enemies[k] = battlemod->grown(enemies[k], flv, len enemies);

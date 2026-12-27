@@ -542,7 +542,10 @@ Map characters (data, validated at load):
 |---|---|
 | `#` | wall |
 | `.` | floor |
-| `+` | door: walkable, drawn differently |
+| `+` | door: shut until the party walks at it, then open for good |
+| `=` | iron gate: seen through, shut until the floor's wheel is turned |
+| `J` | chain wheel: walk on to raise the floor's gates, once |
+| `M` | gallery keeper: walk on to fight a strong one of the floor's own, once |
 | `>` | stairs down (next floor) |
 | `E` | entrance / start cell |
 | `H` | town gate (trail only; stepping on it opens the town) |

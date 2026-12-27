@@ -702,6 +702,13 @@ contextInfo(w: ref Explore->Walk): (string, string, string)
 	if(!aheadwall){
 		ac := w.rows[ny][nx];
 		idx := ny * w.f.width + nx;
+		if((ac == '+' || ac == '=') && !isopened(w, idx)){
+			if(ac == '+')
+				return ("OPEN", "DOOR AHEAD - CLICK OPEN OR PRESS W", "OPEN DOOR");
+			return ("", "", "IRON GATE - FIND ITS WHEEL BELOW");
+		}
+		if(ac == 'J' && !isopened(w, idx))
+			return ("TURN", "CHAIN WHEEL AHEAD - STEP FORWARD", "TURN WHEEL");
 		if((ac == 'C' || ac == 'T') && !isopened(w, idx))
 			return ("OPEN", "CHEST AHEAD - CLICK OPEN OR PRESS W", "OPEN CHEST");
 		if(ac == 'A' && !isopened(w, idx))

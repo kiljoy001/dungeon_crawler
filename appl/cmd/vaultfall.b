@@ -1790,7 +1790,8 @@ soakaim(w: ref Explore->Walk, r: ref Rng->State): int
 	for(y := 0; y < len w.rows; y++)
 		for(x := 0; x < len w.rows[y]; x++){
 			c := w.rows[y][x];
-			if(c == '#' || c == '~' || c == 'D' || c == 'O')
+			if(c == '#' || c == '~' || c == 'D' || c == 'O' ||
+				(c == '=' && exploremod->isshut(w, x, y)))
 				continue;
 			all = y * w.f.width + x :: all;
 			na++;
@@ -1838,7 +1839,8 @@ soakway(w: ref Explore->Walk, goal: int): int
 				continue;
 			c := w.rows[y][x];
 			i := y * wide + x;
-			if(c == '#' || c == '~' || c == 'D' || c == 'O' || dist[i] >= 0)
+			if(c == '#' || c == '~' || c == 'D' || c == 'O' || dist[i] >= 0 ||
+				(c == '=' && exploremod->isshut(w, x, y)))
 				continue;
 			dist[i] = dist[q[a]] + 1;
 			q[++b] = i;
@@ -2348,6 +2350,8 @@ handlestep(g: ref Game->State, step: ref Explore->Step)
 		step.kind == Explore->BOSS){
 		if(step.item == "leak")
 			say("A leak has drifted through the walls onto you.");
+		else if(step.item == "keeper")
+			say("Something has kept this room a long time.  It turns from the chests.");
 		joinbattle(g, step);
 	}else if(step.kind == Explore->SHOP){
 		shopdoor(g);
@@ -2515,9 +2519,26 @@ handlestep(g: ref Game->State, step: ref Explore->Step)
 	else if(step.kind == Explore->BLOCKED){
 		if(step.item == "hollow")
 			lastnotice = "HOLLOW WALL — PRESS E / SPACE TO SEARCH";
+		else if(step.item == "gate")
+			lastnotice = "IRON GATE — ITS CHAIN RUNS DOWN TO A WHEEL";
+		else if(step.item == "door")
+			lastnotice = "A SHUT DOOR — FACE IT TO OPEN IT";
 		else
 			lastnotice = "BLOCKED";
+	}else if(step.kind == Explore->DOOR){
+		if(step.item != "wheel"){
+			lastnotice = "THE DOOR SWINGS OPEN";
+			playsfx("door", g.walk);
+		}else{
+			say("The wheel turns, hand over hand.  Somewhere above, iron lifts.");
+			lastnotice = "THE GATE ABOVE IS OPEN";
+			playsfx("gate", g.walk);
+		}
+		mapdirty = 1;
 	}else if(step.kind == Explore->MOVED && (lastnotice == "BLOCKED" ||
+		lastnotice == "THE DOOR SWINGS OPEN" ||
+		lastnotice == "A SHUT DOOR — FACE IT TO OPEN IT" ||
+		lastnotice == "IRON GATE — ITS CHAIN RUNS DOWN TO A WHEEL" ||
 		lastnotice == "HOLLOW WALL — PRESS E / SPACE TO SEARCH"))
 		lastnotice = "";
 }
@@ -4920,10 +4941,30 @@ sceneRow(w: ref Explore->Walk, y: int): string
 			out += "d";
 		else if(c == 'L' && opened)
 			out += "l";
+		else if(c == 'J' && opened)
+			out += "j";
+		else if(c == '+' && opened)
+			out += "-";
+		else if(c == '=' && opened)
+			out += "_";
+		else if(c == 'M'){
+			if(battlewon(w, y * w.f.width + x))
+				out += ".";
+			else
+				out += "!";
+		}
 		else
 			out += row[x:x+1];
 	}
 	return out;
+}
+
+battlewon(w: ref Explore->Walk, idx: int): int
+{
+	for(l := w.state.cleared; l != nil; l = tl l)
+		if(hd l == idx)
+			return 1;
+	return 0;
 }
 
 chestopened(w: ref Explore->Walk, idx: int): int

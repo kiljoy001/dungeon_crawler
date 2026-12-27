@@ -316,6 +316,15 @@ newstate(f: ref Floor, st: ref FloorState, x, y, facing,
 	return ref Walk(f, rows, x, y, facing, st, steps, calm);
 }
 
+# Whether a door ('+') or an iron gate ('=') stands shut on a cell.
+isshut(w: ref Walk, x, y: int): int
+{
+	if(w == nil || y < 0 || y >= len w.rows || x < 0 || x >= len w.rows[y])
+		return 0;
+	c := w.rows[y][x];
+	return (c == '+' || c == '=') && !opened(w, y * w.f.width + x);
+}
+
 isopened(w: ref Walk, index: int): int
 {
 	return opened(w, index);
@@ -401,6 +410,19 @@ move(w: ref Walk, dx, dy: int, roll: int): ref Step
 		return step(BLOCKED, -1, 1, "", "");
 	if(cell == 'D' && !opened(w, ny * w.f.width + nx))
 		return step(BLOCKED, ny * w.f.width + nx, 1, "hollow", "");
+	# A shut door opens to a party that walks at it, and stays open;
+	# opening it is not a step.  Backing or sidling into one is a bump.
+	# A gate moves only for its wheel.
+	if(isshut(w, nx, ny)){
+		(fx, fy) := deltas(w.facing);
+		if(cell == '=')
+			return step(BLOCKED, ny * w.f.width + nx, 1, "gate", "");
+		if(dx != fx || dy != fy)
+			return step(BLOCKED, ny * w.f.width + nx, 1, "door", "");
+		w.state.opened = ny * w.f.width + nx :: w.state.opened;
+		reveal(w);
+		return step(DOOR, ny * w.f.width + nx, 1, "door", "");
+	}
 	w.x = nx;
 	w.y = ny;
 	reveal(w);
@@ -436,6 +458,23 @@ move(w: ref Walk, dx, dy: int, roll: int): ref Step
 	if(cell == 'L' && !opened(w, index)){
 		w.state.opened = index :: w.state.opened;
 		return step(LEVER, index, leversleft(w), "", "");
+	}
+	# A chain wheel, once turned, raises every gate on the floor.
+	if(cell == 'J' && !opened(w, index)){
+		w.state.opened = index :: w.state.opened;
+		n := 0;
+		for(gy := 0; gy < len w.rows; gy++)
+			for(gx := 0; gx < len w.rows[gy]; gx++)
+				if(w.rows[gy][gx] == '=' && isshut(w, gx, gy)){
+					w.state.opened = gy * w.f.width + gx :: w.state.opened;
+					n++;
+				}
+		return step(DOOR, index, n, "wheel", "");
+	}
+	# A gallery's keeper, a strong one of what the floor breeds.
+	if(cell == 'M' && !cleared(w, index) && w.f.encounters != nil){
+		(kid, nil) := hd w.f.encounters;
+		return step(FIXED, index, 1, "keeper", kid);
 	}
 	# A ladder joins its pair: the gallery end of a vertical
 	# room.  Stepping on one end climbs to the other.

@@ -69,6 +69,15 @@ scene(vw, vh, maxdepth: int): ref Scene
 	return ref Scene(vw, vh, cols, focal, vh / 2, maxdepth);
 }
 
+# A door that has been opened no longer stops the eye.
+doorpassed(w: ref Explore->Walk, x, y: int): int
+{
+	for(l := w.state.opened; l != nil; l = tl l)
+		if(hd l == y * w.f.width + x)
+			return 1;
+	return 0;
+}
+
 cast(w: ref Explore->Walk, col: int, s: ref Scene): ref Ray
 {
 	if(w == nil || s == nil)
@@ -145,7 +154,7 @@ cast(w: ref Explore->Walk, col: int, s: ref Scene): ref Ray
 			mapx >= len w.rows[mapy])
 			return ref Ray(dist, side, '#', mapx, mapy, 0);
 		c := int w.rows[mapy][mapx];
-		if(c == '#' || c == '~' || c == '+'){
+		if(c == '#' || c == '~' || (c == '+' && !doorpassed(w, mapx, mapy))){
 			wx := px + dx * dist / S;
 			wy := py + dy * dist / S;
 			u := 0;
@@ -1301,13 +1310,13 @@ automap(b: ref Draw9->Batch, x, y, w, h: int, walk: ref Explore->Walk)
 			case c {
 			'#' or '~' =>
 				colr = MAPWALL;
-			'+' or 'D' =>
+			'+' or '=' or 'D' =>
 				colr = MAPDOOR;
 			'F' =>
 				colr = int 16r4CC8F0FF;
 			'^' =>
 				colr = int 16rD84A38FF;
-			'>' or 'T' or '!' or 'B' or 'H' or 'X' or 'C' or 'S' or 'R' or 'G' or 'A' =>
+			'>' or 'T' or '!' or 'B' or 'H' or 'X' or 'C' or 'S' or 'R' or 'G' or 'A' or 'J' or 'M' =>
 				colr = MAPFEAT;
 			}
 			d9->rect(b, mx + xx*cell, my + yy*cell,

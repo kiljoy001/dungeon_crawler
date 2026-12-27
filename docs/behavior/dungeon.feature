@@ -24,3 +24,20 @@ Feature: The dungeon shows what the map allows
     And a failed build clears the map key so the next scene retries
     # proves: Online_Resume/scripts/test_webgpu_modules.mjs :: webgpu3d: wandering leaks build without an out-of-scope seed
     # proves: Online_Resume/scripts/test_webgpu_modules.mjs :: webgpu3d: a failed floor build does not strand the battle layout
+
+  Scenario: A door opens to a party that walks at it
+    Given a shut door on the mouth of a room
+    When the party faces it and walks forward
+    Then the door swings open and stays open
+    And backing into a shut door only bumps it
+    # proves: dungeon_crawler/t/explore_test.b :: walking at a door opens it
+    # proves: dungeon_crawler/t/explore_test.b :: backing into a door does not open it
+    # proves: Online_Resume/scripts/test_webgpu_modules.mjs :: scene-mesh: a door swings, a gate lifts and a wheel turns, each when it is opened
+
+  Scenario: A ladder's gallery is worth the climb
+    Given a floor with a ladder up to a gallery
+    When the party climbs it
+    Then its chests are behind a door with a keeper, or behind an iron gate
+    And the gate's wheel is on the floor below, in reach on foot
+    # proves: dungeon_crawler/t/dungeon_test.b :: every door, wheel and keeper is well placed
+    # proves: dungeon_crawler/t/dungeon_test.b :: each gate has a wheel in reach

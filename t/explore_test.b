@@ -338,6 +338,38 @@ init(nil: ref Draw->Context, nil: list of string)
 	t.asserteq(ret.kind, Explore->BOARD, "standing at the town board reads it");
 	t.asserteq(kw.x, 2, "the board is no wall");
 
+	# A shut door opens to a party that faces it, and is then a passage.
+	# rows: "#E+.#=.#J#" would touch; a hall keeps each apart.
+	df := ref Explore->Floor("door-test", "Doors", 1, 9, 3,
+		0, 0, ("grout-rat", 1) :: nil, "", nil, "", "#########\n#.+.=.JM#\n#########", "", 0, 0, 0, 0, 0, 0, 0);
+	dw := explore->newat(df, 1, 1);
+	dw.facing = WEST;
+	ds := explore->move(dw, 1, 0, 0);
+	t.asserteq(ds.kind, BLOCKED, "backing into a door does not open it");
+	t.assertseq(ds.item, "door", "and says why");
+	dw.facing = EAST;
+	t.assert(explore->isshut(dw, 2, 1), "a door starts shut");
+	ds = explore->forward(dw, 0);
+	t.asserteq(ds.kind, Explore->DOOR, "walking at a door opens it");
+	t.assert(dw.x == 1 && dw.steps == 0, "opening a door is not a step");
+	t.assert(!explore->isshut(dw, 2, 1), "an opened door stays open");
+	t.asserteq(explore->forward(dw, 0).kind, MOVED, "the open door is a passage");
+	explore->forward(dw, 0);
+	ds = explore->forward(dw, 0);
+	t.asserteq(ds.kind, BLOCKED, "a gate does not open to a push");
+	t.assertseq(ds.item, "gate", "and says it is a gate");
+	dw.x = 5;
+	ds = explore->forward(dw, 0);
+	t.asserteq(ds.kind, Explore->DOOR, "a wheel turns when stepped on");
+	t.asserteq(ds.count, 1, "and raises the floor's gate");
+	t.assert(!explore->isshut(dw, 4, 1), "the gate is open");
+	ds = explore->forward(dw, 0);
+	t.asserteq(ds.kind, FIXED, "a keeper fights");
+	t.assertseq(ds.encounter, "grout-rat", "it is one of the floor's own");
+	explore->markbattle(dw, ds.index, 1);
+	dw.x = 6;
+	t.asserteq(explore->forward(dw, 0).kind, MOVED, "a beaten keeper stays beaten");
+
 	# Rune-lever puzzle: the stair is sealed until the lever turns.
 	lmap := "######\n#E..>#\n#.##.#\n#..L.#\n######";
 	lf := ref Explore->Floor("lever-test", "Levers", 1, 6, 5,

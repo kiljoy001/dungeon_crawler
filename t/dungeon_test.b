@@ -189,6 +189,7 @@ init(nil: ref Draw->Context, nil: list of string)
 			break;	# the bottom of the pit, for this seed
 	}
 	t.assert(deepw > firstw, "deeper floors sprawl wider");
+	doorfloors(t, g);
 	t.assert(sawladder, "some floor has a vertical room");
 	t.assert(sawportal, "some floor has a deep portal");
 	t.assert(sawgrade, "the walk reaches the graded depths");
@@ -329,15 +330,21 @@ init(nil: ref Draw->Context, nil: list of string)
 						offwall++;
 			# Take the door out and put it back: it is the one
 			# cell its own draw changes, so nothing else moved.
+			# The doors and the wheel come after it, on plain floor.
+			before := "";
 			plain := "";
-			for(i = 0; i < len f.map; i++)
-				if(f.map[i] == 'Y')
-					plain += ".";
-				else
-					plain += f.map[i:i+1];
+			for(i = 0; i < len f.map; i++){
+				c := f.map[i:i+1];
+				if(c == "+" || c == "J")
+					c = ".";
+				before += c;
+				if(c == "Y")
+					c = ".";
+				plain += c;
+			}
 			again := game->addpensdoor(plain, f.width, f.height,
 				f.roomseed, df.depth, 0);
-			if(again != f.map)
+			if(again != before)
 				moved++;
 		}
 	}
@@ -381,6 +388,58 @@ countc(m: string, c: int): int
 		if(m[i] == c)
 			n++;
 	return n;
+}
+
+# Doors and galleries over many seeds: every door hangs between rock with
+# floor before and behind, a wheel is within reach on foot, and a gallery
+# past its gate or door has its chests.
+doorfloors(t: ref T, g: ref Game->State)
+{
+	doors := gates := keepers := bad := wheels := small := 0;
+	seed0 := g.run.trailseed;
+	keep := g.walk;
+	for(s := 1; s <= 40; s++){
+		g.run.trailseed = s * 7919;
+		if(game->expedition(g) != nil)
+			continue;
+		for(d := 0; d < 5 && game->descend(g) == nil; d++){
+			f := g.walk.f;
+			rows := splitrows(f.map);
+			vis := flood(rows, f.width, f.height, 0);
+			nd := 0;
+			for(y := 1; y < len rows - 1; y++)
+				for(x := 1; x < len rows[y] - 1; x++)
+					case rows[y][x] {
+					'+' or '=' =>
+						nd++;
+						if(rows[y][x] == '=')
+							gates++;
+						ns := rows[y-1][x] == '#' && rows[y+1][x] == '#';
+						ew := rows[y][x-1] == '#' && rows[y][x+1] == '#';
+						if(ns == ew)
+							bad++;
+					'J' =>
+						if(vis[y * f.width + x])
+							wheels++;
+						else
+							bad++;
+					'M' =>
+						keepers++;
+						if(vis[y * f.width + x] || rows[y-1][x] != 'T' || rows[y+1][x] != 'C')
+							bad++;
+					}
+			doors += nd;
+			if(nd == 0)
+				small++;
+		}
+	}
+	g.run.trailseed = seed0;
+	g.walk = keep;
+	t.asserteq(bad, 0, "every door, wheel and keeper is well placed");
+	t.assert(doors > 200, "floors have doors: " + string doors);
+	t.assert(small < 10, "few floors have none: " + string small);
+	t.assert(gates > 5 && wheels == gates, "each gate has a wheel in reach: " + string gates + " " + string wheels);
+	t.assert(keepers > 5, "galleries have keepers: " + string keepers);
 }
 
 walkable(c: int): int
