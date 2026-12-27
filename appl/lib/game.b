@@ -525,7 +525,7 @@ townplaces(seed: big): list of ref TownPlace
 	return pl;
 }
 
-# Wizardry / NetHack-style procedural dungeon generator:
+# Procedural dungeon generator:
 # rooms + winding corridors + loops + secret room & secret door ('D') +
 # traps ('^') + shrine ('A') + fountains ('F') + chests + ambush + waystone + stairs/boss.
 nethackmap(w, h, depth, hasFixed, hasBoss, seed: int): string
@@ -624,7 +624,7 @@ nethackmap(w, h, depth, hasFixed, hasBoss, seed: int): string
 		}
 	}
 
-	# Add 1..2 extra loop corridors for tactical Wizardry branching
+	# Add 1..2 extra loop corridors for tactical branching
 	if(nrooms >= 4){
 		x1 := rcx[0]; y1 := rcy[0];
 		x2 := rcx[nrooms - 2]; y2 := rcy[nrooms - 2];
@@ -646,7 +646,7 @@ nethackmap(w, h, depth, hasFixed, hasBoss, seed: int): string
 			grid[y2][xx] = byte '.';
 	}
 
-	# Carve a hidden Wizardry Secret Room sealed behind a Secret Door ('D')!
+	# Carve a hidden Secret Room sealed behind a Secret Door ('D')!
 	# Look for a solid 3x3 wall pocket separated by 1 wall tile from an open cell.
 	secretPlaced := 0;
 	for(stry := 0; stry < 80 && !secretPlaced; stry++){
@@ -722,7 +722,7 @@ nethackmap(w, h, depth, hasFixed, hasBoss, seed: int): string
 			grid[rcy[ai]][rcx[ai]] = byte '!';
 	}
 
-	# Place a Wizardry Shrine ('A') in a free room center
+	# Place a Shrine ('A') in a free room center
 	shrinePlaced := 0;
 	for(i = 1; i < nrooms - 1 && !shrinePlaced; i++){
 		if(i == exi || i == ai)
@@ -733,7 +733,7 @@ nethackmap(w, h, depth, hasFixed, hasBoss, seed: int): string
 		}
 	}
 
-	# Place 1..2 Wizardry Fountains ('F' — blessings & curses) in distinct rooms
+	# Place 1..2 Fountains ('F' — blessings & curses) in distinct rooms
 	maxFountains := 1;
 	if(w >= 19)
 		maxFountains = 2;
@@ -880,7 +880,7 @@ nethackmap(w, h, depth, hasFixed, hasBoss, seed: int): string
 		}
 	}
 
-	# Place 2..6 hidden Wizardry Traps ('^') in corridors & rooms away from start (E)
+	# Place 2..6 hidden Traps ('^') in corridors & rooms away from start (E)
 	maxTraps := 2 + depth / 2 + (w - 15) / 4;
 	if(maxTraps > 6)
 		maxTraps = 6;
@@ -2429,7 +2429,7 @@ trap(g: ref State, index: int): (string, int)
 	if(depth < 1)
 		depth = 1;
 	h := (g.walk.f.roomseed ^ (index * 16r45D9F3B)) & 16r7FFFFFFF;
-	# Wayfarer is the dedicated Wizardry trap specialist (spots & disarms traps!)
+	# Wayfarer is the dedicated trap specialist (spots & disarms traps!)
 	wayfarerName := "";
 	wayfarerLv := 0;
 	for(i := 0; i < len g.run.party; i++){
@@ -2493,7 +2493,7 @@ trap(g: ref State, index: int): (string, int)
 		sync(g);
 		return ("TRAP! A poison dart grazes " + victim + " (-" + string dmg + " HP, energy sapped)!", 0);
 	2 =>
-		# Classic Wizardry Teleporter Rune! Warp party to another open tile on the floor
+		# Teleporter rune: warp the party to another open tile on the floor
 		rows := g.walk.rows;
 		bestx := g.walk.x;
 		besty := g.walk.y;
@@ -2511,7 +2511,7 @@ trap(g: ref State, index: int): (string, int)
 		g.walk.y = besty;
 		exploremod->faceopen(g.walk);
 		sync(g);
-		return ("TRAP! A Wizardry teleporter rune warps the party across the floor!", 0);
+		return ("TRAP! A teleporter rune warps the party across the floor!", 0);
 	* =>
 		# Alarm Glyph: summons an ambush!
 		sync(g);

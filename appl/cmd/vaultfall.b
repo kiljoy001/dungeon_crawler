@@ -1114,7 +1114,7 @@ inspectat(g: ref Game->State)
 {
 	if(g == nil || g.walk == nil)
 		return;
-	# First check for Wizardry secret doors ('D') around the party!
+	# First check for secret doors ('D') around the party!
 	st := game->search(g);
 	if(st != nil && st.kind == Explore->SECRET){
 		say("SECRET DOOR! You uncover a hidden chamber!");

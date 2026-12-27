@@ -1040,12 +1040,12 @@ init(nil: ref Draw->Context, nil: list of string)
 		t.assert(step != nil, "state still movable after corrupt load");
 	}
 
-	# Wizardry megadungeon: randomized sub-floors per biome, party-level sizing,
+	# megadungeon: randomized sub-floors per biome, party-level sizing,
 	# traps (Wayfarer disarm), shrines, and fountains.
 	(gw, ew) := game->newrun(cat, big 77);
-	t.assert(gw != nil && ew == nil, "new run for wizardry megadungeon");
+	t.assert(gw != nil && ew == nil, "new run for megadungeon");
 	if(gw != nil){
-		t.assert(game->expedition(gw) == nil, "start wizardry expedition");
+		t.assert(game->expedition(gw) == nil, "start expedition");
 		t.assert(game->descend(gw) == nil, "enter upper-stair B1");
 		t.assertseq(gw.walk.f.id, "upper-stair", "starts on upper-stair B1");
 		w1 := gw.walk.f.width;
@@ -1063,13 +1063,26 @@ init(nil: ref Draw->Context, nil: list of string)
 		t.assert(game->descend(gw) == nil, "enter lv5 upper-stair B1");
 		t.assert(gw.walk.f.width > w1 && gw.walk.f.height > h1,
 			"higher party level produces larger dungeon floor");
-		# Exercise Wizardry shrine, fountain, and trap handlers
+		# Exercise shrine, fountain, and trap handlers
 		smsg := game->shrine(gw, 17);
 		t.assert(len smsg > 0, "shrine produces message");
 		(fmsg, nil) := game->fountain(gw, 23);
 		t.assert(len fmsg > 0, "fountain produces message");
 		(tmsg, nil) := game->trap(gw, 31);
 		t.assert(len tmsg > 0, "trap produces message");
+		# Every kind of trap, and none named for another game
+		warped := 0;
+		borrowed := 0;
+		for(ti := 0; ti < 200; ti++){
+			(m, nil) := game->trap(gw, ti);
+			if(m == "TRAP! A teleporter rune warps the party across the floor!")
+				warped = 1;
+			for(mi := 0; mi + 8 <= len m; mi++)
+				if(m[mi+1:mi+8] == "izardry")
+					borrowed = 1;
+		}
+		t.assert(warped, "a teleporter rune warps the party");
+		t.assert(!borrowed, "no trap is named for another game");
 	}
 
 	clean();
