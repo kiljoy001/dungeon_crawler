@@ -1501,6 +1501,7 @@ confirmTap(g: ref Game->State, x, y, w, h: int)
 		if(e != nil)
 			logmsg("autosave: "+e);
 		logmsg("descended to "+g.walk.f.name);
+		tellmaze(g);
 		mode = EXPLORE;
 		screens = nil;
 	CA_DEEPDROP =>
@@ -1514,6 +1515,7 @@ confirmTap(g: ref Game->State, x, y, w, h: int)
 		if(e != nil)
 			logmsg("autosave: "+e);
 		logmsg("the deep portal drops you to "+g.walk.f.name);
+		tellmaze(g);
 		mode = EXPLORE;
 		screens = nil;
 	}
@@ -1791,7 +1793,7 @@ soakaim(w: ref Explore->Walk, r: ref Rng->State): int
 		for(x := 0; x < len w.rows[y]; x++){
 			c := w.rows[y][x];
 			if(c == '#' || c == '~' || c == 'D' || c == 'O' ||
-				(c == '=' && exploremod->isshut(w, x, y)))
+				exploremod->oneway(c) >= 0 || (c == '=' && exploremod->isshut(w, x, y)))
 				continue;
 			all = y * w.f.width + x :: all;
 			na++;
@@ -1840,7 +1842,7 @@ soakway(w: ref Explore->Walk, goal: int): int
 			c := w.rows[y][x];
 			i := y * wide + x;
 			if(c == '#' || c == '~' || c == 'D' || c == 'O' || dist[i] >= 0 ||
-				(c == '=' && exploremod->isshut(w, x, y)))
+				exploremod->oneway(c) >= 0 || (c == '=' && exploremod->isshut(w, x, y)))
 				continue;
 			dist[i] = dist[q[a]] + 1;
 			q[++b] = i;
@@ -2521,12 +2523,21 @@ handlestep(g: ref Game->State, step: ref Explore->Step)
 			lastnotice = "HOLLOW WALL — PRESS E / SPACE TO SEARCH";
 		else if(step.item == "gate")
 			lastnotice = "IRON GATE — ITS CHAIN RUNS DOWN TO A WHEEL";
+		else if(step.item == "oneway")
+			lastnotice = "NO HANDLE ON THIS SIDE";
 		else if(step.item == "door")
 			lastnotice = "A SHUT DOOR — FACE IT TO OPEN IT";
 		else
 			lastnotice = "BLOCKED";
+	}else if(step.kind == Explore->SPIN){
+		lastnotice = "THE FLOOR TURNS UNDER YOU";
+		playsfx("spin", g.walk);
 	}else if(step.kind == Explore->DOOR){
-		if(step.item != "wheel"){
+		if(step.item == "oneway"){
+			say("The door swings to behind you.  There is no handle on this side.");
+			lastnotice = "THE DOOR SHUTS BEHIND YOU";
+			playsfx("door", g.walk);
+		}else if(step.item != "wheel"){
 			lastnotice = "THE DOOR SWINGS OPEN";
 			playsfx("door", g.walk);
 		}else{
@@ -2537,6 +2548,9 @@ handlestep(g: ref Game->State, step: ref Explore->Step)
 		mapdirty = 1;
 	}else if(step.kind == Explore->MOVED && (lastnotice == "BLOCKED" ||
 		lastnotice == "THE DOOR SWINGS OPEN" ||
+		lastnotice == "THE DOOR SHUTS BEHIND YOU" ||
+		lastnotice == "NO HANDLE ON THIS SIDE" ||
+		lastnotice == "THE FLOOR TURNS UNDER YOU" ||
 		lastnotice == "A SHUT DOOR — FACE IT TO OPEN IT" ||
 		lastnotice == "IRON GATE — ITS CHAIN RUNS DOWN TO A WHEEL" ||
 		lastnotice == "HOLLOW WALL — PRESS E / SPACE TO SEARCH"))
@@ -4947,6 +4961,13 @@ sceneRow(w: ref Explore->Walk, y: int): string
 			out += "-";
 		else if(c == '=' && opened)
 			out += "_";
+		else if(c == 'Q'){
+			if(opened)
+				out += ".";
+			else
+				out += "C";
+		}else if(c == 'Z')
+			out += ".";
 		else if(c == 'M'){
 			if(battlewon(w, y * w.f.width + x))
 				out += ".";
@@ -4965,6 +4986,15 @@ battlewon(w: ref Explore->Walk, idx: int): int
 		if(hd l == idx)
 			return 1;
 	return 0;
+}
+
+# A maze says what it is as the party comes down into it.
+tellmaze(g: ref Game->State)
+{
+	if(!game->ismaze(g.walk.f))
+		return;
+	say("The stair ends in a passage no wider than your shoulders.  It turns, and turns back.  Something is kept at the heart of this place.");
+	lastnotice = "A MAZE — TRUST THE WALLS, NOT THE FLOOR";
 }
 
 chestopened(w: ref Explore->Walk, idx: int): int

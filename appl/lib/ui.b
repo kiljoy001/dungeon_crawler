@@ -707,9 +707,14 @@ contextInfo(w: ref Explore->Walk): (string, string, string)
 				return ("OPEN", "DOOR AHEAD - CLICK OPEN OR PRESS W", "OPEN DOOR");
 			return ("", "", "IRON GATE - FIND ITS WHEEL BELOW");
 		}
+		if(ac >= '1' && ac <= '4'){
+			if(ac - '1' == w.facing)
+				return ("OPEN", "DOOR AHEAD - CLICK OPEN OR PRESS W", "OPEN DOOR");
+			return ("", "", "A DOOR - NO HANDLE ON THIS SIDE");
+		}
 		if(ac == 'J' && !isopened(w, idx))
 			return ("TURN", "CHAIN WHEEL AHEAD - STEP FORWARD", "TURN WHEEL");
-		if((ac == 'C' || ac == 'T') && !isopened(w, idx))
+		if((ac == 'C' || ac == 'T' || ac == 'Q') && !isopened(w, idx))
 			return ("OPEN", "CHEST AHEAD - CLICK OPEN OR PRESS W", "OPEN CHEST");
 		if(ac == 'A' && !isopened(w, idx))
 			return ("PRAY", "ANCIENT SHRINE AHEAD - STEP FORWARD", "USE SHRINE");

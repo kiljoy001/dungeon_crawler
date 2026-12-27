@@ -83,7 +83,8 @@ init(nil: ref Draw->Context, nil: list of string)
 			"the waystone is reachable");
 		# Deep floors sprawl like the old towers: two stairs
 		# down, both reachable, so the descent loops.
-		if(f.depth >= 7 && countc(f.map, 'B') == 0){
+		# A maze has the one.
+		if(f.depth >= 7 && countc(f.map, 'B') == 0 && !game->ismaze(f)){
 			t.assert(countc(f.map, '>') >= 2,
 				"deep floors have two stairs down");
 			allreach := 1;
@@ -190,6 +191,7 @@ init(nil: ref Draw->Context, nil: list of string)
 	}
 	t.assert(deepw > firstw, "deeper floors sprawl wider");
 	doorfloors(t, g);
+	mazes(t, g);
 	t.assert(sawladder, "some floor has a vertical room");
 	t.assert(sawportal, "some floor has a deep portal");
 	t.assert(sawgrade, "the walk reaches the graded depths");
@@ -390,6 +392,107 @@ countc(m: string, c: int): int
 	return n;
 }
 
+# Every cell of a maze is reached on foot without its one-way doors, but
+# for the hoard's keeper, who is on the only way to it.
+mazes(t: ref T, g: ref Game->State)
+{
+	bad := ways := spins := dark := prizes := 0;
+	n := 0;
+	for(seed := 1; seed <= 60; seed++)
+		for(size := 0; size < 3; size++){
+			w := 19 + size * 3;
+			h := 14 + size * 2;
+			m := game->mazemap(w, h, 2 + seed % 9, seed * 104729);
+			n++;
+			if(m != game->mazemap(w, h, 2 + seed % 9, seed * 104729))
+				bad++;
+			rows := splitrows(m);
+			shut := array[h] of string;
+			nokeeper := array[h] of string;
+			for(y := 0; y < h; y++){
+				a := rows[y];
+				for(x := 0; x < w; x++)
+					if(explore->oneway(a[x]) >= 0)
+						a[x] = '#';
+				shut[y] = a;
+				for(x = 0; x < w; x++)
+					if(a[x] == 'M')
+						a[x] = '#';
+				nokeeper[y] = a;
+			}
+			all := flood(shut, w, h, 0);
+			some := flood(nokeeper, w, h, 0);
+			for(y = 0; y < h; y++)
+				for(x := 0; x < w; x++)
+					if(shut[y][x] != '#' && !all[y * w + x])
+						bad++;
+			if(countc(m, 'E') != 1 || countc(m, '>') != 1 || countc(m, 'X') != 1 ||
+				countc(m, 'Q') != 1 || countc(m, 'M') != 1 || countc(m, 'N') < 1)
+				bad++;
+			if(countc(m, 'S') != (2 + seed % 9 >= 5))
+				bad++;
+			if(reaches(shut, some, 'Q') || !reaches(shut, some, '>') || !reaches(shut, some, 'X'))
+				bad++;
+			for(c := '1'; c <= '4'; c++)
+				ways += countc(m, c);
+			spins += countc(m, 'Z');
+			dark += countc(m, ',');
+			prizes += countc(m, 'T');
+		}
+	t.asserteq(bad, 0, "every maze is whole, and nobody can be shut in one");
+	t.assert(ways >= n && spins >= n && dark >= n * 5 && prizes >= n * 2,
+		"mazes have doors, spinners, darkness and treasure: " + string ways + " " +
+		string spins + " " + string dark + " " + string prizes + " in " + string n);
+
+	# A save made while a floor had another shape begins that floor again at
+	# its entry; one made on the floor as it is goes on where it was.
+	was := g.run.trailseed;
+	here := g.walk;
+	if(game->expedition(g) == nil && game->descend(g) == nil){
+		game->turn(g, 1);
+		(ex, ey, ef) := (g.walk.x, g.walk.y, g.walk.facing);
+		dir := "/tmp/mazesave";
+		sys->create(dir, Sys->OREAD, Sys->DMDIR | 8r755);
+		t.assert(game->save(g, dir) == nil, "saves on a floor");
+		(g2, e2) := game->loadrun(g.cat, dir);
+		t.assert(e2 == nil && g2 != nil && g2.walk.facing == ef && g2.walk.x == ex && g2.walk.y == ey,
+			"a save of the floor as it is goes on where it was");
+		for(sy := 0; sy < len g.walk.state.seen; sy++){
+			line := "";
+			for(sx := 0; sx < g.walk.f.width; sx++)
+				line[sx] = '.';
+			g.walk.state.seen[sy] = line;
+		}
+		rock := g.walk.f.width;	# a cell on the west wall
+		(g.walk.x, g.walk.y) = (rock % g.walk.f.width, 1);
+		t.assert(game->save(g, dir) == nil, "saves on a floor of another shape");
+		(g2, e2) = game->loadrun(g.cat, dir);
+		t.assert(e2 == nil && g2 != nil, "a save of a floor since remade still loads: " + e2);
+		if(g2 != nil)
+			t.assert(g2.walk.rows[g2.walk.y][g2.walk.x] == 'E' && g2.walk.state.seen[0] != g.walk.state.seen[0],
+				"and begins the floor again at its entry");
+	}
+	g.run.trailseed = was;
+	g.walk = here;
+
+	# How often a run meets one, on the floors as they are made.
+	mz := floors := 0;
+	seed0 := g.run.trailseed;
+	keep := g.walk;
+	for(s := 0; s < 60; s++){
+		if(game->expedition(g) != nil)
+			continue;
+		while(game->descend(g) == nil){
+			floors++;
+			if(game->ismaze(g.walk.f))
+				mz++;
+		}
+	}
+	g.run.trailseed = seed0;
+	g.walk = keep;
+	t.assert(mz > 20 && mz * 5 < floors, "mazes are rare: " + string mz + " of " + string floors);
+}
+
 # Doors and galleries over many seeds: every door hangs between rock with
 # floor before and behind, a wheel is within reach on foot, and a gallery
 # past its gate or door has its chests.
@@ -404,6 +507,8 @@ doorfloors(t: ref T, g: ref Game->State)
 			continue;
 		for(d := 0; d < 5 && game->descend(g) == nil; d++){
 			f := g.walk.f;
+			if(game->ismaze(f))
+				continue;
 			rows := splitrows(f.map);
 			vis := flood(rows, f.width, f.height, 0);
 			nd := 0;

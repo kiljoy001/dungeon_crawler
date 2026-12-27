@@ -3,7 +3,7 @@ Explore: module
 	PATH: con "/dis/lib/vault/explore.dis";
 
 	BLOCKED, MOVED, CHEST, FIXED, BOSS, STAIRS, ENCOUNTER, TOWN, EXIT, SHOP, REST, GATE,
-	TRAP, SHRINE, FOUNTAIN, SECRET, LEVER, CLIMB, DEEPPORTAL, NOTICE, BOARD, LOST, DOOR: con iota;
+	TRAP, SHRINE, FOUNTAIN, SECRET, LEVER, CLIMB, DEEPPORTAL, NOTICE, BOARD, LOST, DOOR, SPIN: con iota;
 	NORTH, EAST, SOUTH, WEST: con iota;
 
 	Floor: adt
@@ -58,6 +58,8 @@ Explore: module
 	search:	fn(w: ref Walk): ref Step;
 	isopened:	fn(w: ref Walk, index: int): int;
 	isshut:	fn(w: ref Walk, x, y: int): int;
+	oneway:	fn(c: int): int;
+	indark:	fn(w: ref Walk): int;
 	chance:	fn(rate, calm, steps: int): int;
 	leversleft:	fn(w: ref Walk): int;
 	leakcount:	fn(w: ref Walk): int;

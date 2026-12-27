@@ -966,10 +966,18 @@ dungeonfloor(cat: ref Data->Catalog, id: string, trailseed, plv, ow, oh: int): r
 		fseed = ad * 997 + 13;
 	isBoss := (f.boss != "" && sub == subcnt);
 	hasFix := (f.fixedgroup != "" && sub == 1);
-	m := nethackmap(w, h, ad, hasFix, isBoss, fseed);
-	m = addpensdoor(m, w, h, fseed, f.depth, isBoss);
-	m = adddoors(m, w, h, ad, fseed);
+	m: string;
 	fname := f.name + " (B" + string ad + ")";
+	if(ad >= 2 && !isBoss && !hasFix && mazeroll(fseed)){
+		if(w > MAZEW) w = MAZEW;
+		if(h > MAZEH) h = MAZEH;
+		m = mazemap(w, h, ad, fseed);
+		fname = f.name + " (B" + string ad + " Maze)";
+	}else{
+		m = nethackmap(w, h, ad, hasFix, isBoss, fseed);
+		m = addpensdoor(m, w, h, fseed, f.depth, isBoss);
+		m = adddoors(m, w, h, ad, fseed);
+	}
 	if(isBoss)
 		fname = f.name + " (B" + string ad + " Sanctum)";
 	# The generator places its own 'C'/'T' chest cells, so the chest
@@ -985,7 +993,7 @@ dungeonfloor(cat: ref Data->Catalog, id: string, trailseed, plv, ow, oh: int): r
 				gy++; gx = 0;
 				continue;
 			}
-			if(c == 'T' || c == 'C')
+			if(c == 'T' || c == 'C' || c == 'Q')
 				gchests = (gy * w + gx, "loot") :: gchests;
 			gx++;
 		}
@@ -1055,6 +1063,262 @@ addpensdoor(m: string, w, h, fseed, bdepth, isboss: int): string
 			}
 	}
 	return m;
+}
+
+# A maze is a floor of its own, one in four of the floors that keep no
+# set fight and no sanctum, by the floor's seed.
+MAZECHANCE: con 25;
+MAZEW: con 25;
+MAZEH: con 19;
+
+mazeroll(fseed: int): int
+{
+	r := rngmod->new(big (fseed ^ 16r3A2E511));
+	return rngmod->range(r, 100) < MAZECHANCE;
+}
+
+ismaze(f: ref Explore->Floor): int
+{
+	tag := " Maze)";
+	return f != nil && len f.name > len tag &&
+		f.name[len f.name - len tag:] == tag;
+}
+
+# The maze: passages one cell wide between rock, cut depth first over the
+# odd cells, so every one is reached from every other on foot.  All else
+# only adds to that: the one-way doors are cut through rock between two
+# passages that already meet, so none can shut a party in.  At its heart a
+# hall holds the hoard ('Q') past a door and a keeper.
+mazemap(w, h, depth, seed: int): string
+{
+	r := rngmod->new(big seed);
+	rows := array[h] of string;
+	for(y := 0; y < h; y++){
+		row := "";
+		for(x := 0; x < w; x++)
+			row[x] = '#';
+		rows[y] = row;
+	}
+	mw := (w - 1) / 2 * 2 + 1;
+	mh := (h - 1) / 2 * 2 + 1;
+
+	# The heart: a three by three hall over four of the odd cells.
+	hx := mw / 2 - 1 | 1;
+	hy := mh / 2 - 1 | 1;
+	for(y = hy; y < hy + 3; y++)
+		for(x := hx; x < hx + 3; x++)
+			rows[y][x] = '.';
+
+	# Cut the passages.
+	ddx := array[] of {0, 1, 0, -1};
+	ddy := array[] of {-1, 0, 1, 0};
+	stack := (1, 1) :: nil;
+	rows[1][1] = '.';
+	while(stack != nil){
+		(cx, cy) := hd stack;
+		n := 0;
+		took := -1;
+		for(d := 0; d < 4; d++){
+			nx := cx + 2 * ddx[d];
+			ny := cy + 2 * ddy[d];
+			if(nx < 1 || ny < 1 || nx > mw - 2 || ny > mh - 2 || rows[ny][nx] != '#')
+				continue;
+			n++;
+			if(rngmod->range(r, n) == 0)
+				took = d;
+		}
+		if(took < 0){
+			stack = tl stack;
+			continue;
+		}
+		rows[cy + ddy[took]][cx + ddx[took]] = '.';
+		rows[cy + 2 * ddy[took]][cx + 2 * ddx[took]] = '.';
+		stack = (cx + 2 * ddx[took], cy + 2 * ddy[took]) :: stack;
+	}
+
+	# The way into the heart, below it or above, and what it keeps.
+	kx := hx;
+	ky := hy + 2;
+	dy := hy + 3;
+	if(dy + 1 > mh - 2 || rngmod->range(r, 2) == 0){
+		ky = hy;
+		dy = hy - 1;
+	}
+	if(rngmod->range(r, 2) == 0)
+		kx = hx + 2;
+	far := 2 * hy + 2 - ky;
+	rows[dy][kx] = '+';
+	rows[ky][kx] = 'M';
+	rows[far][2 * hx + 2 - kx] = 'Q';
+	rows[far][kx] = 'T';
+
+	# The entry, the way down as far from it as the maze goes, the
+	# waystone about half way, and treasure up the other dead ends.
+	rows[1][1] = 'E';
+	dist := walkdist(rows, w, h, 1, 1);
+	best := -1;
+	for(i := 0; i < w * h; i++)
+		if(rows[i / w][i % w] == '.' && deadend(rows, i % w, i / w) &&
+			!inheart(i % w, i / w, hx, hy) && (best < 0 || dist[i] > dist[best]))
+			best = i;
+	if(best < 0){
+		(bx, by) := farthest(rows, w, h, 1, 1);
+		best = by * w + bx;
+	}
+	rows[best / w][best % w] = '>';
+	mid := -1;
+	for(i = 0; i < w * h; i++)
+		if(rows[i / w][i % w] == '.' && !inheart(i % w, i / w, hx, hy) &&
+			(mid < 0 || abs(2 * dist[i] - dist[best]) < abs(2 * dist[mid] - dist[best])))
+			mid = i;
+	rows[mid / w][mid % w] = 'X';
+	# A deep one has its camp trader too, up a dead end.
+	if(depth >= 5){
+		i = mazepick(rows, w, h, hx, hy, 1, r);
+		if(i < 0)
+			i = mazepick(rows, w, h, hx, hy, 0, r);
+		if(i >= 0)
+			rows[i / w][i % w] = 'S';
+	}
+	prizes := 2 + depth / 3;
+	for(; prizes > 0; prizes--){
+		i = mazepick(rows, w, h, hx, hy, 1, r);
+		if(i < 0)
+			break;
+		rows[i / w][i % w] = 'T';
+	}
+
+	# Doors with a handle on one side, through rock between two passages.
+	for(ways := 2 + depth / 3; ways > 0; ways--){
+		n := 0;
+		took := -1;
+		for(i = 0; i < w * h; i++){
+			x := i % w;
+			y = i / w;
+			if(x < 2 || y < 2 || x > mw - 3 || y > mh - 3 || rows[y][x] != '#' ||
+				inheart(x, y, hx, hy))
+				continue;
+			(ax, ay, bx, by) := (x - 1, y, x + 1, y);
+			if((x & 1) == (y & 1))
+				continue;	# a pillar, or no wall at all
+			if(x & 1)
+				(ax, ay, bx, by) = (x, y - 1, x, y + 1);
+			if(rows[ay][ax] != '.' || rows[by][bx] != '.' ||
+				abs(dist[ay * w + ax] - dist[by * w + bx]) < 8)
+				continue;
+			n++;
+			if(rngmod->range(r, n) == 0)
+				took = i;
+		}
+		if(took < 0)
+			break;
+		x := took % w;
+		y = took / w;
+		way := Explore->EAST;
+		if(x & 1)
+			way = Explore->SOUTH;
+		if(rngmod->range(r, 2) == 0)
+			way = (way + 2) % 4;
+		rows[y][x] = '1' + way;
+	}
+
+	# Two dark stretches, away from the way in.
+	for(k := 0; k < 2; k++){
+		i = mazepick(rows, w, h, hx, hy, 0, r);
+		if(i >= 0 && dist[i] > 5)
+			darken(rows, w, h, i, 7 + rngmod->range(r, 5), dist);
+	}
+
+	# What the floor does to those who walk it.
+	spins := 2 + depth / 4;
+	if(spins > 4)
+		spins = 4;
+	for(k = 0; k < spins + 3; k++){
+		i = mazepick(rows, w, h, hx, hy, 0, r);
+		if(i < 0 || dist[i] < 4)
+			continue;
+		c := '^';
+		if(k < spins)
+			c = 'Z';
+		rows[i / w][i % w] = c;
+	}
+
+	# Notices, for the signs of a story: on a wall to the north.
+	for(notices := 0; notices < 4; notices++){
+		n := 0;
+		at := -1;
+		for(i = w; i < w * h; i++){
+			if(rows[i / w][i % w] != '.' || rows[i / w - 1][i % w] != '#' ||
+				inheart(i % w, i / w, hx, hy))
+				continue;
+			n++;
+			if(rngmod->range(r, n) == 0)
+				at = i;
+		}
+		if(at < 0)
+			break;
+		rows[at / w][at % w] = 'N';
+	}
+	return joinmap(rows);
+}
+
+abs(n: int): int
+{
+	if(n < 0)
+		return -n;
+	return n;
+}
+
+inheart(x, y, hx, hy: int): int
+{
+	return x >= hx - 1 && x <= hx + 3 && y >= hy - 1 && y <= hy + 3;
+}
+
+deadend(rows: array of string, x, y: int): int
+{
+	n := 0;
+	if(rows[y-1][x] == '#') n++;
+	if(rows[y+1][x] == '#') n++;
+	if(rows[y][x-1] == '#') n++;
+	if(rows[y][x+1] == '#') n++;
+	return n == 3;
+}
+
+# One of the maze's plain cells outside its heart, a dead end if ends.
+mazepick(rows: array of string, w, h, hx, hy, ends: int, r: ref Rng->State): int
+{
+	n := 0;
+	took := -1;
+	for(i := 0; i < w * h; i++){
+		x := i % w;
+		y := i / w;
+		if(rows[y][x] != '.' || inheart(x, y, hx, hy) || (ends && !deadend(rows, x, y)))
+			continue;
+		n++;
+		if(rngmod->range(r, n) == 0)
+			took = i;
+	}
+	return took;
+}
+
+# Put out the light over up to n plain cells that run on from one.
+darken(rows: array of string, w, h, from, n: int, dist: array of int)
+{
+	q := array[w * h] of int;
+	qh := qt := 0;
+	q[qt++] = from;
+	rows[from / w][from % w] = ',';
+	while(qh < qt && qt < n){
+		c := q[qh++];
+		near := array[] of {c - w, c + 1, c + w, c - 1};
+		for(d := 0; d < 4 && qt < n; d++){
+			i := near[d];
+			if(i < 0 || i >= w * h || rows[i / w][i % w] != '.' || dist[i] < 4)
+				continue;
+			rows[i / w][i % w] = ',';
+			q[qt++] = i;
+		}
+	}
 }
 
 # Doors ('+') on the mouths of rooms, and a use for the gallery a ladder
@@ -1355,7 +1619,8 @@ walkdist(rows: array of string, w, h, sx, sy: int): array of int
 				nx >= len rows[ny])
 				continue;
 			ch := rows[ny][nx];
-			if(ch == '#' || ch == '~' || ch == 'D' || ch == 'O')
+			if(ch == '#' || ch == '~' || ch == 'D' || ch == 'O' ||
+				exploremod->oneway(ch) >= 0)
 				continue;
 			if(dist[ny * w + nx] < 0){
 				dist[ny * w + nx] = dist[c] + 1;
@@ -1466,6 +1731,26 @@ sync(g: ref State)
 	g.run.floors = replacefloor(g.run.floors, g.walk.state);
 }
 
+# Whether a floor is not the one a save was made on: of another size, or
+# rock where the party stood or over much of what it had mapped.  It is
+# then begun again from its entry.
+remade(fl: ref Explore->Floor, fs: ref Explore->FloorState, x, y: int): int
+{
+	rows := splitmap(fl.map);
+	if(len fs.seen != len rows || y < 0 || y >= len rows || x < 0 || x >= len rows[y])
+		return 1;
+	if(fl.depth <= 0)
+		return 0;
+	if(rows[y][x] == '#')
+		return 1;
+	n := 0;
+	for(j := 0; j < len rows; j++)
+		for(i := 0; i < len rows[j] && i < len fs.seen[j]; i++)
+			if(rows[j][i] == '#' && fs.seen[j][i] != '#' && fs.seen[j][i] != ' ')
+				n++;
+	return n > 12;
+}
+
 loadrun(cat: ref Data->Catalog, dir: string): (ref State, string)
 {
 	inits();
@@ -1523,14 +1808,21 @@ loadrun(cat: ref Data->Catalog, dir: string): (ref State, string)
 				if(orows[yy][xx] == 'Y'){
 					dx = xx; dy = yy;
 				}
-		if(dx < 0)
-			return (nil, "game: no door to the pens on "+oid);
+		if(ofs != nil && len ofs.seen != len orows)
+			ofs = nil;
 		if(ofs == nil)
 			ofs = exploremod->new(ofl).state;
-		owalk = exploremod->newstate(ofl, ofs, dx, dy, Explore->NORTH, 0, 0);
-		if(owalk == nil)
-			return (nil, "game: bad floor state");
-		fl = pensfloor(cat, ofl);
+		if(dx < 0){
+			# The floor was made anew without that door: the
+			# party stands at its entry instead.
+			fl = ofl;
+			fs = nil;
+		}else{
+			owalk = exploremod->newstate(ofl, ofs, dx, dy, Explore->NORTH, 0, 0);
+			if(owalk == nil)
+				return (nil, "game: bad floor state");
+			fl = pensfloor(cat, ofl);
+		}
 	}else{
 		ow := 0; oh := 0;
 		if(fs != nil && len fs.seen > 0){
@@ -1542,7 +1834,7 @@ loadrun(cat: ref Data->Catalog, dir: string): (ref State, string)
 	if(fl == nil)
 		return (nil, "game: unknown floor "+run.floor);
 	walk: ref Explore->Walk;
-	if(fs == nil)
+	if(fs == nil || remade(fl, fs, run.x, run.y))
 		walk = exploremod->new(fl);
 	else
 		walk = exploremod->newstate(fl, fs, run.x, run.y, run.facing,
@@ -2191,11 +2483,14 @@ chest(g: ref State, item: string): string
 	g.drops = nil;
 	if(item == "" )
 		return "game: empty chest";
-	if(item == "loot"){
+	if(item == "loot" || item == "hoard"){
 		level := 1;
 		if(g.walk != nil && g.walk.f != nil && g.walk.f.depth > 1)
 			level = g.walk.f.depth;
-		li := genloot(g, level, "");
+		forced := "";
+		if(item == "hoard")
+			forced = "epic";
+		li := genloot(g, level, forced);
 		if(li == nil)
 			return "game: no loot available";
 		g.run.bag = bagadd(g.run.bag, li.id, 1);

@@ -53,8 +53,25 @@ findentrance(rows: array of string): (int, int)
 	return (-1, -1);
 }
 
+# In a maze's dark stretch (',') the party cannot see to map.
+indark(w: ref Walk): int
+{
+	return w != nil && w.y >= 0 && w.y < len w.rows && w.x >= 0 &&
+		w.x < len w.rows[w.y] && w.rows[w.y][w.x] == ',';
+}
+
+# The facing a one-way door ('1' to '4') lets through, or -1.
+oneway(c: int): int
+{
+	if(c >= '1' && c <= '4')
+		return NORTH + c - '1';
+	return -1;
+}
+
 reveal(w: ref Walk)
 {
+	if(indark(w))
+		return;
 	for(dy := -3; dy <= 3; dy++)
 		for(dx := -3; dx <= 3; dx++){
 			if(dx*dx + dy*dy > 9)
@@ -68,8 +85,11 @@ reveal(w: ref Walk)
 			# Secret doors ('D') look like walls and traps ('^') look like floor until discovered
 			if(ch == 'D' && !opened(w, idx))
 				ch = '#';
-			else if(ch == '^' && !opened(w, idx))
+			else if((ch == '^' || ch == 'Z') && !opened(w, idx))
 				ch = '.';
+			# nor can it see into one
+			else if(ch == ',')
+				continue;
 			w.state.seen[y] = setcell(w.state.seen[y], x, ch);
 		}
 }
@@ -79,7 +99,7 @@ walkable(rows: array of string, x, y: int): int
 	if(y < 0 || y >= len rows || x < 0 || x >= len rows[y])
 		return 0;
 	c := int rows[y][x];
-	return c != '#' && c != '~' && c != 'D';
+	return c != '#' && c != '~' && c != 'D' && oneway(c) < 0;
 }
 
 new(f: ref Floor): ref Walk
@@ -423,6 +443,20 @@ move(w: ref Walk, dx, dy: int, roll: int): ref Step
 		reveal(w);
 		return step(DOOR, ny * w.f.width + nx, 1, "door", "");
 	}
+	# A one-way door lets the party through to its far side and shuts
+	# behind it; from there it is a wall with no handle.
+	if((way := oneway(cell)) >= 0){
+		(ox, oy) := deltas(way);
+		if(way != w.facing || dx != ox || dy != oy)
+			return step(BLOCKED, ny * w.f.width + nx, 1, "oneway", "");
+		door := ny * w.f.width + nx;
+		w.x = nx + ox;
+		w.y = ny + oy;
+		reveal(w);
+		w.steps++;
+		w.calm++;
+		return step(DOOR, door, 1, "oneway", "");
+	}
 	w.x = nx;
 	w.y = ny;
 	reveal(w);
@@ -458,6 +492,19 @@ move(w: ref Walk, dx, dy: int, roll: int): ref Step
 	if(cell == 'L' && !opened(w, index)){
 		w.state.opened = index :: w.state.opened;
 		return step(LEVER, index, leversleft(w), "", "");
+	}
+	# A spinner sets the party down facing some other way, every time.
+	if(cell == 'Z'){
+		if(!opened(w, index))
+			w.state.opened = index :: w.state.opened;
+		turn(w, 1 + (roll / 7) % 3);
+		reveal(w);
+		return step(SPIN, index, 1, "", "");
+	}
+	# The hoard at a maze's heart.
+	if(cell == 'Q' && !opened(w, index)){
+		w.state.opened = index :: w.state.opened;
+		return step(CHEST, index, 1, "hoard", "");
 	}
 	# A chain wheel, once turned, raises every gate on the floor.
 	if(cell == 'J' && !opened(w, index)){

@@ -546,6 +546,10 @@ Map characters (data, validated at load):
 | `=` | iron gate: seen through, shut until the floor's wheel is turned |
 | `J` | chain wheel: walk on to raise the floor's gates, once |
 | `M` | gallery keeper: walk on to fight a strong one of the floor's own, once |
+| `Q` | a maze's hoard: walk on to open once, always epic |
+| `Z` | spinner (maze): looks like floor; turns the party about each time |
+| `,` | darkness (maze): walkable, but nothing is mapped from it |
+| `1`-`4` | one-way door (maze): lets a party facing north, east, south, west through, and shuts |
 | `>` | stairs down (next floor) |
 | `E` | entrance / start cell |
 | `H` | town gate (trail only; stepping on it opens the town) |

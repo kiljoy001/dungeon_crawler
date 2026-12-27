@@ -154,7 +154,10 @@ cast(w: ref Explore->Walk, col: int, s: ref Scene): ref Ray
 			mapx >= len w.rows[mapy])
 			return ref Ray(dist, side, '#', mapx, mapy, 0);
 		c := int w.rows[mapy][mapx];
-		if(c == '#' || c == '~' || (c == '+' && !doorpassed(w, mapx, mapy))){
+		if(c == '#' || c == '~' || (c >= '1' && c <= '4') ||
+			(c == '+' && !doorpassed(w, mapx, mapy))){
+			if(c >= '1' && c <= '4')
+				c = '+';
 			wx := px + dx * dist / S;
 			wy := py + dy * dist / S;
 			u := 0;
@@ -1310,13 +1313,13 @@ automap(b: ref Draw9->Batch, x, y, w, h: int, walk: ref Explore->Walk)
 			case c {
 			'#' or '~' =>
 				colr = MAPWALL;
-			'+' or '=' or 'D' =>
+			'+' or '=' or 'D' or '1' to '4' =>
 				colr = MAPDOOR;
 			'F' =>
 				colr = int 16r4CC8F0FF;
-			'^' =>
+			'^' or 'Z' =>
 				colr = int 16rD84A38FF;
-			'>' or 'T' or '!' or 'B' or 'H' or 'X' or 'C' or 'S' or 'R' or 'G' or 'A' or 'J' or 'M' =>
+			'>' or 'T' or '!' or 'B' or 'H' or 'X' or 'C' or 'S' or 'R' or 'G' or 'A' or 'J' or 'M' or 'Q' =>
 				colr = MAPFEAT;
 			}
 			d9->rect(b, mx + xx*cell, my + yy*cell,
@@ -1325,6 +1328,10 @@ automap(b: ref Draw9->Batch, x, y, w, h: int, walk: ref Explore->Walk)
 	px := mx + walk.x * cell;
 	py := my + walk.y * cell;
 	inset := cell / 4;
+	# In the dark the party does not know where on the map it is.
+	if(walk.y < len walk.rows && walk.x < len walk.rows[walk.y] &&
+		walk.rows[walk.y][walk.x] == ',')
+		return;
 	d9->rect(b, px + inset, py + inset, cell - 2*inset,
 		cell - 2*inset, MAPPARTY);
 	fx := px + cell/2 - 1;

@@ -58,6 +58,8 @@ Game: module
 	enterinterior:	fn(g: ref State, kind: string): string;
 	leaveinterior:	fn(g: ref State): string;
 	enterpens:	fn(g: ref State): string;
+	ismaze:	fn(f: ref Explore->Floor): int;
+	mazemap:	fn(w, h, depth, seed: int): string;
 	pensfloor:	fn(cat: ref Data->Catalog, outer: ref Explore->Floor): ref Explore->Floor;
 	dungeonfloor:	fn(cat: ref Data->Catalog, id: string, trailseed, plv, ow, oh: int): ref Explore->Floor;
 	addpensdoor:	fn(m: string, w, h, fseed, bdepth, isboss: int): string;

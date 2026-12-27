@@ -370,6 +370,38 @@ init(nil: ref Draw->Context, nil: list of string)
 	dw.x = 6;
 	t.asserteq(explore->forward(dw, 0).kind, MOVED, "a beaten keeper stays beaten");
 
+	# A maze's one-way door, spinner, darkness and hoard.
+	mf := ref Explore->Floor("maze-test", "Maze", 1, 10, 3,
+		0, 0, nil, "", nil, "", "##########\n#.2.Z.,,Q#\n##########", "", 0, 0, 0, 0, 0, 0, 0);
+	mz := explore->newat(mf, 1, 1);
+	mz.facing = EAST;
+	ms := explore->forward(mz, 0);
+	t.asserteq(ms.kind, Explore->DOOR, "a one-way door opens from its handle's side");
+	t.asserteq(mz.x, 3, "and puts the party through");
+	mz.facing = WEST;
+	ms = explore->forward(mz, 0);
+	t.asserteq(ms.kind, BLOCKED, "it has no handle on the far side");
+	t.asserteq(mz.x, 3, "and does not let the party back");
+	t.asserteq(mz.state.seen[1][4], '.', "a spinner looks like floor");
+	for(si := 0; si < 3; si++){
+		mz.x = 3;
+		mz.facing = EAST;
+		ms = explore->forward(mz, si * 7);
+		t.asserteq(ms.kind, Explore->SPIN, "a spinner turns the party each time");
+		t.assert(mz.x == 4 && mz.facing != EAST, "it is set down facing elsewhere");
+	}
+	t.asserteq(mz.state.seen[1][4], 'Z', "a spinner stepped on is on the map");
+	t.asserteq(mz.state.seen[1][6], ' ', "the dark is not mapped from outside");
+	mz.x = 5;
+	mz.facing = EAST;
+	explore->forward(mz, 0);
+	explore->forward(mz, 0);
+	t.assert(explore->indark(mz), "the party walks in the dark");
+	t.asserteq(mz.state.seen[1][8], ' ', "and maps nothing from it");
+	ms = explore->forward(mz, 0);
+	t.asserteq(ms.kind, CHEST, "the hoard opens");
+	t.assertseq(ms.item, "hoard", "as a hoard");
+
 	# Rune-lever puzzle: the stair is sealed until the lever turns.
 	lmap := "######\n#E..>#\n#.##.#\n#..L.#\n######";
 	lf := ref Explore->Floor("lever-test", "Levers", 1, 6, 5,
