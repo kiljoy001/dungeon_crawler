@@ -77,6 +77,50 @@ Feature: Loot and money
     # proves: dungeon_crawler/t/game_test.b :: cures belong to the relief stall
     # proves: dungeon_crawler/t/game_test.b :: every sold item has a trade
 
+  Scenario: A shop's screen buys what its rows show and buys back what the party carries
+    Given the party at a shop's counter
+    Then the shop's rows are its own stock, one ware a row, and buying a row buys the ware on it
+    When they press SELL
+    Then the rows become what the party carries that has a price, whatever the shop stocks, and selling one pays half its price
+    And BUY turns the rows back to the shop's own stock
+    And a shop's buttons are buy, sell and leave; resting is the inn's, and the way to the dungeon is the town gate
+    # proves: dungeon_crawler/t/screen_test.b :: a shop's rows show the items it sells, one a row
+    # proves: dungeon_crawler/t/screen_test.b :: a shop does not show the catalog's other wares
+    # proves: dungeon_crawler/t/screen_test.b :: town draws its sell list
+    # proves: dungeon_crawler/t/screen_test.b :: a shop has only buy, sell and leave
+    # proves: dungeon_crawler/t/app_test.b :: buying a shop's row buys the thing on that row
+    # proves: dungeon_crawler/t/app_test.b :: the sell list starts with the bag's first thing of value
+    # proves: dungeon_crawler/t/app_test.b :: a shop buys what the party carries, whatever it stocks
+    # proves: dungeon_crawler/t/app_test.b :: and pays half its price
+    # proves: dungeon_crawler/t/app_test.b :: BUY goes back to the shop's own stock
+
+  Scenario: A shop's shelves run out and restock while the party is below
+    Given a shop whose shelves were rolled when it restocked: two to six of each cure in town and one to three at a camp, one to three of plain gear and one or two of better
+    When the party buys a row until its shelf is empty
+    Then the row says it is sold out, and the shop sells no more of it and takes no gold
+    And each row with stock says how many are left
+    And an empty shelf stays empty through a save and a load, and one shop's shelf is not another's
+    When the party comes back to town from below
+    Then the shops have restocked, each shelf rolled anew, which walking about the town does not do
+    # proves: dungeon_crawler/t/game_test.b :: buying empties the shelf
+    # proves: dungeon_crawler/t/game_test.b :: an empty shelf sells no more
+    # proves: dungeon_crawler/t/game_test.b :: and takes no gold for it
+    # proves: dungeon_crawler/t/game_test.b :: a town shop sets out two to six of a cure
+    # proves: dungeon_crawler/t/game_test.b :: a camp trader one to three
+    # proves: dungeon_crawler/t/game_test.b :: every restock rolls a shelf within its range
+    # proves: dungeon_crawler/t/game_test.b :: restocks roll different counts
+    # proves: dungeon_crawler/t/game_test.b :: a deep shelf holds one or two of its best
+    # proves: dungeon_crawler/t/game_test.b :: each camp keeps its own shelves
+    # proves: dungeon_crawler/t/game_test.b :: another trade's shelf is its own
+    # proves: dungeon_crawler/t/game_test.b :: the empty shelf stays empty after a load
+    # proves: dungeon_crawler/t/game_test.b :: coming back from below, the shops have restocked
+    # proves: dungeon_crawler/t/game_test.b :: a shelf does not restock without a trip below
+    # proves: dungeon_crawler/t/save_test.b :: what left the shops' shelves is saved
+    # proves: dungeon_crawler/t/app_test.b :: the shop sells a row until its shelf is empty
+    # proves: dungeon_crawler/t/app_test.b :: then says it is sold out
+    # proves: dungeon_crawler/t/screen_test.b :: a sold-out row says so
+    # proves: dungeon_crawler/t/screen_test.b :: a row with stock says how many are left
+
   Scenario: Buying costs full price and selling pays half
     Given a party in town with gold in the purse
     When they buy a salve
@@ -114,3 +158,55 @@ Feature: Loot and money
     Then 15 gold leaves the purse and the party earns experience
     # proves: dungeon_crawler/t/talk_test.b :: guard charges 15 gold
     # proves: dungeon_crawler/t/talk_test.b :: training grants xp
+
+  Scenario: The deeper the shop, the better its gear
+    Given the town's shops sell their trade's cures and plain gear
+    When the party finds a camp trader below
+    Then it sells cures, and the two best tiers of gear its floor allows: the next tier from three floors down, the best from six
+    # proves: dungeon_crawler/t/game_test.b :: the town smith sells plain gear
+    # proves: dungeon_crawler/t/game_test.b :: but not the better tiers
+    # proves: dungeon_crawler/t/game_test.b :: a camp in town has no gear
+    # proves: dungeon_crawler/t/game_test.b :: the town's best tier is plain
+    # proves: dungeon_crawler/t/game_test.b :: three down the next
+    # proves: dungeon_crawler/t/game_test.b :: six down the best
+    # proves: dungeon_crawler/t/game_test.b :: and no better below
+    # proves: dungeon_crawler/t/game_test.b :: a camp is as deep as its floor
+    # proves: dungeon_crawler/t/game_test.b :: three floors down a camp sells the two best tiers it may
+    # proves: dungeon_crawler/t/game_test.b :: but not the deep tier
+    # proves: dungeon_crawler/t/game_test.b :: six floors down a camp sells the best gear
+    # proves: dungeon_crawler/t/game_test.b :: and no longer the plain
+    # proves: dungeon_crawler/t/game_test.b :: a camp always sells cures
+
+  Scenario: There is gear for every place a hero can wear it
+    Given the eight places: weapon, armour, helm, gloves, boots, charm, ring and amulet
+    When gear is made for the vault
+    Then each place has three types of gear, each leaning on different strengths but worth the same
+    And each type comes in three qualities, each a base with its own name and worth more than the last
+    And each can turn up as made loot
+    And the defence of all that is worn is taken from every physical blow
+    And a shop says what a thing worn gives
+    # proves: dungeon_crawler/t/loot_test.b :: a slot has three types at every quality
+    # proves: dungeon_crawler/t/loot_test.b :: types of one quality are worth the same
+    # proves: dungeon_crawler/t/loot_test.b :: a better base is worth more
+    # proves: dungeon_crawler/t/loot_test.b :: a slot is found as loot
+    # proves: dungeon_crawler/t/game_test.b :: worn defence turns physical blows
+    # proves: dungeon_crawler/t/screen_test.b :: a shop says what a thing worn gives
+
+  Scenario: A long shelf has pages
+    Given a shop with more wares than its rows
+    When the party taps MORE
+    Then the next page of wares is shown, and after the last page the first again
+    # proves: dungeon_crawler/t/screen_test.b :: MORE turns the page
+    # proves: dungeon_crawler/t/screen_test.b :: every ware of a long shelf can be seen and chosen
+
+  Scenario: The two finer qualities ask for a trained stat
+    Given a hero whose willpower is one short of what a ward plate asks
+    When the hero tries to put it on, even with gear on that lends willpower
+    Then it is refused, saying what it needs, and stays in the bag
+    And with one more point trained it can be worn
+    And plain gear can be worn by anyone, and made loot asks what its base asks
+    # proves: dungeon_crawler/t/game_test.b :: finer gear takes training, and what gear lends does not count
+    # proves: dungeon_crawler/t/game_test.b :: equip armor
+    # proves: dungeon_crawler/t/loot_test.b :: anyone can wear plain gear
+    # proves: dungeon_crawler/t/loot_test.b :: each finer base asks for one trained stat
+    # proves: dungeon_crawler/t/loot_test.b :: made loot asks what its base asks

@@ -67,6 +67,11 @@ Ui: module
 	drawExploreMap:	fn(b: ref Draw9->Batch, l: ref Layout, w: ref Explore->Walk);
 	drawExploreStatus: fn(b: ref Draw9->Batch, l: ref Layout,
 			w: ref Explore->Walk, notice: string, view3d: int);
+	# A message window over the foot of the view, as the old consoles
+	# drew them: the whole text, wrapped, and a mark when more follows.
+	drawMessage:	fn(b: ref Draw9->Batch, l: ref Layout, s: string, more: int);
+	# The lines drawMessage breaks s into for a window of width w.
+	messageLines:	fn(s: string, w: int): list of string;
 	# Hit-test only; the caller applies the action (Game owns movement).
 	exploreTap:	fn(l: ref Layout, w: ref Explore->Walk,
 			ev: ref Input->Event): ref Action;

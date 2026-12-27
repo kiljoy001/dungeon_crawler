@@ -278,6 +278,7 @@ fontsetup(b: ref Batch, scale: int)
 	ch := 7*scale;
 	aw := cols*cw;
 	atlas := array[aw*ch*4] of byte;
+	dot := array[scale*4] of { * => byte 255 };
 	for(c := 32; c < 127; c++){
 		g := glyph(c);
 		gx := (c-32)*cw;
@@ -285,14 +286,7 @@ fontsetup(b: ref Batch, scale: int)
 			for(col := 0; col < 5; col++)
 				if(g != nil && (g[row] & (16r10 >> col)) != 0){
 					for(sy := 0; sy < scale; sy++)
-						for(sx := 0; sx < scale; sx++){
-							o := (((row*scale+sy)*aw) +
-								gx + col*scale + sx)*4;
-							atlas[o] = byte 255;
-							atlas[o+1] = byte 255;
-							atlas[o+2] = byte 255;
-							atlas[o+3] = byte 255;
-						}
+						atlas[((row*scale+sy)*aw + gx + col*scale)*4:] = dot;
 				}
 	}
 	grow(b, 80);

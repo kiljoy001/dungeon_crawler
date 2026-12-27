@@ -88,7 +88,8 @@ init(nil: ref Draw->Context, nil: list of string)
 	rumors := ref Rumor("stair-warden", "the stair down",
 		"I saw it go down.", 4, 1) :: nil;
 	run := ref Run(big 9, state, 37, "upper-stair", 2, 1, 2, 12, 3, 0, 0, 0,
-		big 1830, party, bag, fstate :: nil, nil, rumors);
+		big 1830, party, bag, fstate :: nil, nil, rumors,
+		("goods:salve", 2) :: ("smith:short-sword", 1) :: nil);
 
 	# Encode and decode the whole run.
 	text := save->encode(run);
@@ -97,6 +98,14 @@ init(nil: ref Draw->Context, nil: list of string)
 	t.assert(r2 != nil && err == nil, "decode run");
 	if(r2 != nil){
 		t.asserteq(r2.gold, 37, "gold");
+		sold := 0;
+		for(sl := r2.sold; sl != nil; sl = tl sl){
+			if((hd sl).t0 == "goods:salve" && (hd sl).t1 == 2)
+				sold++;
+			if((hd sl).t0 == "smith:short-sword" && (hd sl).t1 == 1)
+				sold++;
+		}
+		t.asserteq(sold, 2, "what left the shops' shelves is saved");
 		t.assertseq(r2.floor, "upper-stair", "floor id");
 		t.asserteq(r2.x, 2, "x");
 		t.asserteq(r2.facing, 2, "facing");
@@ -211,7 +220,7 @@ init(nil: ref Draw->Context, nil: list of string)
 	# It must round-trip, or every load after an autosave fails.
 	marked := ref Run(big 9, state, 37, "upper-stair", 2, 1, 2, 12, 3, 0, 0, 0,
 		big 1830, party, bag, fstate :: nil, nil,
-		ref Rumor("stair-warden", "the stair down", "", 1, 1) :: rumors);
+		ref Rumor("stair-warden", "the stair down", "", 1, 1) :: rumors, nil);
 	mtext := save->encode(marked);
 	t.assert(len mtext > 0, "marker run encodes");
 	(rm, em) := save->decode(mtext);

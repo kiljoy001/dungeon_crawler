@@ -72,7 +72,7 @@ input).  The same `.dis` runs everywhere; the app contains no panel,
 input-node or host-path facts.  The Python history stays on `main`;
 this branch adds the Limbo design and, later, the Limbo implementation.
 
-The one-sentence version: **a party of three (or optionally four)
+The one-sentence version: **a party of four
 descends a three-floor vault through a stepped first-person view,
 fights turn-based battles built on the five original stats and the
 magic/psycho pools, and saves between floors.**
@@ -168,8 +168,11 @@ values run from 1 to 40; starting values are 12–28.  Names come from
 `data/names.tab` and can be cycled by tapping the name at creation, so
 the game needs no text entry (wm9 sends no character keys).
 
-A run's party is fixed once started.  Downed members are revived at
-1 HP after a won battle; a party wipe is a defeat and reloads the last
+A run's party is fixed once started.  Downed members stay down after a
+battle until a skill, an item or a night at an inn raises them.  The
+mender is the first to raise (willpower 30); the warden, at willpower 68,
+does it with 30% of their own current health (never more than half of
+what the other can hold) and 24 psycho.  A party wipe is a defeat and reloads the last
 save (no permadeath).
 
 ### 2.2 Stats and derived values
@@ -193,18 +196,20 @@ Limbo `/` truncates toward zero; nothing here is negative.
 
 ```
 health  = max(1, (PHY*WIL + 5) / 10)          # Python: round((PHY/5)*(WIL/2))
+        + (level - 1)*PHY/10                  # a hero's; a monster's level gives none
 magic   = max(1, (WIL*INT + 6) / 12)          # Python: calculater_magic, renamed
 psycho  = max(1, (WIL*CHA + 4) / 8)           # Python: calculate_psycho
-speed   = max(1, ((5*AGI+PHY) * (10*WIL+3*INT) + 150) / 300)
+speed   = 5*AGI + CHA                         # agility first, psycho a little
 guile   = clamp(CHA + INT/10, 0, 100)         # 0..100 percent
 knowledge(stat_max) = clamp(INT*100 / stat_max, 0, 100)
 ```
 
 Notes on the port:
 
-- `speed` is algebraically the Python expression
-  `round((AGI/2 + PHY/10) * (WIL/3 + INT/10))`, multiplied through to
-  avoid rounding twice.
+- `speed` is not the Python expression, which willpower ruled.  It is
+  dexterous movement with a little fast thinking: agility, and a fifth as
+  much of charisma, the stat psycho runs on.  The wayfarer is the fastest
+  calling.
 - `guile` is the Python expression scaled ×10.  The Python result
   (`CHA/10 + INT/100`, then divided by 100 and multiplied by 100) could
   never exceed 10 on a 0–100 stat range, so it was unusable as a
@@ -258,15 +263,53 @@ field.
   amount, downed members get half (rounded up).
 - XP resets on level-up.  The threshold for the current level is
   `xp_to_next(level) = 20 * level * level` (level 1→20, 2→80,
-  3→180, …).  Level cap 10.
+  3→180, …).  Level cap 100.
 - A level grants **2 stat points**.  The player allocates them on the
-  level-up screen; a stat cannot exceed 40.
+  level-up screen; training cannot raise a stat past 99,
+  and gear and effects not past 150.
 - Level-up raises max health/magic/psycho by the computed increase and
   raises current pools by the same amount (it is not a full heal).
 - Abilities are not learned by level.  An ability is usable when its
   `requires=stat:value` threshold is met (or it is the calling's innate
   ability).  Locked abilities are visible on the party sheet with the
   requirement, which is how builds are planned.
+- `arm=` names the kind of weapon a skill is struck with.  It can be used
+  only with one in hand and reaches only as far as the front row; the
+  weapon's power is added to its own, and `scale` is taken from physical
+  as well as from `stat`.  Each caster has two such lines, opened by
+  physical: the arcwright's with a blade, the cantor's with a bell-mace,
+  whose swing may frighten, and the mender's with a censer.  Each
+  censer found or bought rolls what is in its smoke: a burn, a poison and
+  magic back, each on an even chance, so one in eight has none.  An act
+  that hits with one that gives magic gives back 6% of the mender's whole.
+- Skills come in lines.  `prior=` names the skill one is a stronger form
+  of; menus and the party sheet show only the best form known, and the
+  sheet and level-up screen name the next.  On the stage each form keeps
+  the effect of the one before, larger, and adds to it; every skill has an
+  effect of its own (Online_Resume `spell-vfx.js`, shapes sculpted by
+  `scripts/build_effects.py`).  Each calling has a first path to 97-99
+  of its own stat and a second, on another stat, that is a different part
+  to play: warden willpower and wayfarer charisma mend and raise,
+  arcwright willpower wards, cantor willpower sings mending hymns, mender
+  intelligence burns.
+- A physical skill of `target=all-enemies` strikes everyone its weapon
+  can reach: the front row, or all with a bow.
+- Skills meet.  When a hero uses a skill that fits one another hero has used
+  since a foe last acted, the two (or three) become one more blow on top of
+  their own: `data/combos.tab`, by line, so any rank of a skill will do and a
+  higher one makes the whole stronger.  A foe's turn between them parts them;
+  a stunned foe has no turn.  The order bar shows when it can be done, and
+  the skill list names in gold what a skill would set off.  A combination
+  uses up the skills that made it.  After Phantasy Star IV's, but decided
+  turn by turn; the names are this world's.
+- Backlash takes, at each act of the one it is on, 10% of its whole health
+  x (1 + 0.01 x (its level - the caster's)), kept between 10% and 60%.
+- Boomerangs hit every foe in the target's row.  They crit often (25 in a
+  hundred over the thrower's own chance) but small (x1.25, where others do
+  x1.5 or x1.75), and each foe takes a share of the blow.  The light one is
+  the wayfarer's, 135% where two knives together do 155%, and may be thrown
+  at either row; the heavy one is the warden's, 85%, and the front row stops
+  it.  Better than blades against a row, worse against a lone boss.
 - Gold is kept.  It is score/treasure now and the currency for later
   shops; v1 has no shop, so gold is displayed and saved but not spent.
 
@@ -288,15 +331,25 @@ An **ability** has:
 
 Items (`data/items.tab`) are data-driven like `BaseItem`:
 
-- `slot` — `weapon`, `armor`, `charm` or empty for consumables/key items.
+- `slot` — `weapon`, `armor`, `helm`, `gloves`, `boots`, `charm`, `ring`,
+  `amulet` or empty for consumables/key items.
 - Weapons carry `power`, `scale` and `stat` for the basic attack.
-- Armour carries `defense`, added to physical defence.
+- Armour carries `defense`, taken from physical blows, at most half of one.
+- Each worn slot has three types and each calling three or four kinds
+  of weapon.  A type is a ladder of three bases, plain, better and best
+  (`tier=1..3`), each with its own name; types of one tier are worth the
+  same.  Rarity and affixes come on top of the base.
+- `requires=stat:N` — the trained stat (gear bonuses do not count) a
+  member needs to equip it.  Weapons ask 40 and 60, worn gear 36 and 54,
+  willpower gear other than charms 32 and 48.
 - Any item may carry `physical=`, `agility=`, `willpower=`,
   `charisma=` or `intelligence=` bonuses; they add to effective stats.
 - `stackable=1` items share one inventory entry with a count (max 99).
 - `use=heal:N`, `restore-magic:N`, `restore-psycho:N`, `revive`,
   `cleanse`, or `bomb:N`.  Heals cap at the maximum and can target a
-  living ally; `revive` raises a downed ally at `max(1, maxhp/4)`;
+  living ally; `revive` raises a downed ally at `max(1, maxhp/4)`, and
+  `revive:N` at N% of it (waking salt in town, dawn cordial at the camps
+  from depth 3);
   `cleanse` removes negative effects.  A bomb deals N fixed damage to
   one enemy after magic defence, with no accuracy roll or scaling.
 - Any numeric field may be `random:[min,max]` on a non-stackable item,
@@ -304,7 +357,7 @@ Items (`data/items.tab`) are data-driven like `BaseItem`:
   Stackables keep fixed values so a stack can share one record.
 
 The shared party bag holds all items; equipment is per member.  A
-member may equip one weapon, one armour and one charm.  Equipping
+member may equip one item in each of the eight slots.  Equipping
 swaps the old item back into the bag.  An unarmed basic attack uses
 `power=1, scale=40, stat=physical`.  Because equipment changes pool
 maxima, equipping or unequipping clamps current health, magic and
@@ -317,7 +370,9 @@ psycho to the new maximum; loading a save applies the same clamp.
 At the start of each round:
 
 ```
-initiative = effective_speed + rng.range(10)      # jitter 0..9
+initiative = effective_speed                      # stats alone, no dice
+# round one: the fastest hero moves first, unless a foe is over 1.5x as fast
+# an enemy's flat MIGHT (Battle.grown) does not count towards it
 sort descending; ties: party before enemy, then lower slot first
 ```
 
@@ -350,7 +405,14 @@ accuracy = ability.accuracy (default 90)
   magic:    + INT/2 - target.WIL/2
   psycho:   + CHA/2 - target.WIL/2
 clamp 20..98; hit if rng.range(100) < accuracy
+
+a foe's physical act against a hero (Battle.hitchance):
+  edge     = AGI - (foe.AGI - MIGHT)        # halved if the foe has the better of it
+  accuracy = ability.accuracy - edge, clamped 40..98
 ```
+
+So a hero dodges by agility a point for a point, up to 60 in a hundred: a
+foe's MIGHT makes it hit hard and stand long, not hit surely.
 
 Heals and self/ally buffs do not roll to hit.
 
@@ -361,6 +423,7 @@ defence = target.PHY/4                  (physical)
         | (target.WIL + target.CHA)/8   (psycho)
         + target.PHY/3 if guarding
 raw     = max(1, power - defence)
+raw    -= min(worn defense, raw/2)      (physical)
 damage  = max(1, raw * (90 + rng.range(21)) / 100)     # 90..110%
 ```
 
@@ -380,11 +443,11 @@ chance, INT in magic pools/potency/knowledge.
   turn, ignoring defence and the damage variance roll.
 - `kind=skip` — the owner loses its next turn (for `turns` turns).
 - `kind=ward` — reduce incoming damage by `magnitude` percent for
-  `turns`.
+  `turns` of its owner's turns, not counting the one it is cast in.
 
 Application chance is `clamp(effect.chance + caster_stat/2 -
 target.WIL/2, 5, 95)`, where `caster_stat` is the ability's scaling
-stat.  The effect is rolled only after a damaging ability hits; a miss
+stat.  An effect on one's own side always takes.  The effect is rolled only after a damaging ability hits; a miss
 applies nothing.  Same-id effects refresh duration; they do not stack.  A downed
 combatant's effects are cleared.  DOT damage can down its owner.  All
 effects end when the battle ends; they are not saved.
@@ -423,10 +486,10 @@ record, otherwise it can be fled.
 #### Victory, defeat
 
 - All enemies down: victory.  Grant XP, gold and each enemy's loot
-  rolls; revive downed party members at 1 HP; return to the map at the
+  rolls; downed party members stay down; return to the map at the
   same position.  Level-ups are resolved before play resumes.
-- All party members down: defeat.  The run offers Continue (last save)
-  or Quit.  The failed battle is not saved.
+- All party members down: a game over.  It offers CONTINUE (the last
+  save, if there is one) and TITLE.  The failed battle is not saved.
 
 ### 2.7 Enemies
 
@@ -440,6 +503,28 @@ Encounter groups come from the floor's encounter table: 1–4 enemies,
 weighted.  A fixed battle names an encounter group; the floor boss
 names an enemy or an encounter group (a group of one is the normal
 case).
+
+A hero's heal restores a share of the target's maximum health:
+`n = power + stat*scale% + 15% of the supporting stat`, and the share is
+two thirds of `n` percent, or one third when it reaches everyone; never
+less than `n` itself.  The supporting stat is charisma, psycho's own, or
+willpower for a heal of charisma.  In battle it is critical, for half as
+much again, `3% + 35% of the heal's stat + 15% of the supporting stat`
+of the time, 8% more for a mender and never past half.
+
+Enemies have a level: a floor `d` deep breeds level `1 + 2(d-1)`, and
+never less than the party's.  `Battle.grown` makes one of its level from
+`enemies.tab`, hardier when it stands with fewer others.  Its constants
+are set by simulated fights so that a full-health party of four in gear
+of its level wins about 60% of fights by plain attacks alone, and more
+at the start (90% at level 1, 74% at level 3); skills are what wins the
+rest.  A floor's named holder takes the place of one of
+the pack, or stands beside a lone one.
+
+Enemies stand in two rows.  `rank=back` in `enemies.tab` puts one in
+the back row; three or four enemies of equal rank split, the last of
+them behind.  Physical attacks and arts reach only the front row while
+anyone in it stands; magic, psycho, bombs and bows reach both.
 
 ### 2.8 Floors and exploration
 
@@ -477,8 +562,11 @@ Rules:
   step is a no-op: it does not advance `steps`, does not roll an
   encounter and does not redraw the RNG.
 - Forward and back increment `steps`; after `calm` steps since the
-  last encounter, a step rolls `rate` percent (0..100) for a random
-  encounter.  This avoids encounter chains and is deterministic from
+  last encounter, a step rolls for a random encounter.  The chance
+  climbs a logistic curve from near nothing to four times `rate`
+  percent, so the mean wait is that of a flat `rate` percent roll
+  without its very short and very long waits; a `rate` of 100 always
+  meets.  This avoids encounter chains and is deterministic from
   the RNG state.  Turning is free: it advances no step counter and
   rolls no encounter, so a player can always face the room before
   deciding to move.
@@ -522,8 +610,8 @@ First-person view:
   arrow and any opened chests and cleared battles.  It never shows
   unseen cells.
 - The viewport is laid out from the actual window; there is no device
-  profile.  In landscape the view takes the left 2/3 and the panel the
-  right 1/3; in portrait the view takes the top 2/3 and the panel the
+  profile.  In landscape the panel takes 322 on the right and the view all
+  the rest; in portrait the view takes the top 2/3 and the panel the
   bottom 1/3.
 
 The three v1 floors are *The upper stair*, *The cistern* and *The ash
@@ -780,7 +868,7 @@ id=warden
 	charisma=14
 	intelligence=14
 	ability=cleave
-	kit=iron-shard salve
+	kit=iron-sword scale-coat pot-helm riveted-mitts hobnail-boots salve
 	text="Holds the line.  The highest health and the best guard."
 
 id=bellringer
@@ -1459,7 +1547,7 @@ budget check.
 | Town floor | Threshold: first-person stone streets, shop, inn and gate cells; townfolk rumour encounters | D-pad; walk onto S/R/G |
 | Shop | Procedural town art, item icons, rarity colours, priced stock, buy/sell/rest, Set out, Leave | tap row, BUY/SELL/REST, Set out, Leave |
 | Victory | Run summary; tap returns to the title | tap |
-| Defeat | No screen: the last save is reloaded | — |
+| Game over | Where the party fell and who was in it, to its own song | CONTINUE (the last save, if any); TITLE |
 
 Layout responds to the window: landscape puts the first-person
 viewport left and the panel right (automap, party strip, D-pad,
@@ -1799,7 +1887,8 @@ Audio and multi-floor backtracking are later, if ever.
 | Python (`src/`) | Port |
 |---|---|
 | `Stats` five fields | `Rules.Stats`, 1..40, effective values |
-| `calculate_health`, `calculate_psycho`, `calculate_speed` | Same ratios in integer form (§2.2) |
+| `calculate_speed` | Replaced by `5*AGI + CHA` (§2.2) |
+| `calculate_health`, `calculate_psycho` | Same ratios in integer form (§2.2) |
 | `calculater_magic` (typo) | `Rules.magicmax`, correct name, same ratio; regression test |
 | `calculate_guile` | Rescaled ×10 to a real 0–100 percentage; 10:1 CHA:INT weights kept |
 | `calculate_knowledge(stat_max)` | Same formula, clamp, `stat_max` parameter |
@@ -2038,13 +2127,14 @@ deviations from the sections above, for review:
   an id and a display name per row.  `Game.newrunwith` builds the party
   from calling and name lists (three or four members) and merges the
   calling kits into the shared bag; `Game.newrunwith` also auto-equips
-  the first kit item for each empty weapon/armour/charm slot, leaving
+  the first kit item for each empty weapon/armour/helm/gloves/boots/charm
+  slot, a full set for every calling, and fills their pools, leaving
   duplicates and non-equipment in the bag.  `Game.newrun` defaults to
-  the first three.  The title screen's New run action opens `CREATE`:
-  `Screen.createLayout`/`drawCreate`/`tapCreate` cycle a slot's calling
-  or name, toggle the party size, and Begin starts the run.  Callings
-  are distinct: the cycler skips a calling another slot holds, and
-  `Game.newrunwith` rejects duplicates.  Name ids are unique and shown
+  a warden, a wayfarer, an arcwright and a mender.  The title screen's
+  New run action opens `CREATE`: four places, already filled, and a card
+  for each of the five callings.  A tapped calling fills the lit place
+  and lights the next; any calling can fill any place, more than once.
+  Tapping a name takes the next one free.  Name ids are unique and shown
   on the creation card via `Data.nameidat`; name selection still cycles
   by list position, since the app has no text entry.  The card shows
   the calling kit (`Screen.callingkit`), and each new run seeds from

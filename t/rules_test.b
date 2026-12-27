@@ -30,7 +30,7 @@ stderr: ref Sys->FD;
 abil(id, class, stat: string, power, scale, cost, accuracy: int): ref Ability
 {
 	return ref Ability(id, id, class, stat, "one", "", "",
-		power, scale, cost, accuracy, nil, "", "battle");
+		power, scale, cost, accuracy, nil, "", "battle", "", "");
 }
 
 init(nil: ref Draw->Context, nil: list of string)
@@ -61,21 +61,25 @@ init(nil: ref Draw->Context, nil: list of string)
 	t.asserteq(rules->maxhp(w), 52, "warden health");
 	t.asserteq(rules->maxmagic(w), 23, "warden magic");
 	t.asserteq(rules->maxpsycho(w), 35, "warden psycho");
-	t.asserteq(rules->speed(w), 86, "warden speed");
+	t.asserteq(rules->speed(w), 94, "warden speed");
 	t.asserteq(rules->guile(w), 15, "warden guile");
 
 	d := rules->derived(w);
 	t.asserteq(d.health, 52, "derived health");
 	t.asserteq(d.magic, 23, "derived magic");
 	t.asserteq(d.psycho, 35, "derived psycho");
-	t.asserteq(d.speed, 86, "derived speed");
+	t.asserteq(d.speed, 94, "derived speed");
 	t.asserteq(d.guile, 15, "derived guile");
 
 	low := Stats(1, 1, 1, 1, 1);
 	t.asserteq(rules->maxhp(low), 1, "minimum health");
 	t.asserteq(rules->maxmagic(low), 1, "minimum magic");
 	t.asserteq(rules->maxpsycho(low), 1, "minimum psycho");
-	t.asserteq(rules->speed(low), 1, "minimum speed");
+	t.asserteq(rules->speed(low), 6, "minimum speed");
+	base := rules->speed(Stats(20, 20, 20, 20, 20));
+	t.asserteq(rules->speed(Stats(20, 21, 20, 20, 20)) - base, 5, "agility makes most of speed");
+	t.asserteq(rules->speed(Stats(20, 20, 20, 21, 20)) - base, 1, "psycho's stat makes a little");
+	t.asserteq(rules->speed(Stats(99, 20, 99, 20, 99)), base, "and no other stat makes any");
 
 	# Knowledge clamps and cannot divide by zero.
 	t.asserteq(rules->knowledge(w, 40), 35, "knowledge at forty");
@@ -109,7 +113,7 @@ init(nil: ref Draw->Context, nil: list of string)
 
 	# Equipment adds, effects add, and temporary effects can be removed.
 	plate := ref Item("ward-plate", "Ward plate", "armor", "", "", "", "",
-		0, 0, 3, 0, 40, 0, 0, 2, 0, 0, "common", 0, 0, 0);
+		0, 0, 3, 0, 40, 0, 0, 2, 0, 0, "common", 0, 0, 0, nil, "");
 	b := rules->itembonus(plate);
 	t.asserteq(b.willpower, 2, "item willpower bonus");
 	rules->addbonus(c, b);
@@ -151,6 +155,20 @@ init(nil: ref Draw->Context, nil: list of string)
 	rules->addeffect(c, warded);
 	t.asserteq(rules->ward(c), 35, "ward magnitude");
 
+	# What a backlash takes: a quarter, more from one of a higher level.
+	hex := ref Effect("backlash", "Backlashed", Rules->BACKFIRE, "", 0, 25, 3, 80, "");
+	chanter := rules->newcharacter("S", "Cantor", Stats(12, 18, 22, 30, 14), "");
+	foe := rules->newcharacter("F", "", Stats(12, 18, 22, 30, 14), "");
+	chanter.level = foe.level = 50;
+	t.asserteq(rules->backlashshare(hex, chanter, foe), 2500, "a quarter at equal levels");
+	foe.level = 51;
+	t.asserteq(rules->backlashshare(hex, chanter, foe), 2525, "a hundredth part more for a level");
+	foe.level = 1;
+	chanter.level = 100;
+	t.asserteq(rules->backlashshare(hex, chanter, foe), 1000, "never under a tenth");
+	foe.level = 900;
+	t.asserteq(rules->backlashshare(hex, chanter, foe), 6000, "nor over six tenths");
+
 	# Clear effects.
 	rules->addeffect(c, fear);
 	rules->cleareffects(c);
@@ -169,7 +187,7 @@ init(nil: ref Draw->Context, nil: list of string)
 	# Requirements use permanent stats and the innate is a bypass handled
 	# by the caller; this function is the threshold check.
 	cleave := ref Ability("cleave", "Cleave", "physical", "physical", "one",
-		"", "", 7, 60, 0, 88, ("physical", 20) :: nil, "", "battle");
+		"", "", 7, 60, 0, 88, ("physical", 20) :: nil, "", "battle", "", "");
 	t.asserteq(rules->requirementmet(c, cleave.requires), 1, "cleave requirement met");
 	weak := rules->newcharacter("Weak", "none", Stats(10, 10, 10, 10, 10), "");
 	t.asserteq(rules->requirementmet(weak, cleave.requires), 0, "cleave requirement missed");
@@ -283,6 +301,37 @@ init(nil: ref Draw->Context, nil: list of string)
 	t.asserteq(ch, 40 + 13 - 4, "effect chance");
 	t.asserteq(rules->effectchance(fear, 1, rat) >= 5, 1, "effect chance floor");
 
+	# Heals: a share of the target's health, from the heal's own stat and,
+	# behind it, the stat of psycho.
+	# Each level gained hardens a hero by a tenth of their physical.
+	hard := rules->newcharacter("H", "warden", Rules->Stats(30, 16, 20, 14, 14), "");
+	t.asserteq(rules->charmaxhp(hard), 60, "a hero of the first level has what their stats give");
+	hard.level = 11;
+	t.asserteq(rules->charmaxhp(hard), 90, "ten levels give ten tenths of physical");
+	hard.level = 1;
+	hard.hp = 10;
+	rules->gainxp(hard, 20);
+	t.asserteq(hard.hp, 13, "and the health is gained with the level");
+	hard.hp = 0;
+	rules->gainxp(hard, 80);
+	t.asserteq(hard.hp, 0, "but a level does not raise the fallen");
+
+	mend := ref Ability("", "mend", "magic", "willpower", "ally", "", "", 10, 55, 0, 100, nil, "", "both", "", "");
+	round := ref *mend;
+	round.target = "all-allies";
+	novice := rules->newcharacter("Low", "mender", Stats(14, 16, 28, 20, 18), "");
+	adept := rules->newcharacter("High", "mender", Stats(60, 16, 90, 20, 18), "");
+	singer := rules->newcharacter("Loud", "mender", Stats(14, 16, 28, 60, 18), "");
+	t.assert(rules->healamount(novice, novice, mend) >= 25, "a first heal is no less than it was");
+	t.assert(rules->healamount(adept, adept, mend)*100/rules->charmaxhp(adept) >= 35,
+		"a trained healer mends a good share of great health");
+	t.assert(rules->healamount(novice, adept, round) < rules->healamount(novice, adept, mend),
+		"one heal for all mends each less");
+	t.assert(rules->healamount(singer, adept, mend) > rules->healamount(novice, adept, mend) &&
+		rules->healcrit(singer, mend) > rules->healcrit(novice, mend), "psycho's stat stands behind a heal");
+	t.assert(rules->healcrit(adept, mend) > rules->healcrit(novice, mend) && rules->healcrit(adept, mend) <= 50,
+		"a better healer has more critical heals");
+
 	# XP thresholds, level-up points, and stat spending.
 	x := rules->newcharacter("New", "none", Stats(10, 10, 10, 10, 10), "");
 	t.asserteq(rules->xptonext(1), 20, "xp level 1");
@@ -302,9 +351,21 @@ init(nil: ref Draw->Context, nil: list of string)
 	t.asserteq(rules->charmaxhp(x) > oldhp, 1, "max hp grew");
 	t.asserteq(rules->spendpoint(x, PHY), 1, "spend second");
 	t.asserteq(rules->spendpoint(x, PHY), 0, "no points left");
-	x.stats.physical = 40;
+	x.stats.physical = Rules->TRAINMAX;
 	x.points = 1;
 	t.asserteq(rules->spendpoint(x, PHY), 0, "stat cap");
+	x.stats.physical = 98;
+	t.asserteq(rules->spendpoint(x, PHY), 1, "training goes to 99");
+	x.bonus.physical = 200;
+	t.asserteq(rules->effective_stat(x, PHY), Rules->STATMAX, "gear can take a stat past training, to its own end");
+	vet := rules->newcharacter("Vet", "none", Stats(10, 10, 10, 10, 10), "");
+	total := 0;
+	for(lv := 1; lv < 100; lv++)
+		total += rules->xptonext(lv);
+	t.asserteq(rules->gainxp(vet, total), 99, "a hero can reach level 100");
+	t.asserteq(vet.level, 100, "level one hundred");
+	t.asserteq(vet.points, 198, "two points for each level");
+	t.asserteq(rules->gainxp(vet, 10000000), 0, "and no further");
 
 	finish(t);
 }

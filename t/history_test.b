@@ -14,6 +14,8 @@ include "data.m";
 
 	rngmod: Rng;
 
+include "spice.m";
+	spice: Spice;
 include "history.m";
 	hist: History;
 	Chronicle: import hist;
@@ -33,6 +35,7 @@ init(nil: ref Draw->Context, nil: list of string)
 	testing = load Testing Testing->PATH;
 	data = load Data Data->PATH;
 	hist = load History History->PATH;
+	spice = load Spice Spice->PATH;
 	if(testing == nil || data == nil || hist == nil){
 		sys->fprint(stderr, "history_test: cannot load a module: %r\n");
 		raise "fail:load";
@@ -378,6 +381,60 @@ init(nil: ref Draw->Context, nil: list of string)
 		t.assert(seen >= 3, "unsealed floors change burden with depth");
 	}
 
+	# Signs: a floor's first four tell one story of its burden, each floor
+	# down has another, and what is past them is a notice as before.
+	{
+		all: list of string;
+		blanks := 0; twice := 0; named := 0; people := 0; long := 0; script := 0;
+		floors := 0;
+		for(sd := 1; sd <= 60; sd++){
+			c2 := hist->generate(cat, History->MADENAMES + big sd);
+			for(dp := 1; dp <= 6; dp++){
+				floors++;
+				place := "nowhere sealed";
+				old := findsub(hist->notice(c2, place, dp, 5), "Ward-script") == 0;
+				for(sn := 0; sn < History->STORYSIGNS; sn++){
+					txt := hist->sign(cat, c2, place, dp, sn * 40, sn);
+					if(txt != hist->sign(cat, c2, place, dp, sn * 40, sn))
+						twice++;
+					if(len txt < 40 || findsub(txt, "{") >= 0 || findsub(txt, "}") >= 0)
+						blanks++;
+					if(len txt > 420)
+						long++;
+					if(old && sn < 3 && findsub(txt, "Ward-script") < 0)
+						script++;
+					dup := 0;
+					for(al := all; al != nil; al = tl al)
+						if(hd al == txt)
+							dup = 1;
+					if(!dup)
+						all = txt :: all;
+				}
+				if(hist->sign(cat, c2, place, dp, 7, 4) != hist->notice(c2, place, dp, 7))
+					named++;
+			}
+			one := hist->sign(cat, c2, "nowhere sealed", 1, 0, 0);
+			if(one == hist->sign(cat, c2, "nowhere sealed", 1, 1, 1))
+				people++;
+		}
+		t.asserteq(blanks, 0, "a sign says something, with every name filled in");
+		t.asserteq(twice, 0, "a sign reads the same every time");
+		t.asserteq(long, 0, "and is short enough to read on a wall");
+		t.asserteq(script, 0, "the elves' floors have a story of their own");
+		t.asserteq(named, 0, "a notice past the story is one of the keepers'");
+		t.asserteq(people, 0, "a floor's signs are parts and not copies");
+		t.assert(len all > 300, "runs do not read alike: " + string len all);
+		bank := 0;
+		keys := array[] of {"rust", "pale", "drowned", "ash", "hollow", "unlit"};
+		for(ki := 0; ki < len keys; ki++)
+			for(sc := 1; sc <= 4; sc++){
+				nsg := spice->count(cat, "signs." + keys[ki] + "." + string sc);
+				t.asserteq(nsg, History->STORYSIGNS, "each burden has four stories of four signs");
+				bank += nsg;
+			}
+		t.asserteq(bank + spice->count(cat, "signs.elves.1"), 100, "a hundred signs in all");
+	}
+
 	# Notices: the same text each time a cell's notice is read, written
 	# from the age its floor belongs to, in every form a keeper's stair
 	# has (an order, the faction's notice, a crew's tally, a surveyor's
@@ -481,6 +538,37 @@ init(nil: ref Draw->Context, nil: list of string)
 		t.assertseq(hist->board(cat, nil, 0, "Bram", 0), "", "no chronicle, no board");
 	}
 
+	# New runs' people have made names; a run saved before keeps the
+	# dozen it had, whose relics it is marked with.  All else is the
+	# same record's shape.
+	{
+		names: list of string;
+		for(sd9 := big 1; sd9 <= big 30; sd9++){
+			old := hist->generate(cat, sd9);
+			new := hist->generate(cat, sd9 + History->MADENAMES);
+			again := hist->generate(cat, sd9 + History->MADENAMES);
+			t.assert(listed(cat, old.founder), "an older run keeps its names");
+			t.assertseq(again.founder, new.founder, "made founder deterministic");
+			t.asserteq(len new.sealers, len old.sealers, "as many keepers");
+			for(ol := tl old.sealers; ol != nil; ol = tl ol)
+				t.assert(listed(cat, (hd ol).name), "an older run keeps its keepers");
+			for(nl9 := new.sealers; nl9 != nil; nl9 = tl nl9){
+				dup := 0;
+				for(rest := tl nl9; rest != nil; rest = tl rest)
+					if((hd rest).name == (hd nl9).name)
+						dup = 1;
+				t.assert(!dup, "no two keepers share a made name");
+			}
+			t.assert(findsub(hist->board(cat, new, 2, "", 0), "MISSING") >= 0, "the missing are posted");
+			found9 := 0;
+			for(sl9 := names; sl9 != nil; sl9 = tl sl9)
+				if(hd sl9 == new.founder)
+					found9 = 1;
+			if(!found9)
+				names = new.founder :: names;
+		}
+		t.assert(len names >= 25, "thirty towns have different founders");
+	}
 	finish(t);
 }
 
@@ -539,4 +627,13 @@ finish(t: ref T)
 	}
 	testing->summary(1, 1, 0);
 	raise "fail:history tests failed";
+}
+
+# Whether a name is one of the catalog's.
+listed(cat: ref Data->Catalog, name: string): int
+{
+	for(l := cat.names; l != nil; l = tl l)
+		if((hd l).name == name)
+			return 1;
+	return 0;
 }

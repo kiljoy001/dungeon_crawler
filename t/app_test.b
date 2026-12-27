@@ -34,6 +34,9 @@ Cmd: module {
 	sceneRow: fn(w: ref Explore->Walk, y: int): string;
 	sceneText: fn(g: ref Game->State, w: ref Explore->Walk): string;
 	stepTest: fn(g: ref Game->State, step: ref Explore->Step): string;
+	messageTest: fn(g: ref Game->State, step: ref Explore->Step): string;
+	partyTechTest: fn(g: ref Game->State, w, h, caster, k, target: int): string;
+	shopTest: fn(g: ref Game->State, trade: string, w, h: int, taps: list of string): string;
 	createCycleTest: fn(): int;
 	createSeedTest: fn(): int;
 	rumorTest: fn(g: ref Game->State): int;
@@ -42,9 +45,14 @@ Cmd: module {
 	pendingTest: fn(): ref Game->State;
 	confirmTapTest: fn(g: ref Game->State, w, h, choice: int): int;
 	fxClearTest: fn(): int;
+	padTurnTest: fn(g: ref Game->State, d, now: int);
 	resultsTest: fn(g: ref Game->State, w, h: int): int;
 	resultsLevelTest: fn(g: ref Game->State, w, h: int): int;
 	resultsDefeatTest: fn(g: ref Game->State, w, h: int): int;
+	turnsTest: fn(g: ref Game->State, w, h: int): string;
+	innTest: fn(g: ref Game->State): int;
+	ambushTest: fn(g: ref Game->State): string;
+	wipedTest: fn(g: ref Game->State, dir: string, w, h: int): int;
 };
 
 burdenslugs := array[] of { "rust-choir", "pale-brood", "drowned-saint",
@@ -106,7 +114,7 @@ init(nil: ref Draw->Context, nil: list of string)
 			(g, e2) := game->newrun(cat, big 5);
 			t.assert(g != nil && e2 == nil, "new run");
 			if(g != nil && cmd != nil){
-				t.assertseq(g.run.party[0].c.weapon, "iron-shard",
+				t.assertseq(g.run.party[0].c.weapon, "iron-sword",
 					"kit auto-equipped");
 				si := findbag(g.run.bag, "salve");
 				t.assert(si >= 0, "salve in bag");
@@ -138,14 +146,22 @@ init(nil: ref Draw->Context, nil: list of string)
 			ng := cmd->createTest();
 			t.assert(ng != nil, "creation makes a party");
 			if(ng != nil){
-				t.asserteq(len ng.run.party, 3, "creation party three");
-				t.assertseq(ng.run.party[0].c.calling, "Wayfarer",
-					"creation calling");
-				t.assertseq(ng.run.party[0].c.name, data->nameat(cat, 4),
-					"creation name");
+				t.asserteq(len ng.run.party, 4, "a party is four");
+				t.assertseq(ng.run.party[0].c.calling, "Cantor", "a tapped class fills the first place");
+				t.assertseq(ng.run.party[1].c.calling, "Cantor", "then the next, and a class can be taken twice");
+				t.assertseq(ng.run.party[2].c.calling, "Arcwright", "places not touched keep theirs");
+				t.assertseq(ng.run.party[3].c.calling, "Warden", "any place can be picked first");
+				t.assert(len ng.run.party[0].c.name >= 3, "creation name");
+				t.assert(ng.run.seed >= History->MADENAMES, "a new run's people have made names");
+				again := cmd->createTest();
+				same := 0;
+				for(ni := 0; again != nil && ni < 4; ni++)
+					if(again.run.party[ni].c.name == ng.run.party[ni].c.name)
+						same++;
+				t.assert(again != nil && same < 4, "another party has other names");
 			}
 			t.asserteq(cmd->createCycleTest(), 1,
-				"creation cycle skips used callings");
+				"no two of a party share a name");
 
 			# The 3D view's rows: an opened chest is floor again,
 			# a turned lever and a found secret door are lower-cased,
@@ -189,10 +205,17 @@ init(nil: ref Draw->Context, nil: list of string)
 				if(nidx >= 0){
 					told := cmd->stepTest(bg, ref Explore->Step(Explore->NOTICE, nidx, 1, "", ""));
 					ch := history->generate(cat, bg.run.seed);
-					t.assertseq(told, history->notice(ch, bg.walk.f.name, bg.walk.f.depth, nidx),
+					t.assertseq(told, history->sign(cat, ch, bg.walk.f.name, bg.walk.f.depth, nidx, 0),
 						"standing at a notice reads the chronicle's notice");
 					t.assert(len told > 40, "and it says something");
+					mt := cmd->messageTest(bg, ref Explore->Step(Explore->NOTICE, nidx, 1, "", ""));
+					t.asserteq(findsub(mt, "MESSAGE 1: " + told + "\n"), 0,
+						"a notice opens the message window with its whole text");
+					t.assert(findsub(mt, "\nEXPLORE") > 0,
+						"a tap closes the window and the party walks on");
 				}
+				t.assertseq(cmd->messageTest(bg, ref Explore->Step(Explore->MOVED, 0, 0, "", "")),
+					"EXPLORE", "a plain step opens no window");
 				t.asserteq(findsub(st, "burden "), findsub(st, "\nburden ") + 1,
 					"the burden line is a line of its own");
 				te := game->entertown(bg);
@@ -227,6 +250,10 @@ init(nil: ref Draw->Context, nil: list of string)
 			}
 			t.asserteq(cmd->createSeedTest(), 1,
 				"creation seeds differ");
+			# A new run wakes in town: talk needs someone in reach,
+			# so stand by the townsperson nearest the stair.
+			if(ng != nil && ng.walk != nil && ng.walk.f.id == "town")
+				standby(ng);
 			t.asserteq(cmd->rumorTest(ng), 1,
 				"app rumor fallback");
 			(mg, me) := game->newrun(cat, big 31);
@@ -267,6 +294,10 @@ init(nil: ref Draw->Context, nil: list of string)
 				t.assert(ng2 != nil && ne2 == nil, "new run autosaves");
 				if(ng2 != nil)
 					t.asserteq(ng2.run.gold, 55, "new run saved gold");
+				(wg, nil) := game->menu(mg, "load", menuDir);
+				t.asserteq(cmd->wipedTest(wg, menuDir, 1024, 600),
+					len wg.run.party, "continue after a fall wakes the saved party");
+				t.assert(game->save(mg, menuDir) == nil, "saved again");
 				mg.run.gold = 99;
 				t.asserteq(cmd->menuTapTest(mg, menuDir, 1024, 600, 3),
 					7, "menu quit sets flag");
@@ -295,6 +326,143 @@ init(nil: ref Draw->Context, nil: list of string)
 	# battle (it fired a phantom spell at battle start).
 	t.assert(cmd->fxClearTest() == 1, "battle start clears stale fx");
 
+	# A turn button turns; tapped twice, quickly, it steps sideways.
+	(cat5, ce5) := data->loaddir("/data");
+	t.assert(ce5 == nil, "data for the turn buttons");
+	(pg, pe) := game->newrun(cat5, big 5);
+	t.assert(pg != nil && pe == nil, "a run for the turn buttons");
+	if(pg != nil){
+		pg.walk.facing = Explore->NORTH;
+		px := pg.walk.x;
+		py := pg.walk.y;
+		cmd->padTurnTest(pg, 1, 1000);
+		t.assert(pg.walk.facing == Explore->EAST && pg.walk.x == px,
+			"one tap turns");
+		cmd->padTurnTest(pg, 1, 1200);
+		t.assert(pg.walk.facing == Explore->NORTH && pg.walk.x == px + 1 &&
+			pg.walk.y == py, "two quick taps sidestep, facing as before");
+		cmd->padTurnTest(pg, 1, 1300);
+		t.assert(pg.walk.facing == Explore->EAST && pg.walk.x == px + 1,
+			"a third tap is a first tap again");
+		cmd->padTurnTest(pg, 1, 1651);
+		t.assert(pg.walk.facing == Explore->SOUTH && pg.walk.x == px + 1,
+			"two slow taps turn about");
+		cmd->padTurnTest(pg, -1, 1700);
+		t.assert(pg.walk.facing == Explore->EAST && pg.walk.x == px + 1,
+			"the other button is no second tap");
+		cmd->padTurnTest(pg, 1, 1750);
+		pg.walk.facing = Explore->NORTH;
+		cmd->padTurnTest(pg, -1, 9000);
+		cmd->padTurnTest(pg, -1, 9100);
+		t.assert(pg.walk.facing == Explore->NORTH && pg.walk.x == px,
+			"the left button sidesteps left");
+	}
+
+	# A shop sells what its row shows and buys what the party carries.
+	if(cmd != nil){
+		(cat4, ce4) := data->loaddir("/data");
+		t.assert(ce4 == nil, "data for the shop run");
+		(sg4, se4) := game->newrun(cat4, big 7);
+		t.assert(sg4 != nil && se4 == nil, "shop run");
+		if(sg4 != nil){
+			# The smithy's second row, as the screen draws it.
+			want := "";
+			k := 0;
+			for(il := cat4.items; il != nil; il = tl il){
+				it := hd il;
+				if(it.price > 0 && !it.generated &&
+					game->shoptrade(cat4, it.id) == "smith"){
+					if(k == 1)
+						want = it.id;
+					k++;
+				}
+			}
+			sg4.run.gold = 10000;
+			before := bagcount(sg4.run.bag, want);
+			bm := cmd->shopTest(sg4, "smith", 1024, 600, "1" :: "buy" :: nil);
+			t.assert(want != "" && bagcount(sg4.run.bag, want) == before + 1,
+				"buying a shop's row buys the thing on that row: " + bm);
+			# Sell something the smithy does not stock: the bag's salve.
+			sg4.run.bag = ("salve", 2) :: sg4.run.bag;
+			salve := data->finditem(cat4, "salve");
+			gold := sg4.run.gold;
+			first := "";
+			for(bl := sg4.run.bag; bl != nil && first == ""; bl = tl bl){
+				fi := data->finditem(cat4, (hd bl).t0);
+				if(fi != nil && fi.price > 0)
+					first = fi.id;
+			}
+			sm := cmd->shopTest(sg4, "smith", 1024, 600, "sell" :: "0" :: "sell" :: nil);
+			t.assertseq(first, "salve", "the sell list starts with the bag's first thing of value");
+			t.asserteq(bagcount(sg4.run.bag, "salve"), 1,
+				"a shop buys what the party carries, whatever it stocks: " + sm);
+			t.asserteq(sg4.run.gold, gold + salve.price / 2, "and pays half its price");
+			row0 := "";
+			for(il = cat4.items; il != nil && row0 == ""; il = tl il)
+				if((hd il).price > 0 && !(hd il).generated &&
+					game->shoptrade(cat4, (hd il).id) == "smith")
+					row0 = (hd il).id;
+			r0 := bagcount(sg4.run.bag, row0);
+			sv := bagcount(sg4.run.bag, "salve");
+			sm = cmd->shopTest(sg4, "smith", 1024, 600, "sell" :: "buy" :: "0" :: "buy" :: nil);
+			t.assert(bagcount(sg4.run.bag, row0) == r0 + 1 && bagcount(sg4.run.bag, "salve") == sv,
+				"BUY goes back to the shop's own stock: " + sm);
+		}
+	}
+
+	# A shop's row runs out as the party buys from it.
+	if(cmd != nil){
+		(cat5, ce5) := data->loaddir("/data");
+		t.assert(ce5 == nil, "data for the stock run");
+		(sg5, se5) := game->newrun(cat5, big 8);
+		t.assert(sg5 != nil && se5 == nil, "stock run");
+		if(sg5 != nil){
+			first := "";
+			for(il := cat5.items; il != nil && first == ""; il = tl il)
+				if(game->stocks(sg5, "relief", hd il))
+					first = (hd il).id;
+			sg5.run.gold = 10000;
+			n := game->shelfsize(sg5, "relief", first);
+			taps: list of string;
+			for(k := 0; k < n + 1; k++)
+				taps = "0" :: "buy" :: taps;
+			before := bagcount(sg5.run.bag, first);
+			msg := cmd->shopTest(sg5, "relief", 1024, 600, taps);
+			t.asserteq(bagcount(sg5.run.bag, first), before + n,
+				"the shop sells a row until its shelf is empty");
+			t.assertseq(msg, "sold out", "then says it is sold out");
+		}
+	}
+
+	# Healing from the party screen: the mender's button, then whom.
+	if(cmd != nil){
+		(cat3, ce3) := data->loaddir("/data");
+		t.assert(ce3 == nil, "data for the party screen run");
+		(pg, pe) := game->newrunwith(cat3, big 12,
+			"mender" :: "warden" :: "wayfarer" :: nil,
+			"Ilse" :: "Bram" :: "Sennet" :: nil);
+		t.assert(pg != nil && pe == nil, "party screen run");
+		if(pg != nil){
+			wc := pg.run.party[1].c;
+			wc.hp = 1;
+			pm := cmd->partyTechTest(pg, 1024, 600, 0, 0, -1);
+			t.asserteq(findsub(pm, "TAP WHO"), findsub(pm, "Mend: ") + 6,
+				"the party screen asks whom mend is for");
+			t.asserteq(wc.hp, 1, "nothing is cast before the target is chosen");
+			pm = cmd->partyTechTest(pg, 1024, 600, 0, 0, 1);
+			t.assert(wc.hp > 1, "tapping the hurt ally mends them");
+			t.assert(findsub(pm, "Bram +") > 0, "and the screen says by how much");
+			sc := pg.run.party[2].c;
+			sc.hp = 1;
+			wc.hp = 1;
+			pm = cmd->partyTechTest(pg, 1024, 600, 0, 1, -1);
+			t.assert(wc.hp > 1 && sc.hp > 1,
+				"field dressing tends the whole line at once");
+			t.assertseq(cmd->partyTechTest(pg, 1024, 600, 1, 0, -1), "no button",
+				"a warden's sheet has no technique button");
+		}
+	}
+
 	# The killing blow plays before the results screen:
 	# the battle stays live with its fx, then results
 	# show, then dismiss returns to the explore screen.
@@ -316,8 +484,17 @@ init(nil: ref Draw->Context, nil: list of string)
 				"results with level-up spend and return");
 			t.assert(game->startbattle(rg2, kst) == nil,
 				"defeat results battle starts");
-			t.asserteq(cmd->resultsDefeatTest(rg2, 1024, 600), 3,
+			t.asserteq(cmd->resultsDefeatTest(rg2, 1024, 600), 15,
 				"defeat results dismiss to a clean mode");
+			tst := ref Explore->Step(Explore->FIXED, 0, 1, "", "stair-ambush");
+			(ag, nil) := game->newrun(rg2.cat, big 9);
+			t.assertseq(cmd->ambushTest(ag), "explore", "a trap's ambush, won, goes back to the floor");
+			t.asserteq(cmd->innTest(rg2), 3, "a night at the inn shows on the party's bars");
+			for(hi := 0; hi < len rg2.run.party; hi++)
+				rg2.run.party[hi].c.hp = 400;
+			t.assert(game->startbattle(rg2, tst) == nil, "turns battle starts");
+			t.assertseq(cmd->turnsTest(rg2, 1024, 600), "",
+				"no one is hurt but on a turn that is shown");
 		}
 	}
 
@@ -366,4 +543,36 @@ findsub(s, p: string): int
 		if(s[i:i+len p] == p)
 			return i;
 	return -1;
+}
+
+bagcount(bag: list of (string, int), id: string): int
+{
+	for(; bag != nil; bag = tl bag)
+		if((hd bag).t0 == id)
+			return (hd bag).t1;
+	return 0;
+}
+
+# Put the party on the spot of the townsperson nearest it.
+standby(g: ref Game->State)
+{
+	bd := 1000000;
+	bx := g.walk.x;
+	by := g.walk.y;
+	for(pl := game->townplaces(g.run.seed); pl != nil; pl = tl pl){
+		p := hd pl;
+		if(len p.name <= 4 || p.name[0:4] != "npc ")
+			continue;
+		d := p.x - g.walk.x;
+		if(d < 0) d = -d;
+		e := p.y - g.walk.y;
+		if(e < 0) e = -e;
+		if(d + e < bd){
+			bd = d + e;
+			bx = p.x;
+			by = p.y;
+		}
+	}
+	g.walk.x = bx;
+	g.walk.y = by;
 }

@@ -273,6 +273,15 @@ encode(r: ref Run): string
 		tab.entries = appendentry(tab.entries, e);
 	}
 
+	for(sl := r.sold; sl != nil; sl = tl sl){
+		(sid, sn) := hd sl;
+		e := newentry();
+		put(e, "kind", "sold");
+		put(e, "id", sid);
+		put(e, "count", string sn);
+		tab.entries = appendentry(tab.entries, e);
+	}
+
 	for(fl := r.floors; fl != nil; fl = tl fl){
 		f := hd fl;
 		e := newentry();
@@ -308,6 +317,15 @@ encode(r: ref Run): string
 		put(e, "rarity", li.rarity);
 		put(e, "generated", string li.generated);
 		put(e, "ilevel", string li.ilevel);
+		req := "";
+		for(ql := li.requires; ql != nil; ql = tl ql){
+			(qs, qn) := hd ql;
+			if(req != "")
+				req += " ";
+			req += qs + ":" + string qn;
+		}
+		put(e, "requires", req);
+		put(e, "smoke", li.smoke);
 		tab.entries = appendentry(tab.entries, e);
 	}
 	for(rl := r.rumors; rl != nil; rl = tl rl){
@@ -330,6 +348,18 @@ encode(r: ref Run): string
 }
 
 # ---- decode -------------------------------------------------------
+
+requirements(s: string): list of (string, int)
+{
+	out: list of (string, int);
+	(nil, toks) := sys->tokenize(s, " ");
+	for(; toks != nil; toks = tl toks){
+		(n, f) := sys->tokenize(hd toks, ":");
+		if(n == 2)
+			out = (hd f, atoi(hd tl f)) :: out;
+	}
+	return out;
+}
 
 decodechar(e: ref Vtab->Entry): (ref Member, string)
 {
@@ -470,7 +500,9 @@ decode(text: string): (ref Run, string)
 				atoi(vtab->get(e, "intelligence")),
 				vtab->get(e, "rarity"),
 				atoi(vtab->get(e, "generated")),
-				atoi(vtab->get(e, "ilevel")), 0));
+				atoi(vtab->get(e, "ilevel")), 0,
+				requirements(vtab->get(e, "requires")),
+				vtab->get(e, "smoke")));
 	}
 	rumors: list of ref Rumor;
 	for(l = tab.entries; l != nil; l = tl l){
@@ -487,6 +519,17 @@ decode(text: string): (ref Run, string)
 			ref Rumor(npcid, vtab->get(e, "topic"), text,
 				atoi(vtab->get(e, "rkind")),
 				atoi(vtab->get(e, "truth"))));
+	}
+	# Saves before shops kept stock have no sold entries: full shelves.
+	sold: list of (string, int);
+	for(l = tab.entries; l != nil; l = tl l){
+		e := hd l;
+		if(vtab->get(e, "kind") != "sold")
+			continue;
+		sn := atoi(vtab->get(e, "count"));
+		if(sn < 0)
+			return (nil, "save: bad sold count");
+		sold = (vtab->get(e, "id"), sn) :: sold;
 	}
 	floor := vtab->get(meta, "floor");
 	if(floor == "")
@@ -514,7 +557,7 @@ decode(text: string): (ref Run, string)
 		atoi(vtab->get(meta, "complete")),
 		trailseed, trailmode,
 		big vtab->get(meta, "playtime"),
-		party, bag, floors, loot, rumors), nil);
+		party, bag, floors, loot, rumors, sold), nil);
 }
 
 # ---- files --------------------------------------------------------

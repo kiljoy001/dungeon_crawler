@@ -49,22 +49,37 @@ new(st: ref Battle->State): ref State
 {
 	inits();
 	f := ref State(st, COMMAND, Battle->ATTACK, -1, "", "", "");
-	if(st != nil && battlemod != nil){
-		# Let any enemy that is already first take its turn.  The
-		# bound is an invariant guard: a normal settle sees at most
-		# one turn per combatant.  A broken Battle module must not be
-		# able to hang the UI.
-		limit := len(st.units) + 2;
-		for(n := 0; n < limit; n++){
-			i := battlemod->current(st);
-			if(i < 0 || battlemod->side(st, i) != Battle->ENEMY)
-				break;
-			battlemod->enemyact(st);
-		}
-		if(st.result != Battle->ONGOING)
-			f.mode = OVER;
-	}
+	if(st != nil && battlemod != nil)
+		turnmode(f);
 	return f;
+}
+
+# Whose turn it is decides what can be done: a hero's waits for a command
+# and a foe's for foe().
+turnmode(f: ref State)
+{
+	f.mode = COMMAND;
+	if(battlemod->result(f.st) != Battle->ONGOING){
+		f.mode = OVER;
+		return;
+	}
+	i := battlemod->current(f.st);
+	if(i >= 0 && battlemod->side(f.st, i) == Battle->ENEMY)
+		f.mode = FOES;
+}
+
+# The turn of the one foe who is next.
+foe(f: ref State): list of ref Battle->Event
+{
+	inits();
+	if(f == nil || f.st == nil || f.mode != FOES)
+		return nil;
+	evs := battlemod->enemyact(f.st);
+	f.message = "";
+	turnmode(f);
+	if(f.mode == OVER)
+		f.message = "battle over";
+	return evs;
 }
 
 modeof(f: ref State): int
@@ -105,6 +120,28 @@ bagids(f: ref State): list of string
 	return out;
 }
 
+# What the hero whose turn it is lacks to use a move: "MP", "PP" or "" for
+# nothing.  A move they know but cannot pay for is listed all the same.
+lacks(f: ref State, id: string): string
+{
+	inits();
+	if(f == nil || f.st == nil)
+		return "";
+	i := current(f);
+	ab := datamod->findability(f.st.cat, id);
+	if(i < 0 || ab == nil)
+		return "";
+	c := f.st.units[i].c;
+	if(ab.class == "magic" && c.magic < ab.cost)
+		return "MP";
+	if((ab.class == "psycho" || battlemod->bothpools(f.st.cat, ab)) &&
+		c.psycho < ab.cost)
+		return "PP";
+	if(battlemod->gives(f.st.cat, ab) != nil && c.hp < 2)
+		return "HP";
+	return "";
+}
+
 abilities(f: ref State): list of string
 {
 	inits();
@@ -129,13 +166,9 @@ abilities(f: ref State): list of string
 			continue;
 		if(f.cmd == Battle->PSYCHO && ab.class != "psycho" && ab.class != "physical")
 			continue;
-		if(f.cmd == Battle->MAGIC && u.c.magic < ab.cost)
+		if(!battlemod->armed(f.st, u.c, ab))
 			continue;
-		if(f.cmd == Battle->MAGIC && ab.id == "soulfire-ruin" && u.c.psycho < ab.cost)
-			continue;
-		if(f.cmd == Battle->PSYCHO && ab.class == "psycho" && u.c.psycho < ab.cost)
-			continue;
-		if(!rulesmod->canuse(u.c, ab))
+		if(!rulesmod->canuse(u.c, ab) || rulesmod->outgrown(f.st.cat.abilities, u.c, ab))
 			continue;
 		out = appendstr(out, ab.id);
 		seen = ab.id :: seen;
@@ -155,13 +188,9 @@ abilities(f: ref State): list of string
 			continue;
 		if(f.cmd == Battle->PSYCHO && ab.class != "psycho" && ab.class != "physical")
 			continue;
-		if(f.cmd == Battle->MAGIC && u.c.magic < ab.cost)
+		if(!battlemod->armed(f.st, u.c, ab))
 			continue;
-		if(f.cmd == Battle->MAGIC && ab.id == "soulfire-ruin" && u.c.psycho < ab.cost)
-			continue;
-		if(f.cmd == Battle->PSYCHO && ab.class == "psycho" && u.c.psycho < ab.cost)
-			continue;
-		if(!rulesmod->canuse(u.c, ab))
+		if(!rulesmod->canuse(u.c, ab) || rulesmod->outgrown(f.st.cat.abilities, u.c, ab))
 			continue;
 		out = appendstr(out, ab.id);
 	}
@@ -205,23 +234,29 @@ targets(f: ref State): list of int
 			want = "ally";
 	}
 	downok := 0;
+	standok := 1;	# those who stand may be aimed at
 	if(f.cmd == Battle->ITEM){
 		it := datamod->finditem(st.cat, f.item);
-		if(it != nil && it.use == "revive")
+		if(it != nil && rulesmod->raising(it.use) > 0){
 			downok = 1;
+			standok = 0;
+		}
 	}else if(f.cmd == Battle->MAGIC || f.cmd == Battle->PSYCHO){
 		ab := datamod->findability(st.cat, f.ability);
 		if(ab != nil && ab.target == "ally-down")
 			downok = 1;
+		if(battlemod->gives(st.cat, ab) != nil)
+			standok = 0;
 	}
 	for(j := 0; j < len st.units; j++){
 		v := st.units[j];
 		if(v == nil)
 			continue;
-		if(want == "enemy" && v.side != u.side && v.c.hp > 0)
+		if(want == "enemy" && v.side != u.side && v.c.hp > 0 &&
+			(f.cmd == Battle->ITEM || battlemod->reaches(st, i, f.ability, j)))
 			out = appendint(out, j);
 		if(want == "ally" && v.side == u.side &&
-			(v.c.hp > 0 || downok))
+			((v.c.hp > 0 && standok) || (v.c.hp <= 0 && downok)))
 			out = appendint(out, j);
 	}
 	return out;
@@ -243,24 +278,17 @@ runaction(f: ref State, a: ref Battle->Action): list of ref Battle->Event
 		return evs;
 	}
 	evs = battlemod->act(f.st, a);
-	limit := len(f.st.units) + 2;
-	for(n := 0; n < limit; n++){
-		i := battlemod->current(f.st);
-		if(i < 0 || battlemod->side(f.st, i) != Battle->ENEMY)
-			break;
-		evs = appendel(evs, battlemod->enemyact(f.st));
-		if(n == limit - 1)
-			f.message = "enemy turn limit";
-	}
-	if(battlemod->result(f.st) != Battle->ONGOING){
-		f.mode = OVER;
+	turnmode(f);
+	if(f.mode == OVER)
 		f.message = "battle over";
-	}else{
-		f.mode = COMMAND;
+	else{
 		f.ability = "";
 		f.item = "";
 		f.target = -1;
 		f.message = "";
+		for(cl := f.st.cat.combos; cl != nil; cl = tl cl)
+			if((hd cl).id == f.st.combo)
+				f.message = (hd cl).name + "!";
 	}
 	return evs;
 }
@@ -271,7 +299,7 @@ command(f: ref State, cmd: int): list of ref Battle->Event
 	evs: list of ref Battle->Event;
 	if(f == nil || f.st == nil)
 		return evs;
-	if(f.mode == OVER)
+	if(f.mode == OVER || f.mode == FOES)
 		return evs;
 	i := current(f);
 	if(i < 0 || battlemod->side(f.st, i) != Battle->PARTY){
@@ -314,6 +342,11 @@ ability(f: ref State, id: string): list of ref Battle->Event
 		f.message = "no such ability";
 		return evs;
 	}
+	short := lacks(f, id);
+	if(short != ""){
+		f.message = "not enough " + short + " for " + ab.name;
+		return evs;
+	}
 	f.ability = id;
 	if(ab.target == "self" || ab.target == "all-enemies" ||
 		ab.target == "all-allies"){
@@ -328,6 +361,11 @@ ability(f: ref State, id: string): list of ref Battle->Event
 	ts := targets(f);
 	if(ts != nil)
 		f.target = hd ts;
+	else if(battlemod->gives(f.st.cat, ab) != nil){
+		f.mode = ABILITY;
+		f.ability = "";
+		f.message = "no one is down";
+	}
 	return evs;
 }
 
@@ -348,6 +386,11 @@ item(f: ref State, id: string): list of ref Battle->Event
 	ts := targets(f);
 	if(ts != nil)
 		f.target = hd ts;
+	else if(rulesmod->raising(it.use) > 0){
+		f.mode = ITEM;
+		f.item = "";
+		f.message = "no one is down";
+	}
 	return evs;
 }
 
@@ -363,6 +406,9 @@ target(f: ref State, i: int): list of ref Battle->Event
 			ok = 1;
 	if(!ok){
 		f.message = "bad target";
+		if(i >= 0 && i < len f.st.units && f.st.units[i] != nil &&
+			f.st.units[i].c.hp > 0 && battlemod->covered(f.st, i))
+			f.message = "the front row is in the way";
 		return evs;
 	}
 	akind := f.cmd;

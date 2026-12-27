@@ -210,3 +210,36 @@ Feature: The renderer shows the right place, from the right seat
     And a house with a shop's, the inn's or the gate's door on it stands two storeys at least
     And next-door houses mostly differ, and where one stands over another its side wall rises above the lower roof
     # proves: Online_Resume/scripts/test_webgpu_modules.mjs :: town: its blocks are many houses, and no two neighbours need look alike
+
+  Scenario: The buried works are drawn as halls of alloy under cold lamps
+    Given a floor of the buried works
+    When the floor, or a fight on it, is built for the screen
+    Then its walls are alloy panels with rails, lit strips and dead screens, under pipe
+    And only the works' own cold lamps light it, and no torch burns there
+    And each lamp hangs by the wall it is set in
+    # proves: Online_Resume/scripts/test_webgpu_modules.mjs :: scene-mesh: the buried works are halls of alloy under cold lamps, with no torch burning
+
+  Scenario: Creatures are drawn as cel art over a painted world
+    Given any scene with the party, townsfolk or monsters in it
+    When it is drawn
+    Then every creature is lit in two flat tones with a hard edge between, and ringed in a dark ink line two scene pixels wide
+    And the ink shows only at the figure's edge, and fades into the fog with the figure
+    And walls, ground, trees and the rest of the scenery keep their own graded light and carry no ink
+    # proves: Online_Resume/scripts/test_webgpu_modules.mjs :: renderer: creatures are cel-shaded in two tones and ringed in ink; scenery is not
+
+  Scenario: A fight on the trail is fought under a moving sky
+    Given a fight on the trail
+    When the fight is built for the screen
+    Then the open plain reaches to the horizon behind the enemy line, under a sky of banded cloud
+    And the ground slides one way under the party while the clouds go the other way overhead, the near faster than the far
+    And the enemy line stands still, and no banner hangs over the open plain
+    And a fight under a roof keeps its back wall still
+    # proves: Online_Resume/scripts/test_webgpu_modules.mjs :: scene-mesh: a trail fight is fought under a moving sky, the ground one way and the clouds the other
+
+  Scenario: The lower pens are drawn as skin grown over alloy, lit by their vats
+    Given a floor with a sealed door to the lower pens, and the pens behind it
+    When the floor, the pens, or a fight in the pens is built for the screen
+    Then the door is an alloy frame on the back wall, its leaves grown shut, an amber seam down the middle
+    And the pens' walls are a veined skin over the old alloy, with the grates of empty pens and vats lit from within
+    And the vats' amber lights the pens and the fights in them, each lamp by its wall, and no torch burns there
+    # proves: Online_Resume/scripts/test_webgpu_modules.mjs :: scene-mesh: the lower pens are skin over alloy, lit by their vats, behind a sealed door

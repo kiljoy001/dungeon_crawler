@@ -34,6 +34,64 @@ Feature: The world below is made fresh, but it holds together
     # proves: dungeon_crawler/t/dungeon_test.b :: deep floors are machine metal
     # proves: dungeon_crawler/t/dungeon_test.b :: deep floors are darker
 
+  Scenario: Below the ash vault lie the buried works, which keep their own look
+    Given a party descending past the ash vault
+    When the party goes down into the fourth depth
+    Then it walks the buried works, an older people's halls
+    And the works are of their own pale alloy, not the deep floors' iron
+    And they keep their own cold light and their own dark, however deep they lie
+    # proves: dungeon_crawler/t/data_test.b :: the buried works are the fourth depth
+    # proves: dungeon_crawler/t/data_test.b :: the works are alloy
+    # proves: dungeon_crawler/t/dungeon_test.b :: the descent reaches the buried works
+    # proves: dungeon_crawler/t/dungeon_test.b :: the works keep their alloy
+    # proves: dungeon_crawler/t/dungeon_test.b :: the works keep their own light
+    # proves: dungeon_crawler/t/dungeon_test.b :: the works keep their own dark
+
+  Scenario: The ash warden keeps the door down, and the custodian ends the run
+    Given a party at the ash vault's last floor
+    When the party kills the ash warden
+    Then the run goes on, and the warden's room is the stair down
+    And only the custodian, at the bottom of the buried works, ends the run when it dies
+    # proves: dungeon_crawler/t/game_test.b :: the warden's death does not end the run
+    # proves: dungeon_crawler/t/game_test.b :: the warden's room is the stair down
+    # proves: dungeon_crawler/t/game_test.b :: run complete
+    # proves: dungeon_crawler/t/data_test.b :: the custodian keeps the works
+
+  Scenario: Below the first layer, a floor may keep a sealed door to the lower pens
+    Given a run's seed
+    When the party comes down to floors below the first layer
+    Then some of them keep one sealed door, on a room's back wall, and most keep none
+    And no floor keeps more than one
+    And the same seed keeps the same door on the same floor
+    And no floor of the first layer and no sanctum keeps one
+    And the door takes nothing else's place: the floor is otherwise as it would be without it
+    # proves: dungeon_crawler/t/dungeon_test.b :: some floors below the first layer keep a door to the pens
+    # proves: dungeon_crawler/t/dungeon_test.b :: most floors keep no door to the pens
+    # proves: dungeon_crawler/t/dungeon_test.b :: the pens door is on a back wall
+    # proves: dungeon_crawler/t/dungeon_test.b :: a floor keeps at most one door to the pens
+    # proves: dungeon_crawler/t/dungeon_test.b :: the pens door is the same for the same seed
+    # proves: dungeon_crawler/t/dungeon_test.b :: the first layer keeps no door to the pens
+    # proves: dungeon_crawler/t/dungeon_test.b :: no sanctum keeps a door to the pens
+    # proves: dungeon_crawler/t/dungeon_test.b :: the pens door moves nothing else
+
+  Scenario: The lower pens are a lost place, where the Pale Brood was bred
+    Given a party at a sealed door to the lower pens
+    When the party steps through it
+    Then it walks the lower pens, a place of their own, as deep as the floor they open from
+    And the pens breed only the Pale Brood
+    And the First Litter waits in every pens, reached from the way in, and once beaten stays beaten
+    And the way out of the pens leads back to the door the party came in by
+    # proves: dungeon_crawler/t/game_test.b :: the pens door opens on the lower pens
+    # proves: dungeon_crawler/t/game_test.b :: the pens are as deep as their floor
+    # proves: dungeon_crawler/t/game_test.b :: the pens breed only the Pale Brood
+    # proves: dungeon_crawler/t/game_test.b :: the first litter waits in the pens
+    # proves: dungeon_crawler/t/dungeon_test.b :: every pens keeps the first litter and one way out, both reached from the way in
+    # proves: dungeon_crawler/t/game_test.b :: the door is a way into a lost place
+    # proves: dungeon_crawler/t/game_test.b :: the pens' one way out is their door
+    # proves: dungeon_crawler/t/game_test.b :: the first litter stays beaten
+    # proves: dungeon_crawler/t/game_test.b :: the way out of the pens is their door
+    # proves: dungeon_crawler/t/data_test.b :: the Pale Brood are bred in the pens
+
   Scenario: The path in is short, and the way back winds with dead ends
     Given a party setting out toward the deep
     When the approach path is made
@@ -121,10 +179,10 @@ Feature: The world below is made fresh, but it holds together
 
   Scenario: The first town tale points to the floor where a lost prize sleeps
     Given a party newly arrived in town
-    When the party hears its first town tale
+    When the party talks to the townsperson nearest the stair and hears its first town tale
     Then the tale points to a lost prize and the floor where it sleeps
     # proves: dungeon_crawler/t/talk_test.b :: town first talk is a history hook
-    # proves: dungeon_crawler/t/talk_test.b :: offline townfolk encounter starts a rumor
+    # proves: dungeon_crawler/t/talk_test.b :: pressing talk by a townsperson starts a rumor
 
   Scenario: A wide stock of words varies the telling and stays steady for the same topic
     Given the stock of sayings, names, colours, and turns of phrase the world draws on
@@ -143,3 +201,17 @@ Feature: The world below is made fresh, but it holds together
     # proves: dungeon_crawler/t/spice_test.b :: hash draw stable
     # proves: dungeon_crawler/t/rumor_test.b :: assembled rumors vary beyond core templates
     # proves: dungeon_crawler/t/rumor_test.b :: fallback phrasing varies by topic
+
+  Scenario: The people of each run have names of their own
+    Given a player making a new party
+    When the run begins
+    Then its party, the founder and keepers of its town, and the missing on the board are given names made for that run
+    And a named monster on the same floor of another run is called something else
+    And changing a party member's name gives one nobody in the party has
+    But a run saved before names were made keeps the names it had
+    # proves: dungeon_crawler/t/spice_test.b :: few of 400 made names repeat
+    # proves: dungeon_crawler/t/history_test.b :: thirty towns have different founders
+    # proves: dungeon_crawler/t/rumor_test.b :: another run names it otherwise
+    # proves: dungeon_crawler/t/app_test.b :: no two of a party share a name
+    # proves: dungeon_crawler/t/app_test.b :: another party has other names
+    # proves: dungeon_crawler/t/history_test.b :: an older run keeps its names

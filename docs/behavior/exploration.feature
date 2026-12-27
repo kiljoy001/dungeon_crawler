@@ -17,6 +17,23 @@ Feature: Moving through the floors
     # proves: dungeon_crawler/t/explore_test.b :: wall blocks
     # proves: dungeon_crawler/t/explore_test.b :: out of bounds blocks
 
+  Scenario: Stepping sideways from the turn buttons
+    Given the party faces along a passage with open floor beside it
+    When the player taps a turn button twice, quickly
+    Then the party steps one square to that side and faces as it did before
+    And two slow taps, or taps of both buttons, only turn it
+    # proves: dungeon_crawler/t/app_test.b :: two quick taps sidestep, facing as before
+    # proves: dungeon_crawler/t/app_test.b :: two slow taps turn about
+    # proves: dungeon_crawler/t/app_test.b :: the left button sidesteps left
+
+  Scenario: What the party has seen is kept as the floor is
+    Given the party has walked part of a floor
+    When the cells it has seen are kept, for the map and the save
+    Then each seen row is as wide as the floor
+    And each seen cell is the floor's own cell, in its own place
+    # proves: dungeon_crawler/t/explore_test.b :: a seen row is as wide as its floor
+    # proves: dungeon_crawler/t/explore_test.b :: a seen cell is the floor's own cell
+
   Scenario: Doors are entered on purpose, not by walking past
     Given the party stands on the square in front of a shop or gate door
     When the party walks past the door or backs into it while facing away
@@ -110,6 +127,10 @@ Feature: Moving through the floors
     # proves: dungeon_crawler/t/explore_test.b :: lost fixed battle can be retried
     # proves: dungeon_crawler/t/explore_test.b :: won fixed battle is one-shot
     # proves: dungeon_crawler/t/explore_test.b :: turning on a feature is free
+    And the longer the quiet has lasted the likelier a meeting is, slowly at first, then quickly, then no further
+    # proves: dungeon_crawler/t/explore_test.b :: the chance never falls while the party walks
+    # proves: dungeon_crawler/t/explore_test.b :: the mean wait is the rate's
+    # proves: dungeon_crawler/t/explore_test.b :: a meeting soon after the last is rare
     # proves: dungeon_crawler/t/explore_test.b :: random encounter
     # proves: dungeon_crawler/t/explore_test.b :: encounter resets cooldown
 
@@ -142,7 +163,7 @@ Feature: Moving through the floors
     # proves: dungeon_crawler/t/explore_test.b :: stairs trigger
     # proves: dungeon_crawler/t/explore_test.b :: descend returns next walk
     # proves: dungeon_crawler/t/explore_test.b :: descended floor
-    # proves: dungeon_crawler/t/game_test.b :: no floor below the vault
+    # proves: dungeon_crawler/t/game_test.b :: no floor below the works
     # proves: dungeon_crawler/t/dungeon_test.b :: deep drop goes two floors down
 
   Scenario: A notice is read by standing at it
@@ -160,3 +181,13 @@ Feature: Moving through the floors
     # proves: dungeon_crawler/t/dungeon_test.b :: a notice can be reached
     # proves: dungeon_crawler/t/app_test.b :: the first floor has a notice
     # proves: dungeon_crawler/t/app_test.b :: standing at a notice reads the chronicle's notice
+
+  Scenario: What the party finds is read in a window over the view
+    Given the party exploring a floor
+    When a step finds something to read, such as a notice, a chest, a shrine, a trap or a sealed stair
+    Then a message window opens over the foot of the view with the whole text, and the text is kept in the log
+    And a tap, or the act or back key, closes it, one message at a time, and a held walking key does not
+    And a plain step opens no window
+    # proves: dungeon_crawler/t/app_test.b :: a notice opens the message window with its whole text
+    # proves: dungeon_crawler/t/app_test.b :: a tap closes the window and the party walks on
+    # proves: dungeon_crawler/t/app_test.b :: a plain step opens no window

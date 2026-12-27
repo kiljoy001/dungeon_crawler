@@ -60,8 +60,8 @@ init(nil: ref Draw->Context, nil: list of string)
 	ev = flow->target(f, 1);
 	t.assert(ev != nil, "attack events");
 	t.assert(st.units[1].c.hp < hp0, "attack resolved");
-	t.assert(flow->modeof(f) == flow->COMMAND || flow->modeof(f) == flow->OVER,
-		"attack returns control");
+	t.assert(flow->modeof(f) == flow->FOES || flow->modeof(f) == flow->OVER,
+		"attack hands the turn on");
 
 	# Magic spends the magic pool.
 	st = fight("arcwright", "ember-lance");
@@ -110,7 +110,7 @@ init(nil: ref Draw->Context, nil: list of string)
 
 	# Healing cannot target a downed ally; revive can.
 	rev := ref Rules->Item("revive-tonic", "Revive tonic", "", "revive", "", "", "",
-		0, 0, 0, 1, 0, 0, 0, 0, 0, 0, "common", 0, 0, 0);
+		0, 0, 0, 1, 0, 0, 0, 0, 0, 0, "common", 0, 0, 0, nil, "");
 	cat.items = rev :: cat.items;
 	st = fight2();
 	st.units[1].c.hp = 0;
@@ -124,9 +124,16 @@ init(nil: ref Draw->Context, nil: list of string)
 	ev = flow->command(f, Battle->ITEM);
 	ev = flow->item(f, "revive-tonic");
 	t.assert(hasint(flow->targets(f), 1), "revive includes downed ally");
+	t.assert(!hasint(flow->targets(f), 0), "revive leaves out those who stand");
 	ev = flow->target(f, 1);
 	t.assert(st.units[1].c.hp > 0, "revive raises ally");
 	t.asserteq(battle->bagcount(st.bag, "revive-tonic"), 0, "revive consumed");
+	st = fight2();
+	st.units[1].c.hp = 1;
+	f = flow->new(st);
+	flow->command(f, Battle->ITEM);
+	flow->item(f, "revive-tonic");
+	t.asserteq(flow->modeof(f), flow->ITEM, "a revive with no one down asks for no target");
 
 	# Each calling has its own kit: it sees its signature
 	# skills, never another calling's, however its stats grow.
@@ -218,6 +225,36 @@ init(nil: ref Draw->Context, nil: list of string)
 			Rules->Stats(30, 16, 26, 14, 14), "cleave"), "last-stand"),
 			"last-stand opens at willpower 26");
 	}
+
+	# A move that cannot be paid for stays on the list, and says why it
+	# cannot be used; it works again once the pool is back.
+	st = fight("arcwright", "ember-lance");
+	had := st.units[0].c.magic;
+	st.units[0].c.magic = 0;
+	f = flow->new(st);
+	flow->command(f, Battle->MAGIC);
+	t.assert(hasstr(flow->abilities(f), "ember-lance"), "a move not paid for is still listed");
+	t.assertseq(flow->lacks(f, "ember-lance"), "MP", "and says what is short");
+	t.assert(flow->ability(f, "ember-lance") == nil &&
+		flow->modeof(f) == Flow->ABILITY && f.message != "", "and is not used up to nothing");
+	st.units[0].c.magic = had;
+	flow->ability(f, "ember-lance");
+	t.asserteq(flow->modeof(f), Flow->TARGET, "it can be used once the pool is back");
+
+	# Foes act one turn at a time, and only when told to.
+	st = fight("warden", "cleave");
+	st.units[1].c.hp = 500;
+	f = flow->new(st);
+	hhp := st.units[0].c.hp;
+	flow->command(f, Battle->GUARD);
+	t.asserteq(flow->modeof(f), Flow->FOES, "a foe's turn waits to be taken");
+	t.asserteq(st.units[0].c.hp, hhp, "and no one is hurt before it is");
+	t.assert(flow->command(f, Battle->GUARD) == nil &&
+		flow->modeof(f) == Flow->FOES, "no command is taken on a foe's turn");
+	t.asserteq(flow->cancel(f), Flow->FOES, "nor is it called off");
+	t.assert(flow->foe(f) != nil, "the foe takes it");
+	t.asserteq(flow->modeof(f), Flow->COMMAND, "and the hero is next");
+	t.assert(flow->foe(f) == nil, "a foe has no turn on a hero's");
 
 	# Back cancels an unfinished command.
 	st = fight("warden", "cleave");

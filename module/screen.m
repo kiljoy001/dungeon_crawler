@@ -54,11 +54,12 @@ Screen: module
 	{
 		w, h: int;
 		header: Rect;
-		rows, callrect, namerect: array of Rect;
-		size, start: Rect;
+		slots, name: array of Rect;	# the four who go
+		cards: array of Rect;		# one per calling
+		start: Rect;
 	};
 
-	C_CALLING, C_NAME, C_SIZE, C_START: con iota;
+	C_SLOT, C_CARD, C_NAME, C_START: con iota;
 
 	CreateAction: adt
 	{
@@ -91,17 +92,18 @@ Screen: module
 	{
 		w, h: int;
 		header, title, body, prompt: Rect;
+		other: Rect;	# the second button, if there are two
 		rows: array of Rect;
 	};
 
 	TownLayout: adt
 	{
 		w, h: int;
-		header, art, stock, detail, buy, sell, rest, launch, retire: Rect;
+		header, art, stock, detail, buy, sell, retire: Rect;
 		rows: array of Rect;
 	};
 
-	T_SELECT, T_BUY, T_SELL, T_REST, T_SETOUT, T_LEAVE: con iota;
+	T_SELECT, T_BUY, T_SELL, T_LEAVE: con iota;
 
 	TownAction: adt
 	{
@@ -137,11 +139,20 @@ Screen: module
 			party: array of ref PartyMember, selected: int,
 			cat: ref Data->Catalog);
 	tapParty:	fn(l: ref PartyLayout, x, y: int): int;
+	# The party screen's field techniques: one button each under the
+	# pools, a row of up to four, and a line for what came of the last.
+	partyTechRects:	fn(l: ref PartyLayout, n: int): array of Rect;
+	drawPartyTechs:	fn(b: ref Draw9->Batch, l: ref PartyLayout,
+			labels: array of string, usable: array of int,
+			pending: int, msg: string);
+	tapPartyTech:	fn(l: ref PartyLayout, n, x, y: int): int;
 
-	createLayout:	fn(w, h, rows: int): ref CreateLayout;
+	createLayout:	fn(w, h: int): ref CreateLayout;
+	# party holds a calling's index for each slot; slot is the one a
+	# tapped calling will fill.
 	drawCreate:	fn(b: ref Draw9->Batch, l: ref CreateLayout,
-			cat: ref Data->Catalog, picks, pnames: array of int,
-			rows: int);
+		cat: ref Data->Catalog, party: array of int,
+		names: array of string, slot: int);
 	tapCreate:	fn(l: ref CreateLayout, x, y: int): ref CreateAction;
 
 	confirmLayout:	fn(w, h: int): ref ConfirmLayout;
@@ -153,19 +164,26 @@ Screen: module
 
 	levelLayout:	fn(w, h: int): ref LevelLayout;
 	drawLevel:	fn(b: ref Draw9->Batch, l: ref LevelLayout,
-			c: ref Rules->Character);
+			cat: ref Data->Catalog, c: ref Rules->Character);
 	tapLevel:	fn(l: ref LevelLayout, x, y: int): ref LevelAction;
 
-	endLayout:	fn(w, h, lines: int): ref EndLayout;
+	endLayout:	fn(w, h, lines, buttons: int): ref EndLayout;
 	drawEnd:	fn(b: ref Draw9->Batch, l: ref EndLayout,
-			title: string, lines: list of string);
+			title: string, lines, buttons: list of string);
+	# 1 the first button, 2 the second, 3 the words, 0 nothing.
 	tapEnd:		fn(l: ref EndLayout, x, y: int): int;
 
+	# Past TOWNROWS items the last row turns the page, TOWNROWS-1 to a page.
+	TOWNROWS: con 12;
 	townLayout:	fn(w, h, items: int): ref TownLayout;
+	# A shop: items is the list shown, the shop's stock to buy from or,
+	# when selling, what the party carries that has a price.
+	# left is how many of each row the shelf still holds (nil when selling).
 	drawTown:	fn(b: ref Draw9->Batch, l: ref TownLayout,
-			cat: ref Data->Catalog, bag: list of (string, int),
-			gold, selected, complete: int, msg: string);
-	tapTown:	fn(l: ref TownLayout, items, x, y: int): ref TownAction;
+			items: array of ref Rules->Item, left: array of int,
+			bag: list of (string, int),
+			gold, selected, complete, selling: int, msg: string);
+	tapTown:	fn(l: ref TownLayout, items, selected, x, y: int): ref TownAction;
 
 	battleLayout:	fn(w, h: int): ref BattleLayout;
 	drawBattle:	fn(b: ref Draw9->Batch, l: ref BattleLayout,

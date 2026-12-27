@@ -43,7 +43,14 @@ History: module
 		relics: list of ref Relic;
 		events: list of string;
 		sealers: list of ref Sealer;
+		made: int;	# its people's names are made, not the catalog's
 	};
+
+	# Added to the seed of a new run, whose people's names are then
+	# made from syllables.  It is above the bits the RNG keeps, so
+	# nothing else of the run moves for it.  A run saved before
+	# there were made names lacks it and keeps the names it had.
+	MADENAMES:	con big 1 << 32;
 
 	# Deterministic in the seed: same seed, same history.
 	generate:	fn(cat: ref Data->Catalog, seed: big): ref Chronicle;
@@ -76,6 +83,15 @@ History: module
 	# or an elven ward; some with what came of it written under
 	# them.  The same text every time it is read.
 	notice:	fn(ch: ref Chronicle, place: string, depth: int, k: int): string;
+
+	# What is on the n-th wall of a floor that has something posted,
+	# from nought.  The first STORYSIGNS tell one story of the
+	# floor's burden (data/spice.tab, signs.rust.1 and on), a sign
+	# each: four stories to a burden, one after another as the
+	# floors go down, its people named for the run.  Past them, or
+	# with no such stories, it is notice's.
+	STORYSIGNS:	con 4;
+	sign:	fn(cat: ref Data->Catalog, ch: ref Chronicle, place: string, depth, k, n: int): string;
 
 	# The town's trouble as a slug for the screen ("ash-well",
 	# "wolves", "burned-barn", "flood", "blue-lamps",

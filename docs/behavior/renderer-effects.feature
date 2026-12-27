@@ -69,6 +69,26 @@ Feature: Spells, hits, and places sound and look like themselves
     # proves: Online_Resume/scripts/test_webgpu_modules.mjs :: track change fades the old bus out at once
     # proves: Online_Resume/scripts/test_webgpu_modules.mjs :: new track starts a fresh bus
 
+  Scenario: A boss has its own song, and a final form
+    Given a fight against a boss
+    When the fight opens
+    Then the boss's song starts at once instead of the common battle song
+    And below half the boss's health its final form takes over and stays
+    # proves: Online_Resume/scripts/test_webgpu_modules.mjs :: nes-bgm: a boss has its own song, and a final form
+    # proves: Online_Resume/scripts/test_webgpu_modules.mjs :: battle: a foe's digit tells its row and whether it is a boss
+    # proves: Online_Resume/scripts/test_webgpu_modules.mjs :: the boss's song opens the fight at once
+    # proves: Online_Resume/scripts/test_webgpu_modules.mjs :: under half its health, the final form
+
+  Scenario: The songs come from the Mega Drive's own chips
+    Given a browser that can run code on its audio thread
+    When any of the game's songs plays
+    Then each sound is made by emulated YM2612 and SN76489 chips, sample for sample
+    And a busy game cannot make it stumble
+    But a browser that cannot do so plays the same song on the plain voices
+    # proves: Online_Resume/scripts/test_webgpu_modules.mjs :: md-chip: the YM2612 matches a reference emulator, sample for sample
+    # proves: Online_Resume/scripts/test_webgpu_modules.mjs :: md-driver: the songs come out of the chips, in tune and in level
+    # proves: Online_Resume/scripts/test_webgpu_modules.mjs :: nes-bgm: the songs go to the chips, or to the plain voices without them
+
   Scenario: The level-up chime rises once on the victory screen
     Given a fight has just been won and the victory screen arrives
     When the victory screen is shown for the first time

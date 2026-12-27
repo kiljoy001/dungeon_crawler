@@ -16,6 +16,8 @@ Data: module
 		ai, target, loot, text: string;
 		xp, gmin, gmax, boss: int;
 		shape: string;		# procedural creature family
+		back: int;		# fights from behind the front row
+		level: int;		# as grown
 	};
 
 	Encounter: adt
@@ -92,6 +94,15 @@ Data: module
 		outdoor: int;
 	};
 
+	# Skills of two or three heroes that meet and become one more blow.
+	Combo: adt
+	{
+		id, name: string;
+		parts: array of list of string;	# first forms that will do for each
+		target, effect, text: string;
+		power: int;		# hundredths of the parts' power together
+	};
+
 	Catalog: adt
 	{
 		abilities: list of ref Rules->Ability;
@@ -109,6 +120,7 @@ Data: module
 		affixes: list of ref Affix;
 		rarities: list of ref Rarity;
 		town: ref Town;
+		combos: list of ref Combo;
 	};
 
 	loadtext:	fn(abilities, effects, items, enemies: string): (ref Catalog, string);
@@ -123,6 +135,8 @@ Data: module
 	loadloottext:	fn(cat: ref Catalog, affixtext, raritytext: string):
 			(ref Catalog, string);
 	loadtowntext:	fn(cat: ref Catalog, towntext: string):
+			(ref Catalog, string);
+	loadcombotext:	fn(cat: ref Catalog, combotext: string):
 			(ref Catalog, string);
 	loaddir:	fn(dir: string): (ref Catalog, string);
 	# Whether a town record holds together: one E, R and G, a shop,

@@ -75,15 +75,15 @@ init(nil: ref Draw->Context, nil: list of string)
 		return;
 	}
 	t.assert(cat != nil, "catalog not nil");
-	t.asserteq(len cat.abilities, 28, "twenty-eight abilities");
-	t.asserteq(len cat.effects, 10, "ten effects");
-	t.asserteq(len cat.items, 34, "thirty-four items");
-	t.asserteq(len cat.enemies, 14, "fourteen enemies");
-	t.asserteq(len cat.floors, 7, "seven floors");
-	t.asserteq(len cat.encounters, 2, "two fixed encounters");
+	t.asserteq(len cat.abilities, 115, "a hundred and fifteen abilities");
+	t.asserteq(len cat.effects, 12, "twelve effects");
+	t.asserteq(len cat.items, 128, "every item is read");
+	t.asserteq(len cat.enemies, 23, "twenty-three enemies");
+	t.asserteq(len cat.floors, 9, "nine floors");
+	t.asserteq(len cat.encounters, 4, "four fixed encounters");
 	t.asserteq(len cat.callings, 5, "five callings");
 	t.assert(len cat.names >= 4, "at least four names");
-	t.asserteq(len cat.materials, 10, "ten materials");
+	t.asserteq(len cat.materials, 12, "twelve materials");
 	t.assert(data->findmaterial(cat, "stone") != nil, "find stone");
 	t.assert(data->findmaterial(cat, "plank") != nil, "find plank");
 	t.assert(data->findmaterial(cat, "metal") != nil, "find metal");
@@ -98,7 +98,36 @@ init(nil: ref Draw->Context, nil: list of string)
 	f2 := data->findfloor(cat, "ash-vault");
 	t.assert(f1 != nil && f2 != nil, "other floors");
 	t.assert(data->floorbydepth(cat, 2) == f1, "floor by depth");
-	t.assert(data->floorbydepth(cat, 4) == nil, "no fourth floor");
+	# Below the ash vault lie the buried works, the last depth:
+	# the old people's alloy, and the custodian at the bottom.
+	f3 := data->floorbydepth(cat, 4);
+	t.assert(f3 != nil && f3.id == "buried-works", "the buried works are the fourth depth");
+	if(f3 != nil){
+		t.assertseq(f3.material, "alloy", "the works are alloy");
+		t.assertseq(f3.boss, "custodian", "the custodian keeps the works");
+	}
+	t.assert(data->floorbydepth(cat, 5) == nil, "no fifth depth");
+	# The lower pens breed the Pale Brood and nothing else, and keep
+	# the First Litter for their fixed fight.
+	pens := data->findfloor(cat, "lower-pens");
+	brood := 0;
+	if(pens != nil){
+		for(el := pens.encounters; el != nil; el = tl el){
+			(eid, nil) := hd el;
+			case eid {
+			"pen-whelp" or "stitched-hound" or "vat-born" or "graft-mother" =>
+				brood++;
+			* =>
+				brood = -100;
+			}
+		}
+		fx := data->findencounter(cat, pens.fixedgroup);
+		t.assert(brood == 4 && fx != nil && fx.id == "first-litter" &&
+			data->findenemy(cat, "first-litter") != nil &&
+			pens.material == "brood",
+			"the Pale Brood are bred in the pens");
+	}else
+		t.assert(0, "the Pale Brood are bred in the pens");
 	if(f1 != nil && f2 != nil){
 		t.assertseq(f1.material, "plank", "cistern material");
 		t.assertseq(f2.material, "metal", "ash vault material");
@@ -114,7 +143,7 @@ init(nil: ref Draw->Context, nil: list of string)
 		t.asserteq(warden.stats.physical, 30, "warden physical");
 		t.asserteq(warden.stats.agility, 16, "warden agility");
 		t.assertseq(warden.ability, "cleave", "warden ability");
-		t.assertseq(hd warden.kit, "iron-shard", "warden kit weapon");
+		t.assertseq(hd warden.kit, "iron-sword", "warden kit weapon");
 	}
 	way := data->findcalling(cat, "wayfarer");
 	t.assert(way != nil, "find wayfarer");
@@ -324,6 +353,30 @@ init(nil: ref Draw->Context, nil: list of string)
 	towntext := townhead + "id=inline\n\tname=Inline\n"+
 		"\tmap=\"#######&#10;#E.S..#&#10;#.###.#&#10;#R...G#&#10;#######\"\n"+
 		townbody + "# end\n";
+	combocols := "schema=combo\n\tcol=id\n\tcol=name\n\tcol=first\n\tcol=second\n"+
+		"\tcol=third\n\tcol=power\n\tcol=target\n\tcol=effect\n\n";
+	badcombos := array[] of {
+		("id=x\n\tname=X\n\tfirst=cleave\n\tsecond=nothing\n\tpower=50\n\ttarget=one\n", "unknown ability"),
+		("id=x\n\tname=X\n\tfirst=cleave\n\tsecond=deep-cleave\n\tpower=50\n\ttarget=one\n", "not a first form"),
+		("id=x\n\tname=X\n\tfirst=cleave\n\tsecond=mend\n\tpower=50\n\ttarget=self\n", "bad target"),
+		("id=x\n\tname=X\n\tfirst=cleave\n\tsecond=mend\n\tpower=0\n\ttarget=one\n", "no power"),
+		("id=x\n\tname=X\n\tfirst=cleave\n\tpower=50\n\ttarget=one\n", "wants two parts"),
+		("id=x\n\tname=X\n\tfirst=cleave\n\tsecond=mend\n\tpower=5\n\ttarget=one\n\teffect=nope\n", "unknown effect"),
+		("id=mend\n\tname=X\n\tfirst=cleave\n\tsecond=mend\n\tpower=5\n\ttarget=one\n", "is an ability too"),
+	};
+	ncombo := len cat.combos;
+	t.assert(ncombo >= 13, "the combinations are read");
+	for(bi := 0; bi < len badcombos; bi++){
+		(btext, why) := badcombos[bi];
+		(nil, cberr) := data->loadcombotext(cat, combocols + btext + "# end\n");
+		found := 0;
+		for(ci := 0; ci + len why <= len cberr; ci++)
+			if(cberr[ci:ci + len why] == why)
+				found = 1;
+		t.assert(found, "a combination is refused: " + why);
+	}
+	t.asserteq(len cat.combos, ncombo, "a refused table changes nothing");
+
 	(tc, terr) := data->loadtowntext(cat, towntext);
 	t.assert(tc != nil && terr == nil, "town text loads");
 	if(tc != nil && tc.town != nil){

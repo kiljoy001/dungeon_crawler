@@ -10,62 +10,6 @@ include "data.m";
 
 materialimpl: Material;
 
-appendability(l: list of ref Rules->Ability, a: ref Rules->Ability): list of ref Rules->Ability
-{
-	if(l == nil)
-		return a :: nil;
-	return hd l :: appendability(tl l, a);
-}
-
-appenditem(l: list of ref Rules->Item, i: ref Rules->Item): list of ref Rules->Item
-{
-	if(l == nil)
-		return i :: nil;
-	return hd l :: appenditem(tl l, i);
-}
-
-appendeffect(l: list of ref Rules->Effect, e: ref Rules->Effect): list of ref Rules->Effect
-{
-	if(l == nil)
-		return e :: nil;
-	return hd l :: appendeffect(tl l, e);
-}
-
-appendenemy(l: list of ref Enemy, e: ref Enemy): list of ref Enemy
-{
-	if(l == nil)
-		return e :: nil;
-	return hd l :: appendenemy(tl l, e);
-}
-
-appendcalling(l: list of ref Calling, c: ref Calling): list of ref Calling
-{
-	if(l == nil)
-		return c :: nil;
-	return hd l :: appendcalling(tl l, c);
-}
-
-appendnpc(l: list of ref NPC, n: ref NPC): list of ref NPC
-{
-	if(l == nil)
-		return n :: nil;
-	return hd l :: appendnpc(tl l, n);
-}
-
-appendspice(l: list of ref Spice, r: ref Spice): list of ref Spice
-{
-	if(l == nil)
-		return r :: nil;
-	return hd l :: appendspice(tl l, r);
-}
-
-appendrumor(l: list of ref RumorTemplate, r: ref RumorTemplate): list of ref RumorTemplate
-{
-	if(l == nil)
-		return r :: nil;
-	return hd l :: appendrumor(tl l, r);
-}
-
 reverse(l: list of string): list of string
 {
 	out: list of string;
@@ -166,6 +110,14 @@ inits()
 		materialimpl = load Material Material->PATH;
 }
 
+backwards(l: list of ref Vtab->Entry): list of ref Vtab->Entry
+{
+	out: list of ref Vtab->Entry;
+	for(; l != nil; l = tl l)
+		out = hd l :: out;
+	return out;
+}
+
 shapeok(s: string): int
 {
 	case s {
@@ -201,6 +153,7 @@ parseeffect(e: ref Vtab->Entry): ref Rules->Effect
 	"ward" =>	kind = Rules->WARD;
 	"drain" =>	kind = Rules->DRAIN;
 	"backfire" =>	kind = Rules->BACKFIRE;
+	"give" =>	kind = Rules->GIVE;
 	}
 	return ref Rules->Effect(vtab->get(e, "id"), vtab->get(e, "name"),
 		kind, vtab->get(e, "stat"),
@@ -239,7 +192,8 @@ parseability(e: ref Vtab->Entry): ref Rules->Ability
 		parseint(vtab->get(e, "cost"), 0),
 		parseint(vtab->get(e, "accuracy"), 90),
 		parsereq(vtab->get(e, "requires")),
-		vtab->get(e, "owner"), vtab->get(e, "scope"));
+		vtab->get(e, "owner"), vtab->get(e, "scope"),
+		vtab->get(e, "prior"), vtab->get(e, "arm"));
 }
 
 parseitem(e: ref Vtab->Entry): ref Rules->Item
@@ -259,7 +213,8 @@ parseitem(e: ref Vtab->Entry): ref Rules->Item
 		parseint(vtab->get(e, "charisma"), 0),
 		parseint(vtab->get(e, "intelligence"), 0),
 		itemrarity(vtab->get(e, "rarity")), 0, 0,
-		parseint(vtab->get(e, "tier"), 0));
+		parseint(vtab->get(e, "tier"), 0),
+		parsereq(vtab->get(e, "requires")), vtab->get(e, "smoke"));
 }
 
 parselist(s: string): list of string
@@ -294,7 +249,8 @@ parseenemy(e: ref Vtab->Entry): ref Enemy
 		vtab->get(e, "ai"), vtab->get(e, "target"),
 		vtab->get(e, "loot"), vtab->get(e, "text"),
 		parseint(vtab->get(e, "xp"), 0), gmin, gmax,
-		parseint(vtab->get(e, "boss"), 0), shape);
+		parseint(vtab->get(e, "boss"), 0), shape,
+		vtab->get(e, "rank") == "back", 1);
 }
 
 
@@ -314,34 +270,6 @@ parserarity(e: ref Vtab->Entry): ref Rarity
 		parseint(vtab->get(e, "affixes"), 0),
 		parseint(vtab->get(e, "mult"), 100),
 		parsehex(vtab->get(e, "color"), 0));
-}
-
-appendloot(l: list of ref Affix, a: ref Affix): list of ref Affix
-{
-	if(l == nil)
-		return a :: nil;
-	return hd l :: appendloot(tl l, a);
-}
-
-appendrarity(l: list of ref Rarity, r: ref Rarity): list of ref Rarity
-{
-	if(l == nil)
-		return r :: nil;
-	return hd l :: appendrarity(tl l, r);
-}
-
-appendfloor(l: list of ref Floor, f: ref Floor): list of ref Floor
-{
-	if(l == nil)
-		return f :: nil;
-	return hd l :: appendfloor(tl l, f);
-}
-
-appendencounter(l: list of ref Encounter, e: ref Encounter): list of ref Encounter
-{
-	if(l == nil)
-		return e :: nil;
-	return hd l :: appendencounter(tl l, e);
 }
 
 parseweights(s: string): list of (string, int)
@@ -683,8 +611,8 @@ loadnpctext(cat: ref Catalog, npctext, rumorText: string): (ref Catalog, string)
 		cerr := requirecols(nt, "npcs", "id name voice where text");
 		if(cerr != nil)
 			return (nil, cerr);
-		for(el := nt.entries; el != nil; el = tl el)
-			cat.npcs = appendnpc(cat.npcs, parsenpc(hd el));
+		for(el := backwards(nt.entries); el != nil; el = tl el)
+			cat.npcs = parsenpc(hd el) :: cat.npcs;
 	}
 	if(len rumorText > 0){
 		rt := vtab->parse(rumorText);
@@ -693,10 +621,10 @@ loadnpctext(cat: ref Catalog, npctext, rumorText: string): (ref Catalog, string)
 		cerr := requirecols(rt, "rumors", "id kind truth text");
 		if(cerr != nil)
 			return (nil, cerr);
-		for(el := rt.entries; el != nil; el = tl el)
-			cat.rumors = appendrumor(cat.rumors, parserumor(hd el));
+		for(el := backwards(rt.entries); el != nil; el = tl el)
+			cat.rumors = parserumor(hd el) :: cat.rumors;
 	}
-	err := check(cat);
+	err := checked(cat);
 	if(err != nil)
 		return (nil, err);
 	return (cat, nil);
@@ -720,8 +648,8 @@ loadspicetext(cat: ref Catalog, spicetext: string): (ref Catalog, string)
 		cerr := requirecols(st, "spice", "id category text");
 		if(cerr != nil)
 			return (nil, cerr);
-		for(el := st.entries; el != nil; el = tl el)
-			cat.spice = appendspice(cat.spice, parsespice(hd el));
+		for(el := backwards(st.entries); el != nil; el = tl el)
+			cat.spice = parsespice(hd el) :: cat.spice;
 	}
 	return (cat, nil);
 }
@@ -743,7 +671,7 @@ loadmaterialtext(cat: ref Catalog, materialtext: string):
 	if(err != nil)
 		return (nil, err);
 	cat.materials = l;
-	err = check(cat);
+	err = checked(cat);
 	if(err != nil)
 		return (nil, err);
 	return (cat, nil);
@@ -763,8 +691,8 @@ loadloottext(cat: ref Catalog, affixtext, raritytext: string):
 			"id kind text stat delta scale weight");
 		if(cerr != nil)
 			return (nil, cerr);
-		for(el := at.entries; el != nil; el = tl el)
-			cat.affixes = appendloot(cat.affixes, parseaffix(hd el));
+		for(el := backwards(at.entries); el != nil; el = tl el)
+			cat.affixes = parseaffix(hd el) :: cat.affixes;
 	}
 	if(len raritytext > 0){
 		rt := vtab->parse(raritytext);
@@ -774,11 +702,10 @@ loadloottext(cat: ref Catalog, affixtext, raritytext: string):
 			"id weight affixes mult color text");
 		if(cerr != nil)
 			return (nil, cerr);
-		for(el := rt.entries; el != nil; el = tl el)
-			cat.rarities = appendrarity(cat.rarities,
-				parserarity(hd el));
+		for(el := backwards(rt.entries); el != nil; el = tl el)
+			cat.rarities = parserarity(hd el) :: cat.rarities;
 	}
-	err := check(cat);
+	err := checked(cat);
 	if(err != nil)
 		return (nil, err);
 	return (cat, nil);
@@ -892,6 +819,64 @@ loadtowntext(cat: ref Catalog, towntext: string): (ref Catalog, string)
 	return (cat, nil);
 }
 
+# Every part must name first forms the catalog has.
+loadcombotext(cat: ref Catalog, combotext: string): (ref Catalog, string)
+{
+	inits();
+	if(cat == nil)
+		return (nil, "nil catalog");
+	if(len combotext == 0)
+		return (cat, nil);
+	ct := vtab->parse(combotext);
+	if(ct == nil)
+		return (nil, "combos: no schema");
+	cerr := requirecols(ct, "combos", "id name first second power target");
+	if(cerr != nil)
+		return (nil, cerr);
+	seen: list of string;
+	out: list of ref Combo;
+	for(el := ct.entries; el != nil; el = tl el){
+		e := hd el;
+		c := ref Combo(vtab->get(e, "id"), vtab->get(e, "name"), nil,
+			vtab->get(e, "target"), vtab->get(e, "effect"),
+			vtab->get(e, "text"), parseint(vtab->get(e, "power"), 0));
+		derr := dupcheck(seen, c.id, "combo");
+		if(derr != nil)
+			return (nil, derr);
+		seen = c.id :: seen;
+		if(findability(cat, c.id) != nil)
+			return (nil, "combo "+c.id+": is an ability too");
+		if(c.target != "one" && c.target != "all-enemies" && c.target != "all-allies")
+			return (nil, "combo "+c.id+": bad target "+c.target);
+		if(c.power <= 0)
+			return (nil, "combo "+c.id+": no power");
+		if(c.effect != "" && findeffect(cat, c.effect) == nil)
+			return (nil, "combo "+c.id+": unknown effect "+c.effect);
+		first := parselist(vtab->get(e, "first"));
+		second := parselist(vtab->get(e, "second"));
+		third := parselist(vtab->get(e, "third"));
+		if(first == nil || second == nil)
+			return (nil, "combo "+c.id+": wants two parts");
+		if(third == nil)
+			c.parts = array[2] of { first, second };
+		else
+			c.parts = array[3] of { first, second, third };
+		for(i := 0; i < len c.parts; i++)
+			for(l := c.parts[i]; l != nil; l = tl l){
+				ab := findability(cat, hd l);
+				if(ab == nil)
+					return (nil, "combo "+c.id+": unknown ability "+hd l);
+				if(ab.prior != "")
+					return (nil, "combo "+c.id+": "+hd l+" is not a first form");
+			}
+		out = c :: out;
+	}
+	cat.combos = nil;
+	for(; out != nil; out = tl out)
+		cat.combos = hd out :: cat.combos;
+	return (cat, nil);
+}
+
 loadtext(abilitytext, effecttext, itemtext, enemytext: string): (ref Catalog, string)
 {
 	inits();
@@ -910,7 +895,7 @@ loadtextfull(abilitytext, effecttext, itemtext, enemytext, floortext,
 		return (nil, "cannot load Sys or Vtab");
 
 	cat := ref Catalog(nil, nil, nil, nil, nil, nil, nil, nil, nil, nil,
-		nil, nil, nil, nil, nil);
+		nil, nil, nil, nil, nil, nil);
 	at := vtab->parse(abilitytext);
 	et := vtab->parse(effecttext);
 	it := vtab->parse(itemtext);
@@ -945,14 +930,14 @@ loadtextfull(abilitytext, effecttext, itemtext, enemytext, floortext,
 	if(cerr != nil)
 		return (nil, cerr);
 
-	for(el := at.entries; el != nil; el = tl el)
-		cat.abilities = appendability(cat.abilities, parseability(hd el));
-	for(el = et.entries; el != nil; el = tl el)
-		cat.effects = appendeffect(cat.effects, parseeffect(hd el));
-	for(el = it.entries; el != nil; el = tl el)
-		cat.items = appenditem(cat.items, parseitem(hd el));
-	for(el = nt.entries; el != nil; el = tl el)
-		cat.enemies = appendenemy(cat.enemies, parseenemy(hd el));
+	for(el := backwards(at.entries); el != nil; el = tl el)
+		cat.abilities = parseability(hd el) :: cat.abilities;
+	for(el = backwards(et.entries); el != nil; el = tl el)
+		cat.effects = parseeffect(hd el) :: cat.effects;
+	for(el = backwards(it.entries); el != nil; el = tl el)
+		cat.items = parseitem(hd el) :: cat.items;
+	for(el = backwards(nt.entries); el != nil; el = tl el)
+		cat.enemies = parseenemy(hd el) :: cat.enemies;
 
 	if(len floortext > 0){
 		ft := vtab->parse(floortext);
@@ -961,8 +946,8 @@ loadtextfull(abilitytext, effecttext, itemtext, enemytext, floortext,
 		cerr = requirecols(ft, "floors", "id name");
 		if(cerr != nil)
 			return (nil, cerr);
-		for(el = ft.entries; el != nil; el = tl el)
-			cat.floors = appendfloor(cat.floors, parsefloor(hd el));
+		for(el = backwards(ft.entries); el != nil; el = tl el)
+			cat.floors = parsefloor(hd el) :: cat.floors;
 	}
 	if(len encountertext > 0){
 		xt := vtab->parse(encountertext);
@@ -971,8 +956,8 @@ loadtextfull(abilitytext, effecttext, itemtext, enemytext, floortext,
 		cerr = requirecols(xt, "encounters", "id name");
 		if(cerr != nil)
 			return (nil, cerr);
-		for(el = xt.entries; el != nil; el = tl el)
-			cat.encounters = appendencounter(cat.encounters, parseencounter(hd el));
+		for(el = backwards(xt.entries); el != nil; el = tl el)
+			cat.encounters = parseencounter(hd el) :: cat.encounters;
 	}
 	if(len callingtext > 0){
 		ct := vtab->parse(callingtext);
@@ -985,8 +970,8 @@ loadtextfull(abilitytext, effecttext, itemtext, enemytext, floortext,
 		cerr = validatecallings(ct);
 		if(cerr != nil)
 			return (nil, cerr);
-		for(el = ct.entries; el != nil; el = tl el)
-			cat.callings = appendcalling(cat.callings, parsecalling(hd el));
+		for(el = backwards(ct.entries); el != nil; el = tl el)
+			cat.callings = parsecalling(hd el) :: cat.callings;
 	}
 	if(len nametext > 0){
 		nt2 := vtab->parse(nametext);
@@ -1001,7 +986,7 @@ loadtextfull(abilitytext, effecttext, itemtext, enemytext, floortext,
 		cat.names = reversenames(cat.names);
 	}
 
-	err := check(cat);
+	err := checked(cat);
 	if(err != nil)
 		return (nil, err);
 	return (cat, nil);
@@ -1013,15 +998,20 @@ readfile(path: string): (string, string)
 	fd := sys->open(path, Sys->OREAD);
 	if(fd == nil)
 		return (nil, path+": "+sys->sprint("%r"));
-	buf := array[1048576] of byte;
+	buf := array[16384] of byte;
 	n := 0;
 	for(;;){
 		m := sys->read(fd, buf[n:], len buf - n);
 		if(m <= 0)
 			break;
 		n += m;
-		if(n == len buf)
+		if(n >= 1048576)
 			return (nil, path+": too large");
+		if(n == len buf){
+			more := array[2 * n] of byte;
+			more[0:] = buf;
+			buf = more;
+		}
 	}
 	return (string buf[0:n], nil);
 }
@@ -1061,26 +1051,44 @@ loaddir(dir: string): (ref Catalog, string)
 	if(spce != nil) return (nil, spce);
 	(twn, twne) := readfile(d+"town.tab");
 	if(twne != nil) return (nil, twne);
+	(cmb, cmbe) := readfile(d+"combos.tab");
+	if(cmbe != nil) return (nil, cmbe);
+	# The catalog is checked once, when all of it is in.
+	whole = 1;
 	(cat, err) := loadtextfull(ab, ef, it, en, fl, xc, cl, nm);
+	whole = 0;
 	if(err != nil)
 		return (nil, err);
 	cat2: ref Catalog;
+	whole = 1;
 	(cat2, err) = loadnpctext(cat, npc, rum);
+	whole = 0;
 	if(err != nil)
 		return (nil, err);
 	cat3: ref Catalog;
+	whole = 1;
 	(cat3, err) = loadmaterialtext(cat2, mat);
+	whole = 0;
 	if(err != nil)
 		return (nil, err);
 	cat4: ref Catalog;
+	whole = 1;
 	(cat4, err) = loadloottext(cat3, afx, rar);
+	whole = 0;
 	if(err != nil)
 		return (nil, err);
 	cat5: ref Catalog;
 	(cat5, err) = loadspicetext(cat4, spc);
 	if(err != nil)
 		return (nil, err);
-	return loadtowntext(cat5, twn);
+	cat6: ref Catalog;
+	(cat6, err) = loadtowntext(cat5, twn);
+	if(err != nil)
+		return (nil, err);
+	err = check(cat6);
+	if(err != nil)
+		return (nil, err);
+	return loadcombotext(cat6, cmb);
 }
 
 dupcheck(seen: list of string, id, kind: string): string
@@ -1089,6 +1097,16 @@ dupcheck(seen: list of string, id, kind: string): string
 		if(hd seen == id)
 			return "duplicate "+kind+" id "+id;
 	return nil;
+}
+
+# Set while loaddir has more to load, and will check it all.
+whole: int;
+
+checked(cat: ref Catalog): string
+{
+	if(whole)
+		return nil;
+	return check(cat);
 }
 
 check(cat: ref Catalog): string
@@ -1111,6 +1129,8 @@ check(cat: ref Catalog): string
 		if(a.scope != "" && a.scope != "battle" &&
 			a.scope != "explore" && a.scope != "both")
 			return "ability "+a.id+": unknown scope "+a.scope;
+		if(a.prior != "" && (a.prior == a.id || findability(cat, a.prior) == nil))
+			return "ability "+a.id+": unknown prior "+a.prior;
 		if(a.owner != ""){
 			found := 0;
 			for(cl := cat.callings; cl != nil; cl = tl cl)

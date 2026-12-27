@@ -6,6 +6,13 @@ MOD:	con big 4294967296;
 MULT:	con big 1664525;
 INC:	con big 1013904223;
 
+min(a, b: int): int
+{
+	if(a < b)
+		return a;
+	return b;
+}
+
 max(a, b: int): int
 {
 	if(a > b)
@@ -20,9 +27,9 @@ newcharacter(name, calling: string, s: Stats, innate: string): ref Character
 	hp := maxhp(s);
 	mp := maxmagic(s);
 	pp := maxpsycho(s);
-	return ref Character(name, calling, s, Stats(0, 0, 0, 0, 0),
+	return ref Character(name, calling, s, Stats(0, 0, 0, 0, 0), 0,
 		1, 0, 0, hp, mp, pp,
-		"", "", "", "", "", "", "", "", nil, 0, innate);
+		"", "", "", "", "", "", "", "", nil, 0, innate, HARDY);
 }
 
 statindex(name: string): int
@@ -72,7 +79,7 @@ clamp(v, lo, hi: int): int
 
 clampstat(v: int): int
 {
-	return clamp(v, 1, 99);
+	return clamp(v, 1, STATMAX);
 }
 
 # ---- derived values -----------------------------------------------
@@ -98,13 +105,11 @@ maxpsycho(s: Stats): int
 	return max(1, (wil * cha + 4) / 8);
 }
 
+# Quick on the feet, and a little by quick wits: agility, with a fifth
+# part of it from the stat psycho runs on.
 speed(s: Stats): int
 {
-	phy := clampstat(s.physical);
-	agi := clampstat(s.agility);
-	wil := clampstat(s.willpower);
-	intel := clampstat(s.intelligence);
-	return max(1, ((5*agi + phy) * (10*wil + 3*intel) + 150) / 300);
+	return 5*clampstat(s.agility) + clampstat(s.charisma);
 }
 
 guile(s: Stats): int
@@ -162,7 +167,7 @@ permanent_stat(c: ref Character, i: int): int
 {
 	if(c == nil)
 		return 1;
-	return clamp(getstat(c.stats, i) + getstat(c.bonus, i), 1, 99);
+	return clamp(getstat(c.stats, i) + getstat(c.bonus, i), 1, STATMAX);
 }
 
 effective_stat(c: ref Character, i: int): int
@@ -175,7 +180,7 @@ effective_stat(c: ref Character, i: int): int
 		if(e.kind == STAT && e.stat == i)
 			v += e.delta;
 	}
-	return clamp(v, 1, 99);
+	return clamp(v, 1, STATMAX);
 }
 
 charmaxhp(c: ref Character): int
@@ -183,6 +188,9 @@ charmaxhp(c: ref Character): int
 	if(c == nil)
 		return 1;
 	cap := maxhp(permanentstats(c));
+	# Each level gained hardens a hero by a part of their physical.
+	if(c.level > 1)
+		cap += (c.level - 1) * permanent_stat(c, PHY) * c.hardy / 100;
 	# A maim cuts the cap itself while it lasts.
 	for(el := c.effects; el != nil; el = tl el)
 		if((hd el).id == "maimed")
@@ -285,7 +293,7 @@ tickeffects(c: ref Character): int
 	return total;
 }
 
-backlash(c: ref Character): int
+backlash(c: ref Character, whole: int): int
 {
 	total := 0;
 	if(c == nil)
@@ -293,9 +301,20 @@ backlash(c: ref Character): int
 	for(el := c.effects; el != nil; el = tl el){
 		a := hd el;
 		if(a.kind == BACKFIRE)
-			total += a.magnitude;
+			total += max(1, whole * a.magnitude / 10000);
 	}
 	return total;
+}
+
+BACKLASHMIN:	con 1000;	# hundredths of a percent
+BACKLASHMAX:	con 6000;
+
+backlashshare(e: ref Effect, caster, target: ref Character): int
+{
+	if(e == nil || caster == nil || target == nil)
+		return 0;
+	return clamp(e.magnitude * (100 + target.level - caster.level),
+		BACKLASHMIN, BACKLASHMAX);
 }
 
 expireeffects(c: ref Character)
@@ -368,6 +387,67 @@ classmatch(owner, calling: string): int
 	return 1;
 }
 
+# Judged by the stats a hero was born with and has trained, not by
+# what gear lends: gear does not open the way to more gear.
+unfit(c: ref Character, it: ref Item): string
+{
+	if(c == nil || it == nil)
+		return "";
+	for(l := it.requires; l != nil; l = tl l){
+		(name, n) := hd l;
+		if(getstat(c.stats, statindex(name)) < n)
+			return "needs " + name + " " + string n;
+	}
+	return "";
+}
+
+firstform(all: list of ref Ability, a: ref Ability): ref Ability
+{
+	for(n := 0; a != nil && a.prior != "" && n < 9; n++){
+		p: ref Ability;
+		for(l := all; l != nil; l = tl l)
+			if((hd l).id == a.prior)
+				p = hd l;
+		if(p == nil)
+			break;
+		a = p;
+	}
+	return a;
+}
+
+nextform(all: list of ref Ability, a: ref Ability): ref Ability
+{
+	for(; a != nil && all != nil; all = tl all)
+		if((hd all).prior == a.id)
+			return hd all;
+	return nil;
+}
+
+outgrown(all: list of ref Ability, c: ref Character, a: ref Ability): int
+{
+	n := nextform(all, a);
+	return n != nil && canuse(c, n);
+}
+
+nextskill(all: list of ref Ability, c: ref Character, stat: int): (string, int)
+{
+	name := "";
+	at := 0;
+	if(c == nil)
+		return (name, at);
+	for(; all != nil; all = tl all){
+		a := hd all;
+		if(a.owner == "" || !classmatch(a.owner, c.calling))
+			continue;
+		for(l := a.requires; l != nil; l = tl l){
+			(s, n) := hd l;
+			if(statindex(s) == stat && n > effective_stat(c, stat) && (at == 0 || n < at))
+				(name, at) = (a.name, n);
+		}
+	}
+	return (name, at);
+}
+
 canuse(c: ref Character, a: ref Ability): int
 {
 	if(c == nil || a == nil)
@@ -410,7 +490,11 @@ defence(target: ref Character, class: string): int
 
 rawdamage(actor: ref Character, target: ref Character, a: ref Ability): int
 {
-	return max(1, attackpower(actor, a) - defence(target, a.class));
+	d := attackpower(actor, a) - defence(target, a.class);
+	# What is worn turns a physical blow, but never more than half of it.
+	if(a.class == "physical" && target != nil && d > 1)
+		d -= min(target.shield, d / 2);
+	return max(1, d);
 }
 
 attackaccuracy(actor: ref Character, target: ref Character, a: ref Ability): int
@@ -429,6 +513,59 @@ attackaccuracy(actor: ref Character, target: ref Character, a: ref Ability): int
 		base += effective_stat(actor, CHA)/2 - effective_stat(target, WIL)/2;
 	}
 	return clamp(base, 20, 98);
+}
+
+# The stat behind a heal's own: charisma, which psycho is struck with,
+# or willpower for a heal that is itself of charisma.
+healsupport(c: ref Character, a: ref Ability): int
+{
+	if(statindex(a.stat) == CHA)
+		return effective_stat(c, WIL);
+	return effective_stat(c, CHA);
+}
+
+healamount(c, target: ref Character, a: ref Ability): int
+{
+	if(c == nil || target == nil || a == nil)
+		return 0;
+	n := attackpower(c, a) + healsupport(c, a) * 15 / 100;
+	share := n * 2 / 3;
+	if(a.target == "all-allies")
+		share = n / 3;
+	return max(1, max(n, charmaxhp(target) * share / 100));
+}
+
+# As critchance: 35 in a hundred of the heal's own stat and 15 of the
+# one behind it.
+healcrit(c: ref Character, a: ref Ability): int
+{
+	if(c == nil || a == nil)
+		return 0;
+	ch := healsupport(c, a) * 15;
+	i := statindex(a.stat);
+	if(i >= 0)
+		ch += effective_stat(c, i) * 35;
+	ch = 3 + ch / 100;
+	if(classmatch("mender", c.calling))
+		ch += 8;
+	return min(ch, 50);
+}
+
+giveamount(c, target: ref Character, e: ref Effect): int
+{
+	if(c == nil || target == nil || e == nil || e.kind != GIVE || c.hp < 2)
+		return 0;
+	n := max(1, c.hp * e.magnitude / 100);
+	return min(min(n, c.hp - 1), max(1, charmaxhp(target) / 2));
+}
+
+raising(itemuse: string): int
+{
+	if(itemuse == "revive")
+		return 25;
+	if(len itemuse <= 7 || itemuse[0:7] != "revive:")
+		return 0;
+	return clamp(int itemuse[7:], 1, 100);
 }
 
 critchance(c: ref Character, class: string): int
@@ -472,6 +609,14 @@ attackdamage(actor: ref Character, target: ref Character, a: ref Ability,
 attackdamagecrit(actor: ref Character, target: ref Character, a: ref Ability,
 	rng: ref Rng->State): (int, int)
 {
+	return attackdamagewith(actor, target, a, rng, 0, 0);
+}
+
+# As attackdamagecrit, with a weapon that crits more often by more in a
+# hundred and, if mult is not 0, for that many hundredths of the blow.
+attackdamagewith(actor: ref Character, target: ref Character, a: ref Ability,
+	rng: ref Rng->State, more, mult: int): (int, int)
+{
 	raw := rawdamage(actor, target, a);
 	variance := 100;
 	if(rng != nil){
@@ -496,16 +641,19 @@ attackdamagecrit(actor: ref Character, target: ref Character, a: ref Ability,
 		# sequence stays stable.  Wayfarers crit hardest.
 		rng.s = (MULT * rng.s + INC) % MOD;
 		croll := int ((rng.s >> 1) % big 100);
-		if(croll < critchance(actor, a.class)){
+		if(croll < critchance(actor, a.class) + more){
 			iscrit = 1;
 			# The crit multiplier is 1.5, or 1.75 in the
 			# hands of the calling whose school it is.
-			mult := 150;
-			if(actor != nil &&
+			if(mult != 0)
+				;
+			else if(actor != nil &&
 				((a.class == "physical" && classmatch("wayfarer", actor.calling)) ||
 				(a.class == "magic" && classmatch("arcwright", actor.calling)) ||
 				(a.class == "psycho" && classmatch("cantor", actor.calling))))
 				mult = 175;
+			else
+				mult = 150;
 			dmg = max(1, dmg * mult / 100);
 		}
 	}
@@ -532,12 +680,16 @@ gainxp(c: ref Character, amount: int): int
 		amount = 0;
 	c.xp += amount;
 	levels := 0;
-	while(c.level < 10 && c.xp >= xptonext(c.level)){
+	oldhp := charmaxhp(c);
+	while(c.level < MAXLEVEL && c.xp >= xptonext(c.level)){
 		c.xp -= xptonext(c.level);
 		c.level++;
 		c.points += 2;
 		levels++;
 	}
+	# The fallen gain it when they are raised.
+	if(c.hp > 0)
+		c.hp += charmaxhp(c) - oldhp;
 	return levels;
 }
 
@@ -549,15 +701,15 @@ spendpoint(c: ref Character, stat: int): int
 		return 0;
 	case stat {
 	PHY =>
-		if(c.stats.physical >= 40) return 0;
+		if(c.stats.physical >= TRAINMAX) return 0;
 	AGI =>
-		if(c.stats.agility >= 40) return 0;
+		if(c.stats.agility >= TRAINMAX) return 0;
 	WIL =>
-		if(c.stats.willpower >= 40) return 0;
+		if(c.stats.willpower >= TRAINMAX) return 0;
 	CHA =>
-		if(c.stats.charisma >= 40) return 0;
+		if(c.stats.charisma >= TRAINMAX) return 0;
 	INT =>
-		if(c.stats.intelligence >= 40) return 0;
+		if(c.stats.intelligence >= TRAINMAX) return 0;
 	}
 	oldhp := charmaxhp(c);
 	oldmp := charmaxmagic(c);
@@ -570,7 +722,9 @@ spendpoint(c: ref Character, stat: int): int
 	INT =>	c.stats.intelligence++;
 	}
 	c.points--;
-	c.hp += charmaxhp(c) - oldhp;
+	# A point spent on the fallen does not raise them.
+	if(c.hp > 0)
+		c.hp += charmaxhp(c) - oldhp;
 	c.magic += charmaxmagic(c) - oldmp;
 	c.psycho += charmaxpsycho(c) - oldpp;
 	clampcurrent(c);

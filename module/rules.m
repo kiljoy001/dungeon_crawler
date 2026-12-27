@@ -9,7 +9,7 @@ Rules: module
 	STATS: con 5;
 
 	# Effect kinds.
-	STAT, DOT, SKIP, WARD, DRAIN, BACKFIRE: con iota;
+	STAT, DOT, SKIP, WARD, DRAIN, BACKFIRE, GIVE: con iota;
 
 	Stats: adt
 	{
@@ -45,6 +45,8 @@ Rules: module
 		physical, agility, willpower, charisma, intelligence: int;
 		rarity: string;
 		generated, ilevel, tier: int;
+		requires: list of (string, int);	# trained stats it takes to wear
+		smoke: string;	# what a censer does: of sear, poison and magic, or ""
 	};
 
 	Ability: adt
@@ -53,13 +55,20 @@ Rules: module
 		power, scale, cost, accuracy: int;
 		requires: list of (string, int);
 		owner, scope: string;	# calling restriction; battle/explore/both
+		prior: string;		# the skill this one is a stronger form of
+		arm: string;		# the kind of weapon it is struck with, or ""
 	};
+
+	MAXLEVEL: con 100;
+	TRAINMAX: con 99;	# as far as points can raise a stat
+	STATMAX: con 150;	# and as far as gear and effects can
 
 	Character: adt
 	{
 		name, calling: string;
 		stats: Stats;		# base
 		bonus: Stats;		# equipment
+		shield: int;		# equipment's defence against physical blows
 		level, xp, points: int;
 		hp, magic, psycho: int;	# current pools
 		weapon, armor, charm: string;
@@ -67,7 +76,10 @@ Rules: module
 		effects: list of ref Applied;
 		guarding: int;
 		innate: string;
+		hardy: int;		# health a level gained, in hundredths of physical
 	};
+
+	HARDY: con 10;		# a hero's
 
 	newcharacter:	fn(name, calling: string, s: Stats, innate: string): ref Character;
 
@@ -100,7 +112,11 @@ Rules: module
 
 	addeffect:	fn(c: ref Character, e: ref Effect);
 	tickeffects:	fn(c: ref Character): int;	# DOT damage this turn
-	backlash:	fn(c: ref Character): int;	# act-and-pay damage owed
+	backlash:	fn(c: ref Character, whole: int): int;	# act-and-pay damage owed
+	# What a backfire laid by one on another takes at each act, in hundredths
+	# of a percent of the whole health: the effect's percent, and a hundredth
+	# part of that more for each level the target has over the caster.
+	backlashshare:	fn(e: ref Effect, caster, target: ref Character): int;
 	expireeffects:	fn(c: ref Character);		# at end of turn
 	cleareffects:	fn(c: ref Character);
 	haseffect:	fn(c: ref Character, id: string): int;
@@ -112,9 +128,32 @@ Rules: module
 
 	attackpower:	fn(actor: ref Character, a: ref Ability): int;
 	defence:	fn(target: ref Character, class: string): int;
+	# "" if c is trained enough to wear it, or what it takes.
+	# The first form of a skill's line; whether c has a stronger form
+	# of it; the form after it; and the next skill training a stat will
+	# bring, with the number it takes ("" when there is none).
+	firstform:	fn(all: list of ref Ability, a: ref Ability): ref Ability;
+	outgrown:	fn(all: list of ref Ability, c: ref Character, a: ref Ability): int;
+	nextform:	fn(all: list of ref Ability, a: ref Ability): ref Ability;
+	nextskill:	fn(all: list of ref Ability, c: ref Character, stat: int): (string, int);
+	# A heal is a share of the target's health that grows with the
+	# healer's stat; healcrit is its chance in a hundred to be half
+	# as much again.
+	healamount:	fn(c, target: ref Character, a: ref Ability): int;
+	healcrit:	fn(c: ref Character, a: ref Ability): int;
+	# What a hero hands a fallen one of their own health: the effect's
+	# magnitude in a hundred of what they have, never the last of it nor
+	# more than half of what the other can hold.  0 if there is none to give.
+	giveamount:	fn(c, target: ref Character, e: ref Effect): int;
+	# How much of a fallen hero's health an item's use brings back, in a
+	# hundred ("revive" is 25, "revive:60" is 60), or 0 if it raises no one.
+	raising:	fn(itemuse: string): int;
+	unfit:	fn(c: ref Character, it: ref Item): string;
 	rawdamage:	fn(actor: ref Character, target: ref Character, a: ref Ability): int;
 	attackaccuracy:	fn(actor: ref Character, target: ref Character, a: ref Ability): int;
 	critchance:	fn(c: ref Character, class: string): int;
+	attackdamagewith:	fn(actor: ref Character, target: ref Character, a: ref Ability,
+		rng: ref Rng->State, more, mult: int): (int, int);
 	attackdamagecrit:	fn(actor: ref Character, target: ref Character, a: ref Ability,
 		rng: ref Rng->State): (int, int);
 	attackdamage:	fn(actor: ref Character, target: ref Character, a: ref Ability,

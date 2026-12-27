@@ -75,12 +75,19 @@ init(nil: ref Draw->Context, nil: list of string)
 	l: ref Layout;
 
 	checkExplore(t, 1024, 600, 11, 7);
+	checkExplore(t, 1400, 600, 11, 7);
 	checkExplore(t, 600, 1024, 11, 7);
 	checkExplore(t, 800, 500, 11, 7);
 
 	checkTitle(t, 1024, 600);
 	checkTitle(t, 600, 1024);
 	checkTitle(t, 800, 500);
+
+	# A wider screen gives all it adds to the view.
+	narrow := ui->exploreLayout(1024, 600, 11, 7);
+	wide := ui->exploreLayout(1400, 600, 11, 7);
+	t.asserteq(wide.view.w - narrow.view.w, 1400 - 1024, "a wider screen is a wider view");
+	t.asserteq(wide.panel.w, narrow.panel.w, "and the panel keeps its size");
 
 	# Explore taps report intent; Game owns the state change.
 	l = ui->exploreLayout(1024, 600, 11, 7);
@@ -248,6 +255,16 @@ checkExplore(t: ref T, w, h, cols, rows: int)
 	t.asserteq(overlap(l.bag, l.log), 0, "bag/log");
 	t.asserteq(overlap(l.log, l.recall), 0, "log/recall");
 	t.asserteq(overlap(l.recall, l.menu), 0, "recall/menu");
+	if(w >= 1024 && h == 600){
+		t.assert(l.view.w*100/w >= 68, "the view takes most of the screen");
+		# On a phone this is all shrunk to half: the words are twice size.
+		t.assert(l.dpad[3].w >= 6*12 + 8 && l.dpad[1].w >= 6*12 + 8,
+			"the turn buttons fit their words at twice the size");
+		t.assert(l.party.w >= 5*12 + 4 && l.recall.w >= 6*12 + 4 &&
+			l.menu.w >= 4*12 + 4, "the bottom row fits its words at twice the size");
+		t.assert(l.dpad[1].x + l.dpad[1].w <= l.panel.x + l.panel.w,
+			"the pad keeps to its panel");
+	}
 }
 
 checkMenu(t: ref T, w, h: int)

@@ -40,6 +40,8 @@ Game: module
 	move:	fn(g: ref State, dx, dy: int): ref Explore->Step;
 	movefwd:	fn(g: ref State): ref Explore->Step;
 	moveback:	fn(g: ref State): ref Explore->Step;
+	# a step to the left (d < 0) or right, facing the same way
+	strafe:	fn(g: ref State, d: int): ref Explore->Step;
 	turn:	fn(g: ref State, d: int): int;
 	descend:	fn(g: ref State): string;
 	deepdrop:	fn(g: ref State): string;
@@ -55,11 +57,35 @@ Game: module
 	shoptrade:	fn(cat: ref Data->Catalog, item: string): string;
 	enterinterior:	fn(g: ref State, kind: string): string;
 	leaveinterior:	fn(g: ref State): string;
+	enterpens:	fn(g: ref State): string;
+	pensfloor:	fn(cat: ref Data->Catalog, outer: ref Explore->Floor): ref Explore->Floor;
+	dungeonfloor:	fn(cat: ref Data->Catalog, id: string, trailseed, plv, ow, oh: int): ref Explore->Floor;
+	addpensdoor:	fn(m: string, w, h, fseed, bdepth, isboss: int): string;
 	expedition:	fn(g: ref State): string;
 	returnTrail:	fn(g: ref State, complete: int): string;
 	entertown:	fn(g: ref State): string;
 	rest:	fn(g: ref State): string;
 	recallskill:	fn(g: ref State): string;
+	# Shops' shelves: what a trade sets out when it restocks, what is
+	# left now, and a purchase that takes one from the shelf.  The
+	# shelves restock when the party comes back to town from below.
+	# Deeper shops carry better gear; each shelf's count is rolled in a
+	# range at every restock.
+	shopdepth:	fn(g: ref State): int;
+	besttier:	fn(depth: int): int;
+	stocks:	fn(g: ref State, trade: string, it: ref Rules->Item): int;
+	shelfrange:	fn(trade: string, it: ref Rules->Item): (int, int);
+	shelfsize:	fn(g: ref State, trade, item: string): int;
+	instock:	fn(g: ref State, trade, item: string): int;
+	buyfrom:	fn(g: ref State, trade, item: string): string;
+	# Techniques usable outside battle (scope explore or both) that the
+	# member's calling and stats allow, by id, in catalog order.
+	fieldtechs:	fn(g: ref State, member: int): list of string;
+	# Cast a field technique: (error, report).  "recall" as the error
+	# means the recall chant was sung and the party goes to town.
+	fieldtech:	fn(g: ref State, caster, target: int, id: string): (string, string);
+	# Whether a field technique asks which member it is for.
+	fieldtargeted:	fn(g: ref State, id: string): int;
 	menu:	fn(g: ref State, action, dir: string): (ref State, string);
 	equip:	fn(g: ref State, member: int, item: string): string;
 	use:	fn(g: ref State, member: int, item: string): string;

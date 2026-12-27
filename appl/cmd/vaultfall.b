@@ -11,6 +11,10 @@ include "rumor.m";
 
 
 include "history.m";
+include "spice.m";
+
+spice: Spice;
+rngmod: Rng;
 
 include "draw9.m";
 
@@ -35,11 +39,15 @@ Vaultfall: module {
 	sceneRow: fn(w: ref Explore->Walk, y: int): string;
 	sceneText: fn(g: ref Game->State, w: ref Explore->Walk): string;
 	stepTest: fn(g: ref Game->State, step: ref Explore->Step): string;
+	messageTest: fn(g: ref Game->State, step: ref Explore->Step): string;
+	partyTechTest: fn(g: ref Game->State, w, h, caster, k, target: int): string;
+	shopTest: fn(g: ref Game->State, trade: string, w, h: int, taps: list of string): string;
 	createCycleTest: fn(): int;
 	createSeedTest: fn(): int;
 	rumorTest: fn(g: ref Game->State): int;
 	talkTest: fn(g: ref Game->State): int;
 	townTalkTest: fn(g: ref Game->State): int;
+	stepTestTalks: fn(g: ref Game->State): int;
 	talkText: fn(g: ref Game->State): string;
 	purposeTest: fn(g: ref Game->State, npcid: string): string;
 	townNpcAtTest: fn(g: ref Game->State): string;
@@ -48,9 +56,14 @@ Vaultfall: module {
 	pendingTest: fn(): ref Game->State;
 	confirmTapTest: fn(g: ref Game->State, w, h, choice: int): int;
 	fxClearTest: fn(): int;
+	padTurnTest: fn(g: ref Game->State, d, now: int);
 	resultsTest: fn(g: ref Game->State, w, h: int): int;
 	resultsLevelTest: fn(g: ref Game->State, w, h: int): int;
 	resultsDefeatTest: fn(g: ref Game->State, w, h: int): int;
+	turnsTest: fn(g: ref Game->State, w, h: int): string;
+	innTest: fn(g: ref Game->State): int;
+	ambushTest: fn(g: ref Game->State): string;
+	wipedTest: fn(g: ref Game->State, dir: string, w, h: int): int;
 };
 
 stderr: ref Sys->FD;
@@ -58,6 +71,7 @@ datadir: string;
 savepath: string;
 checkonly: int;
 bench: int;
+soak: int;	# play by itself for this many actions
 stillpath: string;
 stillfloor: string;
 stillfacing: int;
@@ -66,12 +80,18 @@ stilltown: int;
 stilltrail: int;
 use3d: int;
 mapdirty: int;
+stripdrawn: string;	# the party's numbers as last drawn
 fxseq: int;
 fxtag: string;
 fxability: string;
 fxenemies: int;
 fxdmg: int;
 fxparty: int;
+fxstruck: int;	# the monsters the turn reached, by place, a bit each
+fxaim: int;	# the place of the one it was aimed at, or -1
+turnat: int;	# when the next foe takes its turn, by animms
+heldrow, heldranks: string;	# the monsters as they stood before the turn
+helduntil: int;	# and until when they are shown so; 0 for not
 sfxseq: int;
 sfxtag: string;
 battleover: int;
@@ -79,6 +99,7 @@ overat: int;
 resultres: int;
 resultlines: list of string;
 resulttitle: string;
+lastsave: ref Game->State;	# what a lost fight can go back to
 scenefd: ref Sys->FD;
 scenefloor: string;
 sceneopened: int;
@@ -103,6 +124,7 @@ nextgame: ref Game->State;
 quitting: int;
 animms: int;
 runserial: int;
+chance: big;	# from outside the game, so no two visits begin alike
 confirmPrompt: string;
 confirmAction: int;
 levelmember: int;
@@ -112,10 +134,17 @@ townsel: int;
 towntrade: string;	# which shop's shelf the town screen shows
 townmsg: string;
 lastnotice: string;
+# Dungeon text waiting to be read in the message window, first first.
+says: list of string;
+# The party screen's field technique waiting for a target, and its caster.
+techid := "";
+techcaster := -1;
+partymsg := "";
 bagmsg: string;
-picks: array of int;
-pnames: array of int;
-partysz: int;
+pnames: array of string;
+namerng: ref Rng->State;
+picks: array of int;	# the calling in each place of a new party
+pickslot: int;		# and the place the next tap fills
 data: Data;
 game: Game;
 exploremod: Explore;
@@ -132,7 +161,7 @@ rumor: Rumor;
 history: History;
 	ITEM, FEATURE: import rumor;
 
-EXPLORE, BAG, LOG, BATTLE, DIALOG, PARTY, CREATE, TITLE, MENU, CONFIRM, LEVELUP, RUNEND, TOWN, RESULTS: con iota;
+EXPLORE, BAG, LOG, BATTLE, DIALOG, PARTY, CREATE, TITLE, MENU, CONFIRM, LEVELUP, RUNEND, TOWN, RESULTS, MESSAGE: con iota;
 CA_SAVE, CA_LOAD, CA_DESCEND, CA_DEEPDROP: con iota;
 
 BG:	con int 16r0B0E14FF;
@@ -161,7 +190,9 @@ aboutsrc: con "schema=dialog\n"+
 	"\n"+
 	"id=about\n"+
 	"\ttext=\"Vaultfall.  A party crawler for the stair.  "+
-	"Choose three or four callings, then descend.\"\n"+
+	"Fill four places with any callings, then descend.  "+
+	"Tap a turn button twice, quickly, to step sideways.  "+
+	"Play testing: Joe and Joseph, the BILs.\"\n"+
 	"# end\n";
 
 init(nil: ref Draw->Context, args: list of string)
@@ -179,6 +210,8 @@ init(nil: ref Draw->Context, args: list of string)
 			checkonly = 1;
 		else if(a == "-bench")
 			bench = 1;
+		else if(len a > 6 && a[0:6] == "-soak=")
+			soak = int a[6:];
 		else if(len a > 7 && a[0:7] == "-still=")
 			stillpath = a[7:];
 		else if(len a > 7 && a[0:7] == "-floor=")
@@ -197,6 +230,8 @@ init(nil: ref Draw->Context, args: list of string)
 			datadir = a[6:];
 		else if(len a > 6 && a[0:6] == "-save=")
 			savepath = a[6:];
+		else if(len a > 6 && a[0:6] == "-seed=")
+			chance = big a[6:];
 	}
 	data = load Data Data->PATH;
 	game = load Game Game->PATH;
@@ -211,6 +246,8 @@ init(nil: ref Draw->Context, args: list of string)
 	screenmod = load Screen Screen->PATH;
 	rumor = load Rumor Rumor->PATH;
 	history = load History History->PATH;
+	spice = load Spice Spice->PATH;
+	rngmod = load Rng Rng->PATH;
 	if(data == nil || game == nil || exploremod == nil || rules == nil ||
 		draw9 == nil || input == nil ||
 		flowmod == nil || battlemod == nil || bui == nil ||
@@ -234,6 +271,10 @@ init(nil: ref Draw->Context, args: list of string)
 	}
 	if(stillpath != ""){
 		stillmode();
+		return;
+	}
+	if(soak > 0){
+		soakmode();
 		return;
 	}
 	(g, err2) := game->loadrun(cat, savepath);
@@ -336,8 +377,8 @@ stillmode()
 		if(stilltown){
 			screenmod->drawTown(b,
 				screenmod->townLayout(1024, 600,
-					towncount()), cat, g.run.bag,
-				g.run.gold, 0, 0, "Choose supplies.");
+					towncount(g)), townlist(g), townleft(g), g.run.bag,
+				g.run.gold, 0, 0, 0, "Choose supplies.");
 		}else{
 			step := ref Explore->Step(Explore->FIXED, 0, 1, "",
 				"stair-ambush");
@@ -414,34 +455,74 @@ bagTap(g: ref Game->State, kind, index, member: int): string
 
 initcreate()
 {
-	picks = array[4] of int;
-	pnames = array[4] of int;
-	nc := data->callingcount(cat);
-	nn := data->namecount(cat);
-	for(i := 0; i < 4; i++){
-		if(nc > 0)
-			picks[i] = i % nc;
-		if(nn > 0)
-			pnames[i] = i % nn;
+	picks = array[] of {0, 1, 2, 4};	# warden, wayfarer, arcwright, mender
+	pickslot = 0;
+	namerng = rngmod->new(newseed() * big 7919);
+	pnames = array[len picks] of string;
+	for(i := 0; i < len pnames; i++)
+		nextname(i);
+}
+
+partynames(): array of string
+{
+	a := array[len pnames] of string;
+	for(i := 0; i < len a; i++)
+		a[i] = pnames[i];
+	return a;
+}
+
+# A new name, which nobody in the party has.
+nextname(slot: int)
+{
+	for(;;){
+		n := spice->person(namerng);
+		used := 0;
+		for(j := 0; j < len pnames; j++)
+			if(pnames[j] == n)
+				used = 1;
+		if(!used){
+			pnames[slot] = n;
+			return;
+		}
 	}
-	partysz = 3;
+}
+
+# A number no other run or party begins from.  The clock alone will not
+# do: in the browser it starts from nothing at each visit.
+# The time in ms: a self-played game's own, so that its seed plays it again.
+now(): int
+{
+	if(soak > 0)
+		return animms;
+	return sys->millisec();
+}
+
+newseed(): big
+{
+	if(chance == big 0){
+		fd := sys->open("/dev/random", Sys->OREAD);
+		b := array[4] of byte;
+		if(fd != nil && sys->read(fd, b, len b) == len b)
+			for(i := 0; i < len b; i++)
+				chance = chance * big 256 + big int b[i];
+	}
+	runserial++;
+	s := (chance + big now() + big runserial * big 7919) % big 2147483647;
+	if(s < big 0)
+		s = -s;
+	return s;
 }
 
 beginrun()
 {
 	callings: list of string;
 	names: list of string;
-	for(i := 0; i < partysz; i++){
-		c := data->callingat(cat, picks[i]);
-		if(c == nil){
-			logmsg("choose a calling");
-			return;
-		}
-		callings = appendstr(callings, c.id);
-		names = appendstr(names, data->nameat(cat, pnames[i]));
+	nms := partynames();
+	for(i := 0; i < len nms; i++){
+		callings = appendstr(callings, data->callingat(cat, picks[i]).id);
+		names = appendstr(names, nms[i]);
 	}
-	seed := big (sys->millisec() + runserial);
-	runserial++;
+	seed := newseed() + History->MADENAMES;
 	(ng, err) := game->newrunwith(cat, seed, callings, names);
 	if(ng == nil){
 		logmsg(err);
@@ -471,31 +552,20 @@ beginrun()
 
 createTap(x, y, w, h: int)
 {
-	l := screenmod->createLayout(w, h, partysz);
-	a := screenmod->tapCreate(l, x, y);
+	a := screenmod->tapCreate(screenmod->createLayout(w, h), x, y);
 	if(a == nil)
 		return;
 	case a.kind {
-	Screen->C_CALLING =>
-		if(a.index >= 0 && a.index < partysz){
-			nc := data->callingcount(cat);
-			if(nc > 0)
-				cyclecalling(a.index, nc);
+	Screen->C_SLOT =>
+		pickslot = a.index;
+	Screen->C_CARD =>
+		if(a.index < data->callingcount(cat)){
+			picks[pickslot] = a.index;
+			pickslot = (pickslot + 1) % len picks;
 		}
 	Screen->C_NAME =>
-		if(a.index >= 0 && a.index < partysz){
-			nn := data->namecount(cat);
-			if(nn > 0)
-				pnames[a.index] = (pnames[a.index] + 1) % nn;
-		}
-	Screen->C_SIZE =>
-		if(partysz == 3){
-			partysz = 4;
-			fixpartycallings(data->callingcount(cat));
-		}else
-			partysz = 3;
+		nextname(a.index);
 	Screen->C_START =>
-		fixpartycallings(data->callingcount(cat));
 		beginrun();
 	}
 }
@@ -505,67 +575,17 @@ createTest(): ref Game->State
 	if(cat == nil)
 		return nil;
 	initcreate();
-	picks[0] = 1;
-	picks[1] = 0;
-	pnames[0] = 4;
-	partysz = 3;
-	beginrun();
+	l := screenmod->createLayout(1024, 600);
+	# A cantor first, another after it, and the last place too.
+	createTap(l.cards[3].x + 5, l.cards[3].y + 5, 1024, 600);
+	createTap(l.cards[3].x + 5, l.cards[3].y + 5, 1024, 600);
+	createTap(l.slots[3].x + 5, l.slots[3].y + 5, 1024, 600);
+	createTap(l.cards[0].x + 5, l.cards[0].y + 5, 1024, 600);
+	createTap(l.name[0].x + 5, l.name[0].y + 5, 1024, 600);
+	createTap(l.start.x + 5, l.start.y + 5, 1024, 600);
 	g := nextgame;
 	nextgame = nil;
 	return g;
-}
-
-cyclecalling(slot, nc: int)
-{
-	if(nc <= 1 || slot < 0 || slot >= partysz)
-		return;
-	cur := picks[slot];
-	cand := (cur + 1) % nc;
-	for(j := 0; j < partysz; j++){
-		if(j != slot && picks[j] == cand){
-			picks[j] = cur;
-			break;
-		}
-	}
-	picks[slot] = cand;
-}
-
-fixpartycallings(nc: int)
-{
-	if(nc <= 0)
-		return;
-	for(i := 0; i < partysz; i++){
-		dup := 0;
-		for(j := 0; j < i; j++)
-			if(picks[j] == picks[i])
-				dup = 1;
-		if(dup || picks[i] < 0 || picks[i] >= nc){
-			for(c := 0; c < nc; c++){
-				used := 0;
-				for(j = 0; j < partysz; j++)
-					if(j != i && picks[j] == c)
-						used = 1;
-				if(!used){
-					picks[i] = c;
-					break;
-				}
-			}
-		}
-	}
-}
-
-nextcalling(slot, nc: int): int
-{
-	for(k := 1; k <= nc; k++){
-		cand := (picks[slot] + k) % nc;
-		used := 0;
-		for(j := 0; j < partysz; j++)
-			if(j != slot && picks[j] == cand)
-				used = 1;
-		if(!used)
-			return cand;
-	}
-	return picks[slot];
 }
 
 createCycleTest(): int
@@ -573,15 +593,15 @@ createCycleTest(): int
 	if(cat == nil)
 		return 0;
 	initcreate();
-	nc := data->callingcount(cat);
-	if(nc < 3)
-		return 0;
-	picks[0] = 0;
-	picks[1] = 0;
-	picks[2] = 1;
-	n := nextcalling(0, nc);
-	if(n == 0 || n == picks[1] || n == picks[2])
-		return 0;
+	for(i := 0; i < 200; i++){
+		was := pnames[0];
+		nextname(0);
+		if(len pnames[0] < 3 || pnames[0] == was)
+			return 0;
+		for(j := 1; j < len pnames; j++)
+			if(pnames[j] == pnames[0])
+				return 0;
+	}
 	return 1;
 }
 
@@ -592,6 +612,16 @@ createSeedTest(): int
 	if(a == nil || b == nil)
 		return 0;
 	if(a.run.seed == b.run.seed)
+		return 0;
+	# The same clock and count on another visit, but another chance.
+	(c0, n0) := (chance, runserial);
+	(runserial, chance) = (7, big 1000);
+	s1 := newseed();
+	(runserial, chance) = (7, big 900000000);
+	s2 := newseed();
+	(chance, runserial) = (c0, n0);
+	d := s2 - s1;
+	if(d < big 899000000)
 		return 0;
 	return 1;
 }
@@ -651,6 +681,10 @@ rumortold(g: ref Game->State, npcid, topic: string): int
 	return 0;
 }
 
+# How far a townsperson stands from the party and still hears a word:
+# on their spot or a step beside it.
+TALKREACH: con 1;
+
 picknpc(g: ref Game->State): ref Data->NPC
 {
 	if(g == nil || g.walk == nil || cat == nil)
@@ -668,7 +702,7 @@ picknpc(g: ref Game->State): ref Data->NPC
 				spots = (p.name[4:], p.x, p.y) :: spots;
 		}
 		best := "";
-		bestd := 1000000;
+		bestd := TALKREACH + 1;
 		for(; spots != nil; spots = tl spots){
 			(where, sx, sy) := hd spots;
 			dx := g.walk.x - sx;
@@ -680,10 +714,10 @@ picknpc(g: ref Game->State): ref Data->NPC
 				best = where;
 			}
 		}
-		if(len best > 0){
-			n := data->npcfor(cat, best);
-			if(n != nil) return n;
-		}
+		if(len best > 0)
+			return data->npcfor(cat, best);
+		# No one stands near enough to hear the party.
+		return nil;
 	}
 	# Only an NPC who actually lives on this floor may speak here.
 	# Never invent a passing stranger for a floor with no resident.
@@ -889,6 +923,17 @@ purposeTest(g: ref Game->State, npcid: string): string
 	return "";
 }
 
+# How many of a floor's notices come before the one at a cell.
+noticesbefore(w: ref Explore->Walk, index: int): int
+{
+	n := 0;
+	for(y := 0; y < len w.rows; y++)
+		for(x := 0; x < len w.rows[y] && y * w.f.width + x < index; x++)
+			if(w.rows[y][x] == 'N')
+				n++;
+	return n;
+}
+
 # A shrine is an artifact of the chronicle: it tells one untold
 # gospel, preferring one set on this floor.
 shrinegospel(g: ref Game->State): string
@@ -954,7 +999,7 @@ claimrelic(g: ref Game->State)
 			!marked(g, "relic", r.name)){
 			if(game->chest(g, r.itemid) == nil){
 				mark(g, "relic", r.name);
-				logmsg("RELIC RECOVERED: " + r.name + " (" +
+				say("RELIC RECOVERED: " + r.name + " (" +
 					r.affix + "), set in the seal by " + r.sealer +
 					" in " + r.place + ".");
 			}
@@ -1043,7 +1088,10 @@ startrumor(g: ref Game->State)
 {
 	rec := makerumor(g);
 	if(rec == nil){
-		logmsg("no one here");
+		if(g != nil && g.walk != nil && g.walk.f.id == "town")
+			logmsg("No one is close enough to talk to.");
+		else
+			logmsg("no one here");
 		return;
 	}
 	npc := picknpc(g);
@@ -1069,7 +1117,7 @@ inspectat(g: ref Game->State)
 	# First check for Wizardry secret doors ('D') around the party!
 	st := game->search(g);
 	if(st != nil && st.kind == Explore->SECRET){
-		logmsg("SECRET DOOR! You uncover a hidden chamber!");
+		say("SECRET DOOR! You uncover a hidden chamber!");
 		lastnotice = "SECRET DOOR OPENED!";
 		mapdirty = 1;
 		playsfx("secret", g.walk);
@@ -1103,7 +1151,7 @@ inspectat(g: ref Game->State)
 		if(exploremod != nil)
 			left = exploremod->leversleft(g.walk);
 		if(left > 0){
-			logmsg("The way down is sealed. " + string left +
+			say("The way down is sealed. " + string left +
 				" rune-lever(s) still sleep.");
 			lastnotice = "SEALED — FIND THE LEVERS";
 		}else
@@ -1195,7 +1243,8 @@ talkTest(g: ref Game->State): int
 	return 0;
 }
 
-# Test-only: run a townfolk encounter with no 9P address.
+# Test-only: talk in town as the player does, pressing E where the
+# party stands, with no 9P address.  1 when someone answered.
 townTalkTest(g: ref Game->State): int
 {
 	if(g == nil || g.walk == nil || g.run == nil)
@@ -1203,8 +1252,25 @@ townTalkTest(g: ref Game->State): int
 	before := len g.run.rumors;
 	mode = EXPLORE;
 	screens = nil;
-	handlestep(g, ref Explore->Step(Explore->ENCOUNTER, 0, 1, "", "townfolk"));
+	inspectat(g);
 	if(len g.run.rumors > before && mode == DIALOG)
+		return 1;
+	return 0;
+}
+
+# Test-only: the steps a walk in town can give (a plain step, and the
+# meeting the town used to roll): 1 if either opened a talk.
+stepTestTalks(g: ref Game->State): int
+{
+	if(g == nil || g.walk == nil)
+		return 0;
+	mode = EXPLORE;
+	screens = nil;
+	handlestep(g, ref Explore->Step(Explore->MOVED, 0, 1, "", ""));
+	if(mode == DIALOG)
+		return 1;
+	handlestep(g, ref Explore->Step(Explore->ENCOUNTER, 0, 1, "", "townsfolk"));
+	if(mode == DIALOG)
 		return 1;
 	return 0;
 }
@@ -1249,6 +1315,15 @@ titleTap(g: ref Game->State, x, y, w, h: int)
 		mode = CREATE;
 		screens = nil;
 	1 =>
+		# A party that fell is not gone on with: the last save is.
+		if(g != nil && wiped(g)){
+			(old, e) := game->loadrun(cat, savepath);
+			if(old == nil)
+				logmsg("no save to reload: " + e);
+			else
+				nextgame = old;
+			g = old;
+		}
 		if(g != nil){
 			if(atgate(g))
 				gototown(g);
@@ -1263,6 +1338,31 @@ titleTap(g: ref Game->State, x, y, w, h: int)
 	}
 }
 
+# Another run is taken up: what was picked out of the last one, whose party
+# and bag were its own, is let go.
+adopt(): ref Game->State
+{
+	g := nextgame;
+	nextgame = nil;
+	partysel = 0;
+	bagsel = 0;
+	bagoff = 0;
+	techid = "";
+	techcaster = -1;
+	return g;
+}
+
+wiped(g: ref Game->State): int
+{
+	if(g.run == nil)
+		return 1;
+	for(i := 0; i < len g.run.party; i++)
+		if(g.run.party[i] != nil && g.run.party[i].c != nil &&
+			g.run.party[i].c.hp > 0)
+			return 0;
+	return 1;
+}
+
 atgate(g: ref Game->State): int
 {
 	if(g == nil || g.walk == nil)
@@ -1273,6 +1373,31 @@ atgate(g: ref Game->State): int
 		x >= len g.walk.rows[y])
 		return 0;
 	return g.walk.rows[y][x] == 'H';
+}
+
+# A tap on a turn button.  It turns the party at once; a second tap of the
+# same button within DOUBLETAP takes that turn back and steps the party
+# sideways that way instead.
+DOUBLETAP: con 350;
+padturned, padturnms: int;	# the last tap's turn (-1, 1; 0 none) and when
+
+padturn(g: ref Game->State, d, now: int)
+{
+	if(padturned == d && now - padturnms >= 0 && now - padturnms <= DOUBLETAP){
+		padturned = 0;
+		game->turn(g, -d);
+		handlestep(g, game->strafe(g, d));
+		return;
+	}
+	padturned = d;
+	padturnms = now;
+	game->turn(g, d);
+}
+
+padTurnTest(g: ref Game->State, d, now: int)
+{
+	mode = EXPLORE;
+	padturn(g, d, now);
 }
 
 showabout()
@@ -1507,6 +1632,7 @@ battleTest(g: ref Game->State, w, h: int): int
 		flowmod = load Flow Flow->PATH;
 	if(bui == nil || flowmod == nil)
 		return 0;
+	settle(g);
 	l := bui->layout(w, h, g.battle);
 	if(l == nil)
 		return 0;
@@ -1522,6 +1648,393 @@ battleTest(g: ref Game->State, w, h: int): int
 		}
 	}
 	return 0;
+}
+
+# A tenth of a second of a fight: whether the screen must be drawn again.
+tickbattle(g: ref Game->State): int
+{
+	drawnow := 0;
+	animms += 100;
+	if(mode == BATTLE && g != nil && g.battle != nil){
+		if(helduntil > 0 && animms >= helduntil){
+			helduntil = 0;
+			drawnow = 1;
+		}
+		if(!battleover && animms >= turnat &&
+			flowmod->modeof(g.flow) == Flow->FOES){
+			foeturn(g);
+			drawnow = 1;
+		}
+	}
+	if(mode == BATTLE && battleover && g != nil &&
+		animms - overat >= 1100){
+		showresults(g);
+		drawnow = 1;
+	}
+	return drawnow;
+}
+
+# ---- soak: the game played by itself ------------------------------
+# A seeded player taps anywhere on whatever screen is up, walks when it
+# can, and lets time pass.  Every screen is drawn, and what must always
+# hold is checked after every action.  The first thing wrong ends it, with
+# the seed and the last actions, which find it again.
+
+SOAKW: con 1333;
+SOAKH: con 600;
+STUCK: con 1500;	# actions with nothing changed
+
+modename(m: int): string
+{
+	names := array[] of { "explore", "bag", "log", "battle", "dialog",
+		"party", "create", "title", "menu", "confirm", "levelup",
+		"runend", "town", "results", "message" };
+	if(m >= 0 && m < len names)
+		return names[m];
+	return "mode " + string m;
+}
+
+# What is wrong with the game as it stands, or nil.
+soakcheck(g: ref Game->State): string
+{
+	if(mode == TITLE || mode == CREATE || g == nil)
+		return nil;
+	if(g.run == nil)
+		return "no run";
+	if(g.run.gold < 0)
+		return "gold " + string g.run.gold;
+	alive := 0;
+	for(i := 0; i < len g.run.party; i++){
+		if(g.run.party[i] == nil || g.run.party[i].c == nil)
+			return "no hero in place " + string i;
+		c := g.run.party[i].c;
+		if(c.hp > 0)
+			alive++;
+		if(c.hp < 0 || c.hp > rules->charmaxhp(c))
+			return c.name + " hp " + string c.hp + " of " +
+				string rules->charmaxhp(c);
+		if(c.magic < 0 || c.magic > rules->charmaxmagic(c))
+			return c.name + " magic " + string c.magic + " of " +
+				string rules->charmaxmagic(c);
+		if(c.psycho < 0 || c.psycho > rules->charmaxpsycho(c))
+			return c.name + " psycho " + string c.psycho + " of " +
+				string rules->charmaxpsycho(c);
+		if(c.points < 0 || c.xp < 0 || c.level < 1)
+			return c.name + " level, xp or points below what they can be";
+	}
+	if(mode == BATTLE && (g.battle == nil || g.flow == nil))
+		return "a battle screen and no battle";
+	if(mode == BATTLE)
+		for(i = 0; i < len g.battle.units; i++)
+			if(g.battle.units[i].c.hp < 0)
+				return g.battle.units[i].c.name + " hp below nothing";
+	if((mode == EXPLORE || mode == TOWN || mode == BAG || mode == PARTY) && alive == 0)
+		return "everyone is down and the game goes on";
+	if(mode == EXPLORE && (g.walk == nil || g.walk.x < 0 || g.walk.y < 0 ||
+		g.walk.x >= g.walk.f.width || g.walk.y >= g.walk.f.height))
+		return "the party is off the map";
+	if(mode == MESSAGE && says == nil)
+		return "a message screen and no message";
+	return nil;
+}
+
+# All that a player could see change.
+soaksig(g: ref Game->State): string
+{
+	s := modename(mode) + stripof(g) + " " + string bagsel + " " +
+		string dlgpage + " " + string pickslot;
+	if(mode != TITLE && mode != CREATE && g != nil && g.walk != nil)
+		s += g.walk.f.id + " " + string g.walk.x + " " + string g.walk.y +
+			" " + string g.walk.facing;
+	if(mode == BATTLE && g != nil && g.battle != nil)
+		s += " " + string g.battle.round + " " +
+			string battlemod->current(g.battle);
+	return s;
+}
+
+# A save read back must be the run that was saved.
+soaksave(g: ref Game->State): string
+{
+	if((e := game->save(g, savepath)) != nil)
+		return "save: " + e;
+	(b, err) := game->loadrun(cat, savepath);
+	if(b == nil)
+		return "load: " + err;
+	if(b.run.gold != g.run.gold)
+		return "a save's gold came back changed";
+	if(listlen(b.run.bag) != listlen(g.run.bag))
+		return "a save's bag came back changed";
+	if(len b.run.party != len g.run.party)
+		return "a save's party came back changed";
+	for(i := 0; i < len g.run.party; i++){
+		c := g.run.party[i].c;
+		d := b.run.party[i].c;
+		if(c.name != d.name || c.level != d.level || c.xp != d.xp ||
+			c.hp != d.hp || c.magic != d.magic || c.psycho != d.psycho ||
+			c.weapon != d.weapon || c.armor != d.armor)
+			return "a save's " + c.name + " came back changed";
+	}
+	return nil;
+}
+
+soakgoal := -1;	# the cell it is walking to, and on what floor
+soakfloor := "";
+soaktries := 0;
+
+# Somewhere to walk to: the way on, half the time (the gate, the levers and
+# the stair), or else twice in three what is not plain floor.
+soakaim(w: ref Explore->Walk, r: ref Rng->State): int
+{
+	all, odd, on: list of int;
+	na := no := 0;
+	for(y := 0; y < len w.rows; y++)
+		for(x := 0; x < len w.rows[y]; x++){
+			c := w.rows[y][x];
+			if(c == '#' || c == '~' || c == 'D' || c == 'O')
+				continue;
+			all = y * w.f.width + x :: all;
+			na++;
+			if(c != '.' && c != ' '){
+				odd = hd all :: odd;
+				no++;
+				if((c == 'G' && w.f.id == "town") || c == '>' || c == 'L')
+					on = hd all :: on;
+			}
+		}
+	if(on != nil && rngmod->range(r, 2) == 0){
+		all = on;
+		na = 0;
+		for(ol := on; ol != nil; ol = tl ol)
+			na++;
+	}else if(no > 0 && rngmod->range(r, 3) > 0){
+		all = odd;
+		na = no;
+	}
+	if(na == 0)
+		return -1;
+	for(k := rngmod->range(r, na); k > 0; k--)
+		all = tl all;
+	return hd all;
+}
+
+# The way to face for the next step to the goal, or -1 with no way there.
+soakway(w: ref Explore->Walk, goal: int): int
+{
+	wide := w.f.width;
+	n := wide * len w.rows;
+	dist := array[n] of { * => -1 };
+	q := array[n] of int;
+	if(goal < 0 || goal >= n)
+		return -1;
+	dist[goal] = 0;
+	q[0] = goal;
+	here := w.y * wide + w.x;
+	for(a := b := 0; a <= b && dist[here] < 0; a++)
+		for(d := 0; d < 4; d++){
+			(dx, dy) := exploremod->deltas(d);
+			x := q[a] % wide + dx;
+			y := q[a] / wide + dy;
+			if(y < 0 || y >= len w.rows || x < 0 || x >= len w.rows[y] || x >= wide)
+				continue;
+			c := w.rows[y][x];
+			i := y * wide + x;
+			if(c == '#' || c == '~' || c == 'D' || c == 'O' || dist[i] >= 0)
+				continue;
+			dist[i] = dist[q[a]] + 1;
+			q[++b] = i;
+		}
+	if(dist[here] <= 0)
+		return -1;
+	for(d = 0; d < 4; d++){
+		(dx, dy) := exploremod->deltas(d);
+		x := w.x + dx;
+		y := w.y + dy;
+		if(y >= 0 && y < len w.rows && x >= 0 && x < wide &&
+			dist[y * wide + x] == dist[here] - 1)
+			return d;
+	}
+	return -1;
+}
+
+# Half the seeds play heroes who do not tire, and half of those meet foes
+# a blow from falling, to see the deep floors.
+soakbless(g: ref Game->State)
+{
+	if(int (chance % big 2) != 0 || g == nil || g.run == nil ||
+		(mode != EXPLORE && mode != BATTLE) || battleover)
+		return;
+	if(int (chance % big 4) == 0 && mode == BATTLE && g.battle != nil)
+		for(j := 0; j < len g.battle.units; j++){
+			u := g.battle.units[j];
+			if(u.side == Battle->ENEMY && u.c.hp > 1)
+				u.c.hp = 1;
+		}
+	for(i := 0; i < len g.run.party; i++){
+		c := g.run.party[i].c;
+		if(c.hp <= 0 && mode == BATTLE)
+			continue;
+		c.hp = rules->charmaxhp(c);
+		c.magic = rules->charmaxmagic(c);
+		c.psycho = rules->charmaxpsycho(c);
+	}
+}
+
+# One action of the player's: the run it leaves, and what it did.
+soakact(g: ref Game->State, r: ref Rng->State): (ref Game->State, string)
+{
+	animms += 100;
+	k := rngmod->range(r, 100);
+	if(mode == MESSAGE){
+		dismisssay();
+		return (g, "read");
+	}
+	if(mode == BATTLE && (battleover || g.flow == nil ||
+		flowmod->modeof(g.flow) == Flow->FOES || k < 10)){
+		tickbattle(g);
+		return (g, "wait");
+	}
+	if(mode == BATTLE && k < 50){
+		# Strike, and then at whom.
+		x := SOAKW * 9 / 100;
+		y := SOAKH * 94 / 100;
+		if(flowmod->modeof(g.flow) == Flow->TARGET){
+			x = SOAKW * (45 + rngmod->range(r, 50)) / 100;
+			y = SOAKH * (40 + rngmod->range(r, 30)) / 100;
+		}
+		tap(g, ref Input->Event(Input->TAP, x, y, x, y, 0, 0, ""), SOAKW, SOAKH);
+		return (g, "strike " + string x + "," + string y);
+	}
+	if(mode == EXPLORE && k == 99){
+		m := array[] of { BAG, BAG, PARTY, PARTY, LOG, MENU };
+		pushscreen(m[rngmod->range(r, len m)]);
+		return (g, "open " + modename(mode));
+	}
+	if(mode == LEVELUP && k < 8){
+		levelDone(g);
+		return (g, "done");
+	}
+	if(mode == EXPLORE && k < 92){
+		if(soakfloor != g.walk.f.id || soakgoal < 0){
+			soakfloor = g.walk.f.id;
+			soakgoal = soakaim(g.walk, r);
+			soaktries = 0;
+		}
+		if(++soaktries > 150)
+			soakgoal = -1;		# something is in the way
+		way := soakway(g.walk, soakgoal);
+		if(way < 0){
+			soakgoal = -1;
+			inspectat(g);
+			return (g, "inspect");
+		}
+		if(way != g.walk.facing){
+			game->turn(g, 1);
+			return (g, "turn");
+		}
+		handlestep(g, game->movefwd(g));
+		return (g, "forward");
+	}
+	if(mode == EXPLORE && k < 96){
+		if(k < 93){
+			handlestep(g, game->movefwd(g));
+			return (g, "forward");
+		}
+		if(k < 95){
+			d := 1;
+			if(k < 94)
+				d = -1;
+			game->turn(g, d);
+			return (g, "turn " + string d);
+		}
+		inspectat(g);
+		return (g, "inspect");
+	}
+	x := rngmod->range(r, SOAKW);
+	y := rngmod->range(r, SOAKH);
+	if(mode == CONFIRM && k < 25){
+		yes := screenmod->confirmLayout(SOAKW, SOAKH).yes;
+		x = yes.x + yes.w/2;
+		y = yes.y + yes.h/2;
+	}else if((k >= 96 || (mode == TOWN && k >= 85)) && mode != BATTLE){
+		# the corner that closes a screen
+		x = SOAKW - 20;
+		y = 20;
+	}
+	tap(g, ref Input->Event(Input->TAP, x, y, x, y, 0, 0, ""), SOAKW, SOAKH);
+	if(nextgame != nil){
+		g = adopt();
+	}
+	return (g, "tap " + string x + "," + string y);
+}
+
+soakmode()
+{
+	r := rngmod->new(chance);
+	batch := draw9->new(SOAKW, SOAKH);
+	null := sys->open("/dev/null", Sys->OWRITE);
+	if(null == nil){
+		sys->fprint(stderr, "soak: /dev/null: %r\n");
+		return;
+	}
+	use3d = 1;
+	scenefd = null;
+	mode = TITLE;
+	g: ref Game->State;
+	seen := array[15] of { * => 0 };
+	floors: list of string;
+	last := array[16] of { * => "" };
+	sig := "";
+	same := 0;
+	bad := "";
+	n := 0;
+	for(; n < soak && bad == nil; n++){
+		was := mode;
+		what := "";
+		{
+			(g, what) = soakact(g, r);
+			soakbless(g);
+			bad = soakcheck(g);
+			if(bad == nil)
+				redraw(null, batch, g, SOAKW, SOAKH);
+			if(bad == nil && n % 200 == 0 && mode == EXPLORE)
+				bad = soaksave(g);
+		}exception e {
+		"*" =>
+			bad = "broke: " + e;
+		}
+		last[n % len last] = modename(was) + ": " + what;
+		seen[mode]++;
+		if(mode == EXPLORE && g != nil && g.walk != nil){
+			for(fl := floors; fl != nil && hd fl != g.walk.f.id; fl = tl fl)
+				;
+			if(fl == nil)
+				floors = g.walk.f.id :: floors;
+		}
+		s := soaksig(g);
+		same++;
+		if(s != sig)
+			same = 0;
+		sig = s;
+		if(bad == nil && same >= STUCK)
+			bad = "stuck: nothing changed in " + string STUCK + " actions";
+		quitting = 0;
+	}
+	if(bad != nil){
+		sys->print("soak: seed %bd action %d, %s: %s\n", chance, n - 1,
+			modename(mode), bad);
+		for(i := n; i < n + len last; i++)
+			if(last[i % len last] != "")
+				sys->print("	%s\n", last[i % len last]);
+		return;
+	}
+	out := "";
+	for(i := 0; i < len seen; i++)
+		if(seen[i] > 0)
+			out += " " + modename(i) + "=" + string seen[i];
+	fs := "";
+	for(; floors != nil; floors = tl floors)
+		fs += " " + hd floors;
+	sys->print("soak: seed %bd ok, %d actions:%s; floors:%s\n", chance, n, out, fs);
 }
 
 run(g: ref Game->State)
@@ -1568,6 +2081,15 @@ run(g: ref Game->State)
 					batch = draw9->new(w, h);
 				}
 				drawnow = 1;
+			}else if(mode == MESSAGE){
+				# A held walking key must not skip what was found.
+				if(ev.kind == Input->TAP || (ev.kind == Input->KEY &&
+					(ev.key == "interact" || ev.key == "e" ||
+					 ev.key == " " || ev.key == "enter" ||
+					 ev.key == "back" || ev.key == "menu"))){
+					dismisssay();
+					drawnow = 1;
+				}
 			}else if(ev.kind == Input->KEY &&
 				(ev.key == "back" || ev.key == "menu")){
 				# Escape opens the pause menu while exploring and
@@ -1591,6 +2113,7 @@ run(g: ref Game->State)
 						logmsg("autosave: "+e);
 					popscreen();
 				}else if(key == "back" && mode == RESULTS){
+				lastsave = nil;		# to the title, if lost
 				dismissresults(g);
 			}else if(key == "back" && mode == RUNEND){
 					mode = TITLE;
@@ -1603,7 +2126,7 @@ run(g: ref Game->State)
 				else if(key == "menu" && mode == EXPLORE)
 					pushscreen(MENU);
 				drawnow = 1;
-			}else if(ev.kind == Input->KEY &&
+			}else if(ev.kind == Input->KEY && mode != EXPLORE &&
 				(ev.key == "interact" || ev.key == "e" ||
 				 ev.key == " " || ev.key == "enter")){
 				if(mode == DIALOG)
@@ -1682,8 +2205,7 @@ run(g: ref Game->State)
 				}
 				tap(g, ev, w, h);
 				if(nextgame != nil){
-					g = nextgame;
-					nextgame = nil;
+					g = adopt();
 				}
 				if(use3d && mode == EXPLORE && g != nil &&
 					g.walk != nil){
@@ -1701,17 +2223,15 @@ run(g: ref Game->State)
 					drawnow = 1;
 			}
 		<-tick =>
-			animms += 100;
-			if(mode == BATTLE && battleover && g != nil &&
-				animms - overat >= 1100){
-				showresults(g);
-				drawnow = 1;
-			}
+			drawnow = tickbattle(g);
 			# In 3D mode the WebGPU scene animates itself.  The minimap is
 			# repainted on the next timer tick, after the scene write has
 			# reached the presenter, so a step never waits on the HUD.
 			if(use3d && mode == EXPLORE){
-				if(mapdirty && g != nil && g.walk != nil){
+				if(mapdirty && g != nil && g.walk != nil && stripstale(g)){
+					mapdirty = 0;
+					drawnow = 1;
+				}else if(mapdirty && g != nil && g.walk != nil){
 					mapdirty = 0;
 					redrawmap(datafd, batch, g, w, h);
 				}
@@ -1720,6 +2240,10 @@ run(g: ref Game->State)
 			}else if((mode == EXPLORE && g != nil && g.walk != nil) ||
 				mode == BATTLE)
 				drawnow = 1;
+		}
+		if(says != nil && mode != MESSAGE){
+			showsays();
+			drawnow = 1;
 		}
 		if(drawnow){
 			mapdirty = 0;
@@ -1762,6 +2286,11 @@ pushscreen(m: int)
 {
 	screens = mode :: screens;
 	mode = m;
+	if(m == PARTY){
+		techid = "";
+		techcaster = -1;
+		partymsg = "";
+	}
 }
 
 popscreen()
@@ -1774,6 +2303,19 @@ popscreen()
 	}
 }
 
+# Every fight begins here, however the party came to it.
+joinbattle(g: ref Game->State, step: ref Explore->Step)
+{
+	clearfx();
+	battleover = 0;
+	turnat = animms + HEROSHOW;
+	e := game->startbattle(g, step);
+	if(e == nil)
+		pushscreen(BATTLE);
+	else
+		logmsg(e);
+}
+
 handlestep(g: ref Game->State, step: ref Explore->Step)
 {
 	if(step == nil)
@@ -1782,28 +2324,45 @@ handlestep(g: ref Game->State, step: ref Explore->Step)
 		g.walk.y >= 0 && g.walk.y < len g.walk.rows &&
 		g.walk.x >= 0 && g.walk.x < len g.walk.rows[g.walk.y]){
 		pc := g.walk.rows[g.walk.y][g.walk.x];
-		if(pc == 'X')
+		if(pc == 'X' && g.walk.f.material == "brood")
+			lastnotice = "THE PEN DOOR — INSPECT TO LEAVE";
+		else if(pc == 'X')
 			lastnotice = "WAYSTONE — INSPECT TO LEAVE";
+		else if(pc == 'Y')
+			lastnotice = "A SEALED DOOR — FACE IT AND STEP IN";
 		else if(pc == 'P')
 			lastnotice = "VORTEX — INSPECT TO DROP";
 	}
-	if(step.kind == Explore->ENCOUNTER &&
-		g.walk.f.id == "town"){
-		startrumor(g);
+	if(step.kind == Explore->MOVED && g.walk.f.id == "town"){
+		near := picknpc(g);
+		if(near != nil)
+			lastnotice = "E / LOOK TO TALK TO " + near.name;
+		else if(len lastnotice > 14 && lastnotice[0:14] == "E / LOOK TO TA")
+			lastnotice = "";
+	}
+	if(step.kind == Explore->ENCOUNTER && g.walk.f.id == "town"){
+		# The town rolls no meetings; talk waits on the party.
+		;
 	}else if(step.kind == Explore->ENCOUNTER ||
 		step.kind == Explore->FIXED ||
 		step.kind == Explore->BOSS){
 		if(step.item == "leak")
-			logmsg("A leak has drifted through the walls onto you.");
-		clearfx();
-		battleover = 0;
-		e := game->startbattle(g, step);
-		if(e == nil)
-			pushscreen(BATTLE);
-		else
-			logmsg(e);
+			say("A leak has drifted through the walls onto you.");
+		joinbattle(g, step);
 	}else if(step.kind == Explore->SHOP){
 		shopdoor(g);
+	}else if(step.kind == Explore->LOST){
+		e := game->enterpens(g);
+		if(e != nil)
+			logmsg(e);
+		else{
+			say("The seal gives.  Beyond it the walls are warm, and something small runs from the light.");
+			lastnotice = "THE LOWER PENS";
+			playsfx("seal", g.walk);
+			mode = EXPLORE;
+			screens = nil;
+			mapdirty = 1;
+		}
 	}else if(step.kind == Explore->REST){
 		e := game->rest(g);
 		if(e != nil){
@@ -1819,16 +2378,16 @@ handlestep(g: ref Game->State, step: ref Explore->Step)
 		}
 	}else if(step.kind == Explore->LEVER){
 		if(step.item == "sealed"){
-			logmsg("The way down is sealed. " + string step.count +
+			say("The way down is sealed. " + string step.count +
 				" rune-lever(s) still sleep.");
 			lastnotice = "SEALED — FIND THE LEVERS (" +
 				string step.count + " LEFT)";
 		}else if(step.count > 0){
-			logmsg("A rune-lever clunks down. " + string step.count +
+			say("A rune-lever clunks down. " + string step.count +
 				" to go.");
 			lastnotice = "LEVER TURNED — " + string step.count + " TO GO";
 		}else{
-			logmsg("The last lever turns. Stone grinds open below.");
+			say("The last lever turns. Stone grinds open below.");
 			lastnotice = "THE SEAL BREAKS — THE STAIR IS OPEN";
 		}
 		if(step.item == "sealed")
@@ -1846,6 +2405,10 @@ handlestep(g: ref Game->State, step: ref Explore->Step)
 			logmsg(e);
 		else{
 			lastnotice = "BACK OUTSIDE";
+			if(g.walk.y >= 0 && g.walk.y < len g.walk.rows &&
+				g.walk.x >= 0 && g.walk.x < len g.walk.rows[g.walk.y] &&
+				g.walk.rows[g.walk.y][g.walk.x] == 'Y')
+				lastnotice = "BACK THROUGH THE SEALED DOOR";
 			mode = EXPLORE;
 			screens = nil;
 			mapdirty = 1;
@@ -1858,7 +2421,7 @@ handlestep(g: ref Game->State, step: ref Explore->Step)
 			e = game->save(g, savepath);
 			if(e != nil)
 				logmsg("autosave: "+e);
-			logmsg("a way out.  The forest closes behind you.");
+			say("a way out.  The forest closes behind you.");
 			mode = EXPLORE;
 			screens = nil;
 		}
@@ -1871,7 +2434,7 @@ handlestep(g: ref Game->State, step: ref Explore->Step)
 		if(e != nil){
 			logmsg(e);
 		}else if(g.drops != nil){
-			logmsg("OPENED CHEST: "+hd g.drops);
+			say("OPENED CHEST: "+hd g.drops);
 			e = game->save(g, savepath);
 			if(e != nil)
 				logmsg("autosave: "+e);
@@ -1880,12 +2443,12 @@ handlestep(g: ref Game->State, step: ref Explore->Step)
 			name := step.item;
 			if(it != nil)
 				name = it.name;
-			logmsg("OPENED CHEST: "+name);
+			say("OPENED CHEST: "+name);
 		}
 	}else if(step.kind == Explore->TRAP){
 		(tmsg, ambush) := game->trap(g, step.index);
 		if(tmsg != ""){
-			logmsg(tmsg);
+			say(tmsg);
 			lastnotice = tmsg;
 		}
 		if(len tmsg > 0 && tmsg[0] == 'T')
@@ -1895,27 +2458,22 @@ handlestep(g: ref Game->State, step: ref Explore->Step)
 		if(ambush && g.walk != nil && g.walk.f != nil && g.walk.f.encounters != nil){
 			(eid, nil) := hd g.walk.f.encounters;
 			ast := ref Explore->Step(Explore->ENCOUNTER, step.index, 2, "", eid);
-			clearfx();
-			e := game->startbattle(g, ast);
-			if(e == nil){
-				mode = BATTLE;
-				pushscreen(BATTLE);
-			}
+			joinbattle(g, ast);
 		}
 	}else if(step.kind == Explore->SHRINE){
 		smsg := game->shrine(g, step.index);
 		if(smsg != ""){
-			logmsg(smsg);
+			say(smsg);
 			lastnotice = smsg;
 		}
 		sg := shrinegospel(g);
 		if(sg != "")
-			logmsg("The shrine tells: " + sg);
+			say("The shrine tells: " + sg);
 		playsfx("shrine", g.walk);
 	}else if(step.kind == Explore->FOUNTAIN){
 		(fmsg, isCurse) := game->fountain(g, step.index);
 		if(fmsg != ""){
-			logmsg(fmsg);
+			say(fmsg);
 			lastnotice = fmsg;
 		}
 		if(isCurse)
@@ -1927,10 +2485,11 @@ handlestep(g: ref Game->State, step: ref Explore->Step)
 		ch := chronicle(g);
 		text := "";
 		if(ch != nil)
-			text = history->notice(ch, g.walk.f.name, g.walk.f.depth, step.index);
+			text = history->sign(cat, ch, g.walk.f.name, g.walk.f.depth, step.index,
+				noticesbefore(g.walk, step.index));
 		if(text == "")
 			text = "A notice was nailed here once.  The nails are left.";
-		logmsg(text);
+		say(text);
 		playsfx("notice", g.walk);
 	}else if(step.kind == Explore->BOARD){
 		# The town board's notices, one each time the party
@@ -1942,7 +2501,7 @@ handlestep(g: ref Game->State, step: ref Explore->Step)
 		boardread++;
 		if(text == "")
 			text = "The town board is bare.";
-		logmsg(text);
+		say(text);
 		playsfx("notice", g.walk);
 	}else if(step.kind == Explore->STAIRS)
 		askconfirm("The stair breathes cold air.  Descend?", CA_DESCEND);
@@ -1986,7 +2545,7 @@ tap(g: ref Game->State, ev: ref Input->Event, w, h: int)
 		return;
 	}
 	if(mode == RUNEND){
-		l := screenmod->endLayout(w, h, listlenstr(endlines));
+		l := screenmod->endLayout(w, h, listlenstr(endlines), 1);
 		if(screenmod->tapEnd(l, ev.x, ev.y)){
 			mode = TITLE;
 			screens = nil;
@@ -2006,15 +2565,17 @@ tap(g: ref Game->State, ev: ref Input->Event, w, h: int)
 		a := uimod->exploreTap(l, g.walk, ev);
 		if(a == nil)
 			return;
+		if(a.kind != Ui->A_TURNLEFT && a.kind != Ui->A_TURNRIGHT)
+			padturned = 0;
 		case a.kind {
 		Ui->A_FORWARD =>
 			handlestep(g, game->movefwd(g));
 		Ui->A_BACK =>
 			handlestep(g, game->moveback(g));
 		Ui->A_TURNLEFT =>
-			game->turn(g, -1);
+			padturn(g, -1, now());
 		Ui->A_TURNRIGHT =>
-			game->turn(g, 1);
+			padturn(g, 1, now());
 		Ui->A_PARTY =>
 			pushscreen(PARTY);
 		Ui->A_BAG =>
@@ -2037,6 +2598,17 @@ tap(g: ref Game->State, ev: ref Input->Event, w, h: int)
 		return;
 	}
 	if(mode == RESULTS){
+		if(resultres == Battle->DEFEAT){
+			# The last blow's tap must not choose what comes next.
+			bs := resultbuttons();
+			l := screenmod->endLayout(w, h, listlenstr(resultlines),
+				len bs);
+			k := screenmod->tapEnd(l, ev.x, ev.y);
+			if(k != 1 && k != 2)
+				return;
+			if(k == 2)
+				lastsave = nil;
+		}
 		dismissresults(g);
 		return;
 	}
@@ -2110,8 +2682,32 @@ tap(g: ref Game->State, ev: ref Input->Event, w, h: int)
 		}
 		pl := screenmod->partyLayout(w, h, len g.run.party);
 		i := screenmod->tapParty(pl, ev.x, ev.y);
-		if(i >= 0)
+		if(i >= 0){
 			partysel = i;
+			if(techid != ""){
+				id := techid;
+				techid = "";
+				usetech(g, techcaster, i, id);
+			}
+			return;
+		}
+		ids := game->fieldtechs(g, partysel);
+		k := screenmod->tapPartyTech(pl, listlenstr(ids), ev.x, ev.y);
+		for(; k > 0 && ids != nil; k--)
+			ids = tl ids;
+		if(k == 0 && ids != nil){
+			id := hd ids;
+			ab := data->findability(g.cat, id);
+			if(techid == id && techcaster == partysel){
+				techid = "";
+				partymsg = "";
+			}else if(game->fieldtargeted(g, id)){
+				techid = id;
+				techcaster = partysel;
+				partymsg = ab.name + ": TAP WHO IT IS FOR";
+			}else
+				usetech(g, partysel, -1, id);
+		}
 		return;
 	}
 	if(mode == LOG){
@@ -2132,154 +2728,320 @@ battleTap(g: ref Game->State, x, y, w, h: int)
 		return;
 	if(battleover)
 		return;
-	prevcmd := g.flow.cmd;
-	prevability := g.flow.ability;
-	prevlog := g.battle.log;
-	prevactor := battlemod->current(g.battle);
-	isCantor := 0;
-	if(prevactor >= 0 && prevactor < len g.battle.units){
-		au0 := g.battle.units[prevactor];
-		if(au0 != nil && au0.c != nil &&
-			(au0.c.calling == "cantor" || au0.c.calling == "Cantor"))
-			isCantor = 1;
+	if(flowmod->modeof(g.flow) == Flow->FOES)
+		return;		# the foes' turns are being shown
+	st := g.battle;
+	cmd := g.flow.cmd;
+	ability := g.flow.ability;
+	aim := -1;
+	if(flowmod->modeof(g.flow) == Flow->TARGET)
+		aim = g.flow.target;
+	prevlog := st.log;
+	actor := battlemod->current(st);
+	stood := standing(st);
+	(row, ranks) := foerow(st, -1);
+	rc := bui->tap(bui->layout(w, h, st), g, x, y);
+	if(st.log != prevlog){
+		holdrow(row, ranks);
+		showturn(g, prevlog, actor, stood, aim);
+		herofx(g, prevlog, actor, cmd, ability);
+		sayturn(g, prevlog);
 	}
-	l := bui->layout(w, h, g.battle);
-	rc := bui->tap(l, g, x, y);
-	if(g.battle.log != prevlog){
-		fxseq++;
-		hasHeal := 0;
-		totdmg := 0;
-		totheal := 0;
-		for(hl := g.battle.log; hl != nil && hl != prevlog; hl = tl hl){
-			hev := hd hl;
-			if(hev == nil)
-				continue;
-			if(hev.kind == Battle->EVHEAL){
-				hasHeal = 1;
-				if(hev.target >= 0 && hev.target < len g.battle.units &&
-					g.battle.units[hev.target] != nil &&
-					g.battle.units[hev.target].side == Battle->PARTY)
-					totheal += hev.amount;
-			}else if(hev.kind == Battle->EVDAMAGE){
-				if(hev.target >= 0 && hev.target < len g.battle.units &&
-					g.battle.units[hev.target] != nil &&
-					g.battle.units[hev.target].side == Battle->ENEMY)
-					totdmg += hev.amount;
-			}
+	if(rc == 2)
+		endturns(g);
+	checkover(g);
+}
+
+# How long a hero's turn and a foe's are each shown before the next, and how
+# long a beaten monster stays to take the blow, in ms.
+HEROSHOW: con 600;
+FOESHOW: con 600;
+FALLSHOW: con 500;
+
+# One foe takes its turn, and it is shown.
+foeturn(g: ref Game->State)
+{
+	if(g == nil || g.battle == nil || g.flow == nil || battleover ||
+		flowmod->modeof(g.flow) != Flow->FOES)
+		return;
+	st := g.battle;
+	prevlog := st.log;
+	actor := battlemod->current(st);
+	stood := standing(st);
+	(row, ranks) := foerow(st, -1);
+	flowmod->foe(g.flow);
+	turnat = animms + FOESHOW;
+	if(st.log != prevlog){
+		holdrow(row, ranks);
+		showturn(g, prevlog, actor, stood, -1);
+		foefx(g, prevlog, actor, stood);
+		sayturn(g, prevlog);
+	}
+	checkover(g);
+}
+
+# Every foe's turn before the next hero's, with none of it shown.
+settle(g: ref Game->State)
+{
+	while(g != nil && g.flow != nil && !battleover &&
+		flowmod->modeof(g.flow) == Flow->FOES)
+		foeturn(g);
+}
+
+checkover(g: ref Game->State)
+{
+	if(flowmod->modeof(g.flow) == Flow->OVER ||
+		battlemod->result(g.battle) != Battle->ONGOING)
+		endturns(g);
+}
+
+# The final blow must play out first: hold the finished battle (and its fx)
+# on screen, then show the results.  finishbattle waits in dismissresults.
+endturns(nil: ref Game->State)
+{
+	if(!battleover){
+		battleover = 1;
+		overat = animms;
+	}
+}
+
+# Who was up before a turn, by unit.
+standing(st: ref Battle->State): array of int
+{
+	a := array[len st.units] of int;
+	for(i := 0; i < len a; i++){
+		u := st.units[i];
+		a[i] = u != nil && u.c != nil && u.c.hp > 0;
+	}
+	return a;
+}
+
+# The place unit i had among those of its side who stood, or -1.
+placeof(st: ref Battle->State, stood: array of int, i: int): int
+{
+	if(i < 0 || i >= len stood || !stood[i])
+		return -1;
+	n := 0;
+	for(j := 0; j < i; j++)
+		if(stood[j] && st.units[j].side == st.units[i].side)
+			n++;
+	return n;
+}
+
+# The monsters as they stood stay on the stage while the blow lands.
+holdrow(row, ranks: string)
+{
+	heldrow = row;
+	heldranks = ranks;
+	helduntil = animms + FALLSHOW;
+}
+
+# Which monsters the turn reached, and the one it was aimed at.
+showturn(g: ref Game->State, prevlog: list of ref Battle->Event, actor: int,
+	stood: array of int, aim: int)
+{
+	st := g.battle;
+	fxseq++;
+	fxtag = "";
+	fxability = "";
+	fxenemies = 0;
+	fxdmg = 0;
+	fxparty = -1;
+	fxstruck = 0;
+	fxaim = -1;
+	n := 0;
+	one := -1;
+	for(l := st.log; l != nil && l != prevlog; l = tl l){
+		e := hd l;
+		if(e == nil || (e.kind != Battle->EVDAMAGE && e.kind != Battle->EVMISS &&
+			e.kind != Battle->EVEFFECT))
+			continue;
+		if(e.target < 0 || e.target >= len st.units ||
+			st.units[e.target].side != Battle->ENEMY)
+			continue;
+		if(e.actor != e.target && st.units[actor].side == Battle->ENEMY)
+			continue;
+		k := placeof(st, stood, e.target);
+		if(k < 0 || k > 15 || (fxstruck & (1 << k)))
+			continue;
+		fxstruck |= 1 << k;
+		one = k;
+		n++;
+	}
+	k := placeof(st, stood, aim);
+	if(k >= 0 && st.units[aim].side == Battle->ENEMY)
+		fxaim = k;
+	else if(n == 1)
+		fxaim = one;
+}
+
+herofx(g: ref Game->State, prevlog: list of ref Battle->Event, actor, cmd: int,
+	ability: string)
+{
+	st := g.battle;
+	au: ref Battle->Combatant;
+	if(actor >= 0 && actor < len st.units)
+		au = st.units[actor];
+	healed := 0;
+	dmg := 0;
+	heal := 0;
+	for(l := st.log; l != nil && l != prevlog; l = tl l){
+		e := hd l;
+		if(e == nil || e.target < 0 || e.target >= len st.units ||
+			st.units[e.target] == nil)
+			continue;
+		if(e.kind == Battle->EVHEAL){
+			healed = 1;
+			if(st.units[e.target].side == Battle->PARTY)
+				heal += e.amount;
+		}else if(e.kind == Battle->EVDAMAGE &&
+			st.units[e.target].side == Battle->ENEMY)
+			dmg += e.amount;
+	}
+	if(dmg > 0)
+		fxdmg = dmg;
+	else
+		fxdmg = -heal;
+	art := cmd == Battle->PSYCHO || cmd == Battle->MAGIC;
+	if(art && au != nil && au.c != nil &&
+		(au.c.calling == "cantor" || au.c.calling == "Cantor"))
+		fxtag = "chant";
+	else if(art && healed)
+		fxtag = "windspirit";
+	else
+		case cmd {
+		Battle->MAGIC =>	fxtag = "magic";
+		Battle->PSYCHO =>	fxtag = "psycho";
+		Battle->ITEM =>		fxtag = "item";
+		Battle->GUARD =>	fxtag = "guard";
+		* =>			fxtag = "hit";
 		}
-		if(totdmg > 0)
-			fxdmg = totdmg;
-		else if(totheal > 0)
-			fxdmg = -totheal;
-		else
-			fxdmg = 0;
-		if(isCantor && (prevcmd == Battle->PSYCHO || prevcmd == Battle->MAGIC)){
-			fxtag = "chant";
-		}else if(hasHeal && (prevcmd == Battle->PSYCHO || prevcmd == Battle->MAGIC)){
-			fxtag = "windspirit";
-		}else{
-			case prevcmd {
-			Battle->MAGIC =>	fxtag = "magic";
-			Battle->PSYCHO =>	fxtag = "psycho";
-			Battle->ITEM =>		fxtag = "item";
-			Battle->GUARD =>	fxtag = "guard";
-			* =>			fxtag = "hit";
-			}
+	# Which of the members on the stage acted, so the view can swing that
+	# member's weapon.  The fallen are not on it.
+	fxparty = 0;
+	for(i := 0; i < actor; i++)
+		if(st.units[i] != nil && st.units[i].side == Battle->PARTY &&
+			st.units[i].c.hp > 0)
+			fxparty++;
+	# Name the move for its own visual.
+	if(art)
+		fxability = ability;
+	else if(cmd == Battle->ATTACK && au != nil && au.c != nil){
+		# A weapon swing reads by its family: send it so the view can
+		# slash, thrust, smash or cast as the weapon demands.
+		wit := data->finditem(cat, au.c.weapon);
+		if(wit != nil)
+			fxability = battlemod->weapontype(wit);
+	}
+	# Skills that met show as what they became.
+	if(st.combo != ""){
+		fxability = st.combo;
+		if(fxdmg > 0)
+			fxtag = "magic";
+	}
+	turnat = animms + HEROSHOW;
+}
+
+foefx(g: ref Game->State, prevlog: list of ref Battle->Event, actor: int,
+	stood: array of int)
+{
+	st := g.battle;
+	for(l := st.log; l != nil && l != prevlog; l = tl l){
+		e := hd l;
+		if(e == nil || e.actor != actor)
+			continue;
+		if(e.kind == Battle->EVDAMAGE && e.target == actor){
+			# What ails it, and not a move of its own.
+			fxdmg += e.amount;
+			continue;
 		}
-		# Name the move for its own visual: the player's chosen
-		# skill, or the enemy's attack from the new events.
-		fxability = "";
-		if(prevactor >= 0 && prevactor < len g.battle.units &&
-			g.battle.units[prevactor] != nil){
-			if(g.battle.units[prevactor].side == Battle->PARTY){
-				# Which member acted, so the view can swing
-				# that member's weapon on the battle stage.
-				fxparty = 0;
-				for(ui := 0; ui < prevactor; ui++)
-					if(g.battle.units[ui] != nil &&
-						g.battle.units[ui].side == Battle->PARTY)
-						fxparty++;
-				if(prevcmd == Battle->MAGIC ||
-					prevcmd == Battle->PSYCHO)
-					fxability = prevability;
-				else if(prevcmd == Battle->ATTACK){
-					# A weapon swing reads by its family:
-					# send it so the view can slash, thrust,
-					# smash or cast as the weapon demands.
-					au := g.battle.units[prevactor];
-					if(au != nil && au.c != nil){
-						wit := data->finditem(cat, au.c.weapon);
-						if(wit != nil)
-							fxability = battlemod->weapontype(wit);
-					}
-				}
-			}else{
-				for(al := g.battle.log; al != nil && al != prevlog;
-					al = tl al){
-					aev := hd al;
-					if(aev != nil && aev.actor == prevactor &&
-						(aev.kind == Battle->EVDAMAGE ||
-						aev.kind == Battle->EVMISS)){
-						fxability = aev.text;
-						break;
-					}
-				}
-			}
-		}
-		# Record which living enemy slot(s) actually attacked during this turn
-		fxenemies = 0;
-		for(el := g.battle.log; el != nil && el != prevlog; el = tl el){
-			ev := hd el;
-			if(ev == nil || ev.actor < 0 || ev.actor >= len g.battle.units)
-				continue;
-			au := g.battle.units[ev.actor];
-			if(au == nil || au.side != Battle->ENEMY)
-				continue;
-			if(ev.kind != Battle->EVHIT && ev.kind != Battle->EVMISS &&
-				ev.kind != Battle->EVDAMAGE && ev.kind != Battle->EVEFFECT)
-				continue;
-			eslot := 0;
-			for(ui := 0; ui < len g.battle.units; ui++){
-				uu := g.battle.units[ui];
-				if(uu == nil || uu.side != Battle->ENEMY || uu.c == nil || uu.c.hp <= 0)
-					continue;
-				if(ui == ev.actor){
-					if(eslot < 16)
-						fxenemies |= (1 << eslot);
-					break;
-				}
-				eslot++;
-			}
-		}
-		# Surface a concise summary of the turn's combat events
-		if(g.flow != nil && g.flow.message == "" && g.battle.log != nil){
-			summary := "";
-			cnt := 0;
-			for(ll := g.battle.log; ll != nil && ll != prevlog && cnt < 2; ll = tl ll){
-				ev := hd ll;
-				if(ev != nil && ev.text != ""){
-					if(summary == "")
-						summary = ev.text;
-					else
-						summary = ev.text + "  |  " + summary;
-					cnt++;
-				}
-			}
-			if(summary != "")
-				g.flow.message = summary;
+		if(e.kind == Battle->EVHIT || e.kind == Battle->EVMISS ||
+			e.kind == Battle->EVDAMAGE || e.kind == Battle->EVEFFECT ||
+			e.kind == Battle->EVHEAL){
+			k := placeof(st, stood, actor);
+			if(k >= 0 && k < 16)
+				fxenemies = 1 << k;
+			if(e.kind == Battle->EVDAMAGE || e.kind == Battle->EVMISS)
+				fxability = e.text;
 		}
 	}
-	if(rc == 2 || flowmod->modeof(g.flow) == Flow->OVER ||
-		battlemod->result(g.battle) != Battle->ONGOING){
-		# The final blow must play out first: hold the
-		# finished battle (and its fx) on screen, then
-		# show the results.  finishbattle waits in
-		# dismissresults.
-		if(!battleover){
-			battleover = 1;
-			overat = animms;
+	if(fxenemies != 0){
+		fxtag = "foe";
+		fxaim = placeof(st, stood, actor);
+	}else if(fxdmg > 0)
+		fxtag = "hit";
+}
+
+# The turn in words: the move, and what each it reached lost or got back.
+# A monster is not named, as nowhere else but where it is selected.
+sayturn(g: ref Game->State, prevlog: list of ref Battle->Event)
+{
+	if(g.flow.message != "" && g.flow.message != "battle over")
+		return;
+	st := g.battle;
+	out := "";
+	first: list of ref Battle->Event;
+	for(l := st.log; l != nil && l != prevlog; l = tl l)
+		first = hd l :: first;
+	move := "";
+	for(; first != nil; first = tl first){
+		e := hd first;
+		if(e == nil || e.text == "")
+			continue;
+		who := "";
+		if(e.target >= 0 && e.target < len st.units &&
+			st.units[e.target].side == Battle->PARTY)
+			who = st.units[e.target].c.name;
+		say := e.text;
+		case e.kind {
+		Battle->EVDAMAGE or Battle->EVMISS =>
+			say = "";
+			if(e.text != move)
+				say = e.text;
+			move = e.text;
+			if(e.actor == e.target){
+				# What ails it is counted out, a monster's too.
+				if(who != "")
+					who += " ";
+				say = who + e.text + " -" + string e.amount;
+				break;
+			}
+			if(who != ""){
+				if(say != "")
+					say += ": ";
+				if(e.kind == Battle->EVMISS)
+					say += who + " UNHURT";
+				else
+					say += who + " LOSES " + string e.amount;
+				if(e.kind == Battle->EVDAMAGE && rules->ward(st.units[e.target].c) > 0)
+					say += " (WARDED)";
+			}else if(e.kind == Battle->EVMISS){
+				if(say != "")
+					say += ": ";
+				say += "MISS";
+			}
+		Battle->EVEFFECT =>
+			ef := data->findeffect(cat, e.text);
+			if(ef != nil)
+				say = ef.name;
+			if(who != "")
+				say = who + " " + say;
+		Battle->EVRESOURCE =>
+			say = "";
+		Battle->EVDOWN =>
+			if(who == "")
+				say = "";
+			else
+				say = who + " IS DOWN";
 		}
+		if(say == "")
+			continue;
+		if(out != "")
+			out += "  |  ";
+		out += say;
 	}
+	if(out != "")
+		g.flow.message = out;
 }
 
 startlevelup(g: ref Game->State): int
@@ -2342,32 +3104,71 @@ levelTap(g: ref Game->State, x, y, w, h: int)
 	}
 }
 
-stockmatch(it: ref Rules->Item): int
+stockmatch(g: ref Game->State, it: ref Rules->Item): int
 {
-	if(it == nil || it.price <= 0 || it.generated)
-		return 0;
-	if(towntrade == "camp")
-		return it.use != "";
-	return game->shoptrade(cat, it.id) == towntrade;
+	return game->shelfsize(g, towntrade, it.id) > 0;
 }
 
-towncount(): int
+towncount(g: ref Game->State): int
 {
 	if(cat == nil)
 		return 0;
 	n := 0;
 	for(l := cat.items; l != nil; l = tl l)
-		if(stockmatch(hd l))
+		if(stockmatch(g, hd l))
 			n++;
 	return n;
 }
 
-townitemat(n: int): string
+# What the shop screen lists: the shop's stock, or, when selling, each
+# thing the party carries that has a price, in the bag's order.
+townselling := 0;
+
+townlist(g: ref Game->State): array of ref Rules->Item
+{
+	out: list of ref Rules->Item;
+	n := 0;
+	if(townselling){
+		if(g == nil || g.run == nil)
+			return array[0] of ref Rules->Item;
+		for(bl := g.run.bag; bl != nil; bl = tl bl){
+			(id, k) := hd bl;
+			it := data->finditem(cat, id);
+			if(it == nil || it.price <= 0 || k <= 0)
+				continue;
+			out = it :: out;
+			n++;
+		}
+	}else
+		for(l := cat.items; l != nil; l = tl l)
+			if(stockmatch(g, hd l)){
+				out = hd l :: out;
+				n++;
+			}
+	a := array[n] of ref Rules->Item;
+	for(; out != nil; out = tl out)
+		a[--n] = hd out;
+	return a;
+}
+
+# How many of each row the shelf still holds; nil when selling.
+townleft(g: ref Game->State): array of int
+{
+	if(townselling)
+		return nil;
+	items := townlist(g);
+	out := array[len items] of int;
+	for(i := 0; i < len items; i++)
+		out[i] = game->instock(g, towntrade, items[i].id);
+	return out;
+}
+
+townitemat(g: ref Game->State, n: int): string
 {
 	if(cat == nil || n < 0)
 		return "";
 	for(l := cat.items; l != nil; l = tl l)
-		if(stockmatch(hd l)){
+		if(stockmatch(g, hd l)){
 			if(n == 0)
 				return (hd l).id;
 			n--;
@@ -2380,7 +3181,7 @@ tradename(trade: string): string
 	case trade {
 	"smith" =>	return "The Smithy — weapons & armor";
 	"relief" =>	return "The Relief Stall — cures & charms";
-	"camp" =>	return "Camp Trader — cures for the road down";
+	"camp" =>	return "Camp Trader — cures and gear for the road down";
 	* =>		return "Threshold Goods — a little of everything else";
 	}
 }
@@ -2395,6 +3196,7 @@ shopdoor(g: ref Game->State)
 	if(len fid > 5 && fid[0:5] == "shop-"){
 		towntrade = fid[5:];
 		townsel = 0;
+		townselling = 0;
 		townmsg = tradename(towntrade);
 		pushscreen(TOWN);
 		return;
@@ -2414,7 +3216,7 @@ shopdoor(g: ref Game->State)
 	}
 	towntrade = trade;
 	lastnotice = "INSIDE: " + tradename(trade);
-	logmsg("You step inside.  The counter is the row of stools; the door (X) leaves.");
+	say("You step inside.  The counter is the row of stools; the door (X) leaves.");
 	screens = nil;
 	mode = EXPLORE;
 	mapdirty = 1;
@@ -2456,17 +3258,30 @@ setout(g: ref Game->State)
 
 townTap(g: ref Game->State, x, y, w, h: int)
 {
-	n := towncount();
+	items := townlist(g);
+	n := len items;
 	l := screenmod->townLayout(w, h, n);
-	a := screenmod->tapTown(l, n, x, y);
+	a := screenmod->tapTown(l, n, townsel, x, y);
 	if(a == nil)
 		return;
+	id := "";
+	if(townsel >= 0 && townsel < n)
+		id = items[townsel].id;
 	case a.kind {
 	Screen->T_SELECT =>
 		townsel = a.index;
 	Screen->T_BUY =>
-		id := townitemat(townsel);
-		e := game->buy(g, id);
+		if(townselling){
+			townselling = 0;
+			townsel = 0;
+			townmsg = "What will you buy?";
+			return;
+		}
+		if(id == ""){
+			townmsg = "Choose something to buy.";
+			return;
+		}
+		e := game->buyfrom(g, towntrade, id);
 		if(e != nil)
 			townmsg = e;
 		else{
@@ -2481,7 +3296,16 @@ townTap(g: ref Game->State, x, y, w, h: int)
 				townmsg += "  save: "+e;
 		}
 	Screen->T_SELL =>
-		id := townitemat(townsel);
+		if(!townselling){
+			townselling = 1;
+			townsel = 0;
+			townmsg = "What will you sell?  Half its price.";
+			return;
+		}
+		if(id == ""){
+			townmsg = "Choose something to sell.";
+			return;
+		}
 		e := game->sell(g, id);
 		if(e != nil)
 			townmsg = e;
@@ -2492,22 +3316,14 @@ townTap(g: ref Game->State, x, y, w, h: int)
 				townmsg = "Sold "+it.name;
 			else
 				townmsg = "Sold "+id;
+			if(townsel >= len townlist(g))
+				townsel = len townlist(g) - 1;
+			if(townsel < 0)
+				townsel = 0;
 			e = game->save(g, savepath);
 			if(e != nil)
 				townmsg += "  save: "+e;
 		}
-	Screen->T_REST =>
-		e := game->rest(g);
-		if(e != nil)
-			townmsg = e;
-		else{
-			townmsg = "Rested.  8 gold.";
-			e = game->save(g, savepath);
-			if(e != nil)
-				townmsg += "  save: "+e;
-		}
-	Screen->T_SETOUT =>
-		setout(g);
 	Screen->T_LEAVE =>
 		e := game->save(g, savepath);
 		if(e != nil)
@@ -2542,6 +3358,38 @@ finishbattle(g: ref Game->State)
 		showresults(g);
 }
 
+# What the end of the party says: where it fell, and who was in it.
+fallen(g: ref Game->State): list of string
+{
+	out: list of string;
+	where := "";
+	if(g.walk != nil && g.walk.f != nil)
+		where = g.walk.f.name;
+	if(where != "")
+		out = "The party fell in " + where + "." :: nil;
+	else
+		out = "The party has fallen." :: nil;
+	if(g.run != nil)
+		for(i := 0; i < len g.run.party; i++){
+			m := g.run.party[i];
+			if(m != nil && m.c != nil)
+				out = appendstr(out, m.c.name + "  " + m.c.calling +
+					"  level " + string m.c.level);
+		}
+	return out;
+}
+
+# The buttons under a fight's results.  A lost one offers the last save, if
+# there is one, and the title.
+resultbuttons(): list of string
+{
+	if(resultres != Battle->DEFEAT)
+		return "CONTINUE" :: nil;
+	if(lastsave != nil)
+		return "CONTINUE" :: "TITLE" :: nil;
+	return "TITLE" :: nil;
+}
+
 showresults(g: ref Game->State)
 {
 	if(g == nil || g.battle == nil)
@@ -2549,7 +3397,7 @@ showresults(g: ref Game->State)
 	res := battlemod->result(g.battle);
 	resulttitle = "VICTORY";
 	if(res == Battle->DEFEAT)
-		resulttitle = "DEFEAT";
+		resulttitle = "GAME OVER";
 	else if(res == Battle->FLED)
 		resulttitle = "FLED";
 	lines: list of string;
@@ -2579,10 +3427,22 @@ showresults(g: ref Game->State)
 		}
 	}
 	if(res == Battle->DEFEAT)
-		lines = "The party is down." :: lines;
-	if(gold > 0)
+		lines = fallen(g);
+	if(gold > 0 && res != Battle->DEFEAT)
 		lines = appendstr(lines, "GOLD  +" + string gold);
 	resultres = game->endbattle(g);
+	if(resultres != Battle->DEFEAT)
+		for(i := 0; i < len g.run.party; i++)
+			if(g.run.party[i].c.hp <= 0)
+				lines = appendstr(lines, g.run.party[i].c.name +
+					"  IS DOWN: RAISE THEM OR REST AT AN INN");
+	lastsave = nil;
+	if(resultres == Battle->DEFEAT){
+		e: string;
+		(lastsave, e) = game->loadrun(cat, savepath);
+		if(lastsave == nil)
+			logmsg("no save to reload: " + e);
+	}
 	for(dl := g.drops; dl != nil; dl = tl dl)
 		lines = appendstr(lines, "LOOT  " + hd dl);
 	resultlines = lines;
@@ -2629,19 +3489,13 @@ dismissresults(g: ref Game->State)
 	}
 	if(res == Battle->DEFEAT){
 		logmsg("party defeated");
-		(ng, e) := game->loadrun(cat, savepath);
-		if(ng != nil){
-			nextgame = ng;
+		screens = nil;
+		mode = TITLE;
+		if(lastsave != nil){
+			nextgame = lastsave;
+			lastsave = nil;
 			mode = EXPLORE;
-			screens = nil;
 			logmsg("reloaded the last save");
-		}else{
-			mode = TITLE;
-			screens = nil;
-			if(e == nil)
-				logmsg("no save to reload");
-			else
-				logmsg("no save to reload: "+e);
 		}
 		return;
 	}
@@ -2663,13 +3517,13 @@ shapecode(id, s: string, targeted: int): int
 	c := 'r';
 	case id {
 	"grout-rat" =>		c = 'r';
-	"briar-hound" or "bone-stalker" =>	c = 'h';
-	"glowmoth" or "cinder-wisp" =>		c = 'm';
+	"briar-hound" or "bone-stalker" or "rust-tender" =>	c = 'h';
+	"glowmoth" or "cinder-wisp" or "lens-wisp" =>		c = 'm';
 	"carrion-crow" or "ash-drake" =>	c = 'c';
 	"cistern-eel" or "mire-leech" =>	c = 'e';
-	"hollow-pilgrim" or "drowned-cantor" =>	c = 'p';
+	"hollow-pilgrim" or "drowned-cantor" or "pale-attendant" =>	c = 'p';
 	"vault-sentinel" or "iron-reaver" =>	c = 's';
-	"ash-warden" =>		c = 'w';
+	"ash-warden" or "custodian" =>		c = 'w';
 	* =>
 		case s {
 		"flyer" =>	c = 'm';
@@ -2696,6 +3550,10 @@ clearfx()
 	fxenemies = 0;
 	fxdmg = 0;
 	fxparty = -1;
+	fxstruck = 0;
+	fxaim = -1;
+	helduntil = 0;
+	turnat = 0;
 }
 
 resultsTest(g: ref Game->State, w, h: int): int
@@ -2721,6 +3579,9 @@ resultsTest(g: ref Game->State, w, h: int): int
 	}
 	for(tries := 0; tries < 24 &&
 		battlemod->result(g.battle) == Battle->ONGOING; tries++){
+		settle(g);
+		if(battleover)
+			break;
 		l := bui->layout(w, h, g.battle);
 		if(l == nil)
 			return 0;
@@ -2789,6 +3650,9 @@ resultsLevelTest(g: ref Game->State, w, h: int): int
 	}
 	for(tries := 0; tries < 24 &&
 		battlemod->result(g.battle) == Battle->ONGOING; tries++){
+		settle(g);
+		if(battleover)
+			break;
 		l := bui->layout(w, h, g.battle);
 		if(l == nil)
 			return 0;
@@ -2866,6 +3730,9 @@ resultsDefeatTest(g: ref Game->State, w, h: int): int
 	}
 	for(tries := 0; tries < 60 &&
 		battlemod->result(g.battle) == Battle->ONGOING; tries++){
+		settle(g);
+		if(battleover)
+			break;
 		l := bui->layout(w, h, g.battle);
 		if(l == nil)
 			return 0;
@@ -2887,12 +3754,182 @@ resultsDefeatTest(g: ref Game->State, w, h: int): int
 		return 0;
 	bits := 0;
 	showresults(g);
+	if(resulttitle == "GAME OVER" && resultlines != nil)
+		bits |= 4;
+	# A tap off the buttons leaves it up; a button closes it.
+	tap(g, ref Input->Event(Input->TAP, 2, h/2, 2, h/2, 0, 0, ""), w, h);
+	if(mode == RESULTS)
+		bits |= 8;
 	if(mode == RESULTS)
 		bits |= 1;
 	dismissresults(g);
 	if((mode == EXPLORE || mode == TITLE) && screens == nil)
 		bits |= 2;
 	return bits;
+}
+
+# A night at the inn after the hurt party was drawn: 1 it is whole, 2 and its
+# strip is due to be drawn again.
+# A trap's ambush, won: the screens it leaves.
+ambushTest(g: ref Game->State): string
+{
+	mode = EXPLORE;
+	screens = nil;
+	battleover = 1;		# as the fight before it left it
+	joinbattle(g, ref Explore->Step(Explore->ENCOUNTER, 0, 2, "", "grout-rat"));
+	if(mode != BATTLE || battleover || g.battle == nil)
+		return "no fight";
+	for(i := 0; i < len g.battle.units; i++)
+		if(g.battle.units[i].side == Battle->ENEMY)
+			g.battle.units[i].c.hp = 0;
+	g.battle.result = Battle->VICTORY;
+	# The last hero, who was being looked at, goes down in it.
+	partysel = len g.run.party - 1;
+	g.battle.units[partysel].c.hp = 0;
+	showresults(g);
+	dismissresults(g);
+	if(partysel >= len g.run.party)
+		return "looking at no one";
+	return modename(mode);
+}
+
+# CONTINUE on the title with a party that fell: how many of the run it
+# goes on with are alive.
+wipedTest(g: ref Game->State, dir: string, w, h: int): int
+{
+	savepath = dir;
+	if(game->save(g, savepath) != nil)
+		return -1;
+	for(i := 0; i < len g.run.party; i++)
+		g.run.party[i].c.hp = 0;
+	mode = TITLE;
+	nextgame = nil;
+	r := uimod->titleLayout(w, h).rows[1];
+	titleTap(g, r.x + r.w/2, r.y + r.h/2, w, h);
+	if(nextgame == nil || mode != EXPLORE)
+		return -2;
+	partysel = 3;
+	b := adopt();
+	if(partysel != 0 || nextgame != nil)
+		return -3;
+	n := 0;
+	for(i = 0; i < len b.run.party; i++)
+		if(b.run.party[i].c.hp > 0)
+			n++;
+	return n;
+}
+
+innTest(g: ref Game->State): int
+{
+	if(g == nil || g.run == nil)
+		return 0;
+	mode = EXPLORE;
+	c := g.run.party[0].c;
+	c.hp = 1;
+	g.run.gold = 20;
+	stripdrawn = stripof(g);
+	if(stripstale(g))
+		return 0;
+	handlestep(g, ref Explore->Step(Explore->REST, 0, 1, "", ""));
+	bits := 0;
+	if(c.hp == rules->charmaxhp(c))
+		bits |= 1;
+	if(stripstale(g))
+		bits |= 2;
+	return bits;
+}
+
+partyhp(st: ref Battle->State, but: int): int
+{
+	n := 0;
+	for(i := 0; i < len st.units; i++)
+		if(i != but && st.units[i].side == Battle->PARTY)
+			n += st.units[i].c.hp;
+	return n;
+}
+
+# A fight taken a turn at a time: what is wrong with how it is shown, or "".
+turnsTest(g: ref Game->State, w, h: int): string
+{
+	if(g == nil || g.battle == nil || g.flow == nil)
+		return "no battle";
+	if(bui == nil)
+		bui = load BattleUI BattleUI->PATH;
+	if(flowmod == nil)
+		flowmod = load Flow Flow->PATH;
+	if(battlemod == nil)
+		battlemod = load Battle Battle->PATH;
+	mode = BATTLE;
+	battleover = 0;
+	clearfx();
+	st := g.battle;
+	hurt := 0;
+	aimed := 0;
+	for(i := 0; i < len st.units; i++)
+		if(st.units[i].side == Battle->ENEMY){
+			st.units[i].back = 0;
+			st.units[i].c.hp += 60;
+		}
+	for(turns := 0; turns < 40 && !battleover; turns++){
+		seq := fxseq;
+		log := st.log;
+		who := battlemod->current(st);
+		if(flowmod->modeof(g.flow) == Flow->FOES){
+			hp := partyhp(st, -1);
+			l := bui->layout(w, h, st);
+			battleTap(g, l.commands[0].x + 2, l.commands[0].y + 2, w, h);
+			if(st.log != log || flowmod->modeof(g.flow) != Flow->FOES)
+				return "a tap acted on a foe's turn";
+			foeturn(g);
+			for(el := st.log; el != nil && el != log; el = tl el)
+				if((hd el).actor >= 0 && (hd el).actor != who)
+					return "two took one turn";
+			if(partyhp(st, -1) < hp){
+				hurt++;
+				if(fxseq == seq || fxtag != "foe" || fxenemies == 0)
+					return "a hero was hurt with no attacker shown";
+				if(g.flow.message == "")
+					return "a hero was hurt with nothing said";
+			}
+			continue;
+		}
+		hp := partyhp(st, who);
+		l := bui->layout(w, h, st);
+		battleTap(g, l.commands[0].x + 2, l.commands[0].y + 2, w, h);
+		aim := -1;
+		place := -1;
+		n := 0;
+		for(i = 0; i < len st.units; i++)
+			if(st.units[i].side == Battle->ENEMY && st.units[i].c.hp > 0){
+				aim = i;
+				place = n++;
+			}
+		if(aim < 0)
+			return "no one to fight";
+		x := l.units[aim].x + 2;
+		y := l.units[aim].y + 2;
+		if(g.flow.target != aim)
+			battleTap(g, x, y, w, h);
+		if(g.flow.target != aim)
+			return "the last monster was not selected";
+		battleTap(g, x, y, w, h);
+		if(st.log == log)
+			return "the hero did nothing";
+		if(partyhp(st, who) < hp)
+			return "a hero was hurt on another hero's turn";
+		if(fxtag != "hit" || fxaim != place)
+			return "the blow was shown on place " + string fxaim +
+				" and not " + string place;
+		if(helduntil == 0 || len heldrow != n)
+			return "the monsters did not stay for the blow";
+		if(n > 1)
+			aimed++;
+	}
+	if(hurt == 0)
+		return "no foe ever hurt a hero";
+	if(aimed == 0)
+		return "there was never a choice of monster";
+	return "";
 }
 
 fxClearTest(): int
@@ -2907,6 +3944,35 @@ fxClearTest(): int
 		fxdmg == 0 && fxseq != old;
 }
 
+# The standing monsters as the scene has them: a letter each, a capital for the
+# one being aimed at, and how each stands.
+foerow(st: ref Battle->State, tgt: int): (string, string)
+{
+	erow := "";
+	# How each stands: 1 in the back row, and 2 more for a boss or 4 more
+	# for one under half its health, which the music goes by.
+	ranks := "";
+	for(i := 0; i < len st.units; i++){
+		u := st.units[i];
+		if(u == nil || u.side != Battle->ENEMY || u.c == nil || u.c.hp <= 0)
+			continue;
+		ch := array[1] of byte;
+		ch[0] = byte shapecode(u.c.calling, u.shape, i == tgt);
+		erow += string ch;
+		rank := battlemod->covered(st, i);
+		if(u.boss && u.c.hp * 2 < u.maxhp)
+			rank += 4;
+		else if(u.boss)
+			rank += 2;
+		ranks += string rank;
+	}
+	if(erow == ""){
+		erow = ".";
+		ranks = "0";
+	}
+	return (erow, ranks);
+}
+
 writebattlescene(g: ref Game->State)
 {
 	if(scenefd == nil || g == nil || g.battle == nil)
@@ -2917,6 +3983,10 @@ writebattlescene(g: ref Game->State)
 			kind = "battle-trail";
 		else if(g.walk.f.id == "cistern" || g.walk.f.material == "plank")
 			kind = "battle-cistern";
+		else if(g.walk.f.material == "alloy")
+			kind = "battle-ruin";
+		else if(g.walk.f.material == "brood")
+			kind = "battle-pens";
 		else if(g.walk.f.id == "ash-vault" || g.walk.f.material == "metal")
 			kind = "battle-vault";
 	}
@@ -2924,30 +3994,23 @@ writebattlescene(g: ref Game->State)
 	tgt := -1;
 	if(g.flow != nil && flowmod->modeof(g.flow) == Flow->TARGET)
 		tgt = g.flow.target;
-	erow := "";
-	for(i := 0; i < len st.units; i++){
-		u := st.units[i];
-		if(u == nil || u.side != Battle->ENEMY || u.c == nil || u.c.hp <= 0)
-			continue;
-		ch := array[1] of byte;
-		ch[0] = byte shapecode(u.c.calling, u.shape, i == tgt);
-		erow += string ch;
-	}
-	if(erow == "")
-		erow = ".";
+	(erow, ranks) := foerow(st, tgt);
+	if(helduntil > 0 && tgt < 0)
+		(erow, ranks) = (heldrow, heldranks);
 	if(fxseq > 0 && fxtag != ""){
 		kind += ":" + fxtag + ":" + string fxseq + ":" + string fxenemies + ":" + string fxdmg;
 		if(fxability != "")
 			kind += ":" + fxability;
 		else
 			kind += ":";
-		kind += ":" + string fxparty;
+		kind += ":" + string fxparty + ":" + string fxaim +
+			":" + string fxstruck;
 	}
 	# The party stands on the battle stage too (backs to the
 	# camera, Phantasy Star style): send living members' callings.
 	prow := "";
 	if(g.run != nil)
-		for(i = 0; i < len g.run.party; i++){
+		for(i := 0; i < len g.run.party; i++){
 			m := g.run.party[i];
 			if(m == nil || m.c == nil || m.c.hp <= 0)
 				continue;
@@ -2968,8 +4031,8 @@ writebattlescene(g: ref Game->State)
 				hp += m.c.hp;
 			hpmax += rules->charmaxhp(m.c);
 		}
-	text := sys->sprint("kind %s\nmap %d 1\nrow %s\nparty %s\nhp %d %d\ncamera 0 1900 3900 0 0\nlight 0 2600 2200 1000 720 380 1000\n",
-		kind, len erow, erow, prow, hp, hpmax);
+	text := sys->sprint("kind %s\nmap %d 2\nrow %s\nrow %s\nparty %s\nhp %d %d\ncamera 0 1900 3900 0 0\nlight 0 2600 2200 1000 720 380 1000\n",
+		kind, len erow, erow, ranks, prow, hp, hpmax);
 	by := array of byte text;
 	if(sys->write(scenefd, by, len by) != len by)
 		sys->fprint(stderr, "vaultfall: short battle scene write\n");
@@ -3034,6 +4097,17 @@ writevictoryscene(statping: int)
 	sys->write(scenefd, by, len by);
 }
 
+# The party's end has a song of its own.
+writeoverscene()
+{
+	if(scenefd == nil || scenefloor == "gameover")
+		return;
+	scenefloor = "gameover";
+	scenemap = "";
+	by := array of byte "kind gameover\n";
+	sys->write(scenefd, by, len by);
+}
+
 playsfx(tag: string, w: ref Explore->Walk)
 {
 	sfxseq++;
@@ -3044,6 +4118,10 @@ playsfx(tag: string, w: ref Explore->Walk)
 
 floorkind(f: ref Explore->Floor): string
 {
+	if(f.material == "alloy")
+		return "ruin";
+	if(f.material == "brood")
+		return "pens";
 	if(f.depth >= 7)
 		return "abyss";
 	if(f.id == "town")
@@ -3094,6 +4172,74 @@ floorswalked(g: ref Game->State): int
 }
 
 # Hand a step to the game as play would, and say what the party is told.
+# A step as the loop runs it, and what the message window shows after:
+# "MESSAGE <n>: <text>" while it is up, then "EXPLORE" once each message
+# has been closed by a tap.
+messageTest(g: ref Game->State, step: ref Explore->Step): string
+{
+	mode = EXPLORE;
+	screens = nil;
+	says = nil;
+	handlestep(g, step);
+	showsays();
+	out := "";
+	for(n := 0; mode == MESSAGE && n < 10; n++){
+		out += "MESSAGE " + string len says + ": " + hd says + "\n";
+		dismisssay();
+	}
+	if(mode == EXPLORE)
+		out += "EXPLORE";
+	return out;
+}
+
+# The party screen with the caster selected: tap technique button k,
+# then (target >= 0) that member's tab.  Returns the screen's message.
+partyTechTest(g: ref Game->State, w, h, caster, k, target: int): string
+{
+	mode = EXPLORE;
+	screens = nil;
+	pushscreen(PARTY);
+	partysel = caster;
+	pl := screenmod->partyLayout(w, h, len g.run.party);
+	r := screenmod->partyTechRects(pl, listlenstr(game->fieldtechs(g, caster)));
+	if(k < 0 || k >= len r)
+		return "no button";
+	tap(g, ref Input->Event(Input->TAP, r[k].x+2, r[k].y+2, 0, 0, 0, 0, ""), w, h);
+	if(target >= 0 && target < len pl.tab)
+		tap(g, ref Input->Event(Input->TAP, pl.tab[target].x+2,
+			pl.tab[target].y+2, 0, 0, 0, 0, ""), w, h);
+	return partymsg;
+}
+
+# A shop's screen as a player taps it: taps are "buy", "sell", "leave"
+# or a row number.  Returns the shop's last message.
+shopTest(g: ref Game->State, trade: string, w, h: int, taps: list of string): string
+{
+	mode = EXPLORE;
+	screens = nil;
+	towntrade = trade;
+	townsel = 0;
+	townselling = 0;
+	townmsg = "";
+	pushscreen(TOWN);
+	for(; taps != nil; taps = tl taps){
+		l := screenmod->townLayout(w, h, len townlist(g));
+		r := l.buy;
+		case hd taps {
+		"buy" =>	r = l.buy;
+		"sell" =>	r = l.sell;
+		"leave" =>	r = l.retire;
+		* =>
+			k := int hd taps;
+			if(k < 0 || k >= len l.rows)
+				return "no row " + hd taps;
+			r = l.rows[k];
+		}
+		townTap(g, r.x + 2, r.y + 2, w, h);
+	}
+	return townmsg;
+}
+
 stepTest(g: ref Game->State, step: ref Explore->Step): string
 {
 	lastnotice = "";
@@ -3215,6 +4361,26 @@ sceneText(g: ref Game->State, w: ref Explore->Walk): string
 	return text;
 }
 
+# What the party's strip shows, to know when a step has changed it: a rest, a
+# spring or a shrine does.
+stripof(g: ref Game->State): string
+{
+	s := "";
+	if(g != nil && g.run != nil)
+		for(i := 0; i < len g.run.party; i++){
+			m := g.run.party[i];
+			if(m != nil && m.c != nil)
+				s += sys->sprint("%d %d %d %d %d;", m.c.hp, m.c.magic,
+					m.c.psycho, m.c.level, m.c.xp);
+		}
+	return s;
+}
+
+stripstale(g: ref Game->State): int
+{
+	return stripof(g) != stripdrawn;
+}
+
 # A step repaints only the minimap well; the rest of the HUD stays on
 # screen.  This keeps a key press well under the cost of a full frame.
 redrawmap(fd: ref Sys->FD, b: ref Draw9->Batch, g: ref Game->State, w, h: int)
@@ -3236,10 +4402,13 @@ redraw(fd: ref Sys->FD, b: ref Draw9->Batch, g: ref Game->State, w, h: int)
 		writetitlescene();
 	else if(use3d && mode == LEVELUP)
 		writevictoryscene(0);
+	else if(use3d && mode == RESULTS && resultres == Battle->DEFEAT)
+		writeoverscene();
 	else if(use3d && mode == EXPLORE && g != nil && g.walk != nil)
 		writescene(g, g.walk);
 	else if(use3d && mode == BATTLE && g != nil && g.battle != nil)
 		writebattlescene(g);
+	stripdrawn = stripof(g);
 	if(b == nil || b.w != w || b.h != h)
 		b = draw9->new(w, h);
 	draw9->reset(b);
@@ -3252,8 +4421,8 @@ redraw(fd: ref Sys->FD, b: ref Draw9->Batch, g: ref Game->State, w, h: int)
 			confirmPrompt);
 	else if(mode == CREATE)
 		screenmod->drawCreate(b,
-			screenmod->createLayout(w, h, partysz),
-			cat, picks, pnames, partysz);
+			screenmod->createLayout(w, h),
+			cat, picks, partynames(), pickslot);
 	else if(mode == EXPLORE){
 		l := uimod->exploreLayout(w, h, g.walk.f.width, g.walk.f.height);
 		if(use3d)
@@ -3263,26 +4432,38 @@ redraw(fd: ref Sys->FD, b: ref Draw9->Batch, g: ref Game->State, w, h: int)
 			uimod->drawExplore(b, l, g.walk, g.cat, animms,
 				uistrip(g));
 		uimod->drawExploreStatus(b, l, g.walk, lastnotice, use3d);
+	}else if(mode == MESSAGE && g != nil && g.walk != nil){
+		l := uimod->exploreLayout(w, h, g.walk.f.width, g.walk.f.height);
+		if(use3d)
+			uimod->drawExplore3d(b, l, g.walk, g.cat, animms,
+				uistrip(g));
+		else
+			uimod->drawExplore(b, l, g.walk, g.cat, animms,
+				uistrip(g));
+		uimod->drawExploreStatus(b, l, g.walk, lastnotice, use3d);
+		if(says != nil)
+			uimod->drawMessage(b, l, hd says, tl says != nil);
 	}else if(mode == TOWN)
 		screenmod->drawTown(b,
-			screenmod->townLayout(w, h, towncount()), cat,
-			g.run.bag, g.run.gold, townsel, g.run.complete,
-			townmsg);
+			screenmod->townLayout(w, h, len townlist(g)), townlist(g),
+			townleft(g), g.run.bag, g.run.gold, townsel, g.run.complete,
+			townselling, townmsg);
 	else if(mode == RUNEND)
 		screenmod->drawEnd(b,
-			screenmod->endLayout(w, h, listlenstr(endlines)),
-			endtitle, endlines);
+			screenmod->endLayout(w, h, listlenstr(endlines), 1),
+			endtitle, endlines, "TITLE" :: nil);
 	else if(mode == RESULTS)
 		screenmod->drawEnd(b,
-			screenmod->endLayout(w, h, listlenstr(resultlines)),
-			resulttitle, resultlines);
+			screenmod->endLayout(w, h, listlenstr(resultlines),
+				len resultbuttons()),
+			resulttitle, resultlines, resultbuttons());
 	else if(mode == LEVELUP){
 		if(levelmember >= 0 && levelmember < len g.run.party &&
 			g.run.party[levelmember] != nil &&
 			g.run.party[levelmember].c != nil)
 			screenmod->drawLevel(b,
 				screenmod->levelLayout(w, h),
-				g.run.party[levelmember].c);
+				cat, g.run.party[levelmember].c);
 	}else if(mode == BAG){
 		party := screenparty(g);
 		l := screenmod->bagLayout(w, h, listlen(g.run.bag), bagoff);
@@ -3293,6 +4474,17 @@ redraw(fd: ref Sys->FD, b: ref Draw9->Batch, g: ref Game->State, w, h: int)
 		party := screenparty(g);
 		l := screenmod->partyLayout(w, h, len g.run.party);
 		screenmod->drawParty(b, l, party, partysel, g.cat);
+		(labels, usable) := techlabels(g, partysel);
+		pend := -1;
+		if(techid != "" && techcaster == partysel){
+			k := 0;
+			for(fl := game->fieldtechs(g, partysel); fl != nil; fl = tl fl){
+				if(hd fl == techid)
+					pend = k;
+				k++;
+			}
+		}
+		screenmod->drawPartyTechs(b, l, labels, usable, pend, partymsg);
 	}else if(mode == BATTLE)
 		drawBattle(b, g, w, h);
 	else if(mode == DIALOG)
@@ -3774,10 +4966,86 @@ partymembername(g: ref Game->State, idx: int): string
 	return "PARTY";
 }
 
+# The party screen's buttons: each field technique's name and price,
+# and whether its caster has the price now.
+techlabels(g: ref Game->State, member: int): (array of string, array of int)
+{
+	ids := game->fieldtechs(g, member);
+	n := listlenstr(ids);
+	labels := array[n] of string;
+	usable := array[n] of int;
+	c := g.run.party[member].c;
+	for(i := 0; ids != nil; ids = tl ids){
+		ab := data->findability(g.cat, hd ids);
+		unit := "MP";
+		pool := c.magic;
+		if(ab.class == "psycho"){
+			unit = "PP";
+			pool = c.psycho;
+		}
+		labels[i] = ab.name + " " + string ab.cost + unit;
+		usable[i] = pool >= ab.cost && c.hp > 0;
+		if(battlemod->gives(g.cat, ab) != nil){
+			labels[i] += "+HP";
+			usable[i] = usable[i] && c.hp > 1;
+		}
+		i++;
+	}
+	return (labels, usable);
+}
+
+# Cast a field technique from the party screen and say what came of it.
+usetech(g: ref Game->State, caster, target: int, id: string)
+{
+	(e, report) := game->fieldtech(g, caster, target, id);
+	if(e == "recall"){
+		playsfx("waystone", g.walk);
+		gototown(g);
+		return;
+	}
+	if(e != nil){
+		partymsg = e;
+		logmsg(e);
+		return;
+	}
+	partymsg = report;
+	logmsg(report);
+	playsfx("use", g.walk);
+}
+
 logmsg(s: string)
 {
 	lastnotice = s;
 	loglines = s :: loglines;
+}
+
+# Dungeon text the party reads: logged, and shown whole in the message
+# window once the step that found it is done.
+say(s: string)
+{
+	logmsg(s);
+	says = appendstr(says, s);
+}
+
+# After an event: open the message window when there is text to read
+# while exploring; text found on the way into another screen is in the log.
+showsays()
+{
+	if(says == nil)
+		return;
+	if(mode == EXPLORE)
+		pushscreen(MESSAGE);
+	else if(mode != MESSAGE)
+		says = nil;
+}
+
+# Close the message read; the window closes after the last.
+dismisssay()
+{
+	if(says != nil)
+		says = tl says;
+	if(says == nil && mode == MESSAGE)
+		popscreen();
 }
 
 geometry(s: string): (int, int, int, int)

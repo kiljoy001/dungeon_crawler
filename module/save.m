@@ -33,6 +33,9 @@ Save: module
 		floors: list of ref Explore->FloorState;
 		loot: list of ref Rules->Item;
 		rumors: list of ref Rumor;
+		# What has gone from the shops' shelves since they last
+		# restocked: ("trade:item", count).
+		sold: list of (string, int);
 	};
 
 	encode:	fn(r: ref Run): string;

@@ -5,7 +5,7 @@ MODULES := rng vtab rules data battle explore material room view creature trail 
 TESTS := spice_test rng_test vtab_test rules_test data_test battle_test explore_test material_test room_test view_test creature_test trail_test loot_test save_test input_test draw9_test ui_test screen_test game_test flow_test content_test app_test dialog_test battleui_test rumor_test talk_test trail_return_test history_test dungeon_test town_test
 PRECIOUS := $(MODULES:%=$(ROOT)/module/%.m) $(TESTS:%=$(ROOT)/t/%.b)
 
-.PHONY: all check root dis clean FORCE
+.PHONY: all check soak root dis clean FORCE
 .SECONDARY: $(PRECIOUS)
 
 all: check
@@ -20,6 +20,15 @@ check: root dis app
 		'cd /t; /dis/limbtest.dis -c -v .' >build/test.log 2>&1 || true
 	@cat build/test.log
 	@grep -q '^PASS: ' build/test.log
+
+# The game played by itself; see t/soak.sh
+FIRST ?= 1
+SEEDS ?= 16
+ACTIONS ?= 20000
+
+soak: root dis app
+	@cp -a data/. $(ROOT)/data/
+	@sh t/soak.sh $(FIRST) $(SEEDS) $(ACTIONS)
 
 root: $(ROOT)/.stamp
 

@@ -57,6 +57,8 @@ init(nil: ref Draw->Context, nil: list of string)
 	for(s := 1; s <= SEEDS && bad < 5; s++){
 		seed := big s * big 7919 + big 13;
 		(m, w, h, pl) := game->towngen(seed);
+		# another seed's town between, so the second is made again, not remembered
+		game->towngen(seed + big 1);
 		(m2, nil, nil, nil) := game->towngen(seed);
 		why := checkone(m, w, h, pl);
 		if(why == "" && m2 != m)

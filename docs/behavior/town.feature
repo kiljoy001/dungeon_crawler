@@ -19,7 +19,9 @@ Feature: Town talk has a purpose
     Given a tired party at the inn with gold to spend
     When they rest
     Then rest costs 8 gold
+    And their bars on the screen are full again at once
     # proves: dungeon_crawler/t/game_test.b :: rest costs 8 gold
+    # proves: dungeon_crawler/t/app_test.b :: a night at the inn shows on the party's bars
 
   Scenario: The town board's notices are read in turn
     Given a chronicle and its town, with the board in the square
@@ -78,17 +80,28 @@ Feature: Town talk has a purpose
     # proves: dungeon_crawler/t/game_test.b :: stepping on the inn rests
     # proves: dungeon_crawler/t/game_test.b :: town x kept
 
-  Scenario: Talk in town reaches whoever stands nearest, where the town put them
+  Scenario: Talk in town is the party's to start, with whoever stands within a step
     Given a run's town and the places its streets give its people
-    When the party talks standing at each of them, or at any corner of the town
+    When the party walks the streets, even up to one of them
+    Then no one starts talking, and the town rolls no meetings
+    When the party presses talk standing on one of their places or a step beside it
     Then the merchant, the villager, the keeper and the guard each answer at their own place
-    And from a corner the nearest of them answers
+    And from two steps off, or from a corner of the town, no one answers, and nothing is told
     And a talk by the shop is recorded under the merchant's name
+    # proves: dungeon_crawler/t/talk_test.b :: the town rolls no meetings
+    # proves: dungeon_crawler/t/talk_test.b :: and has no townfolk encounters
+    # proves: dungeon_crawler/t/talk_test.b :: a step in town starts no talk
+    # proves: dungeon_crawler/t/talk_test.b :: walking up to the merchant starts no talk
+    # proves: dungeon_crawler/t/talk_test.b :: no one answers out of earshot
+    # proves: dungeon_crawler/t/talk_test.b :: pressing talk by a townsperson starts a rumor
+    # proves: dungeon_crawler/t/talk_test.b :: a step beside the merchant is close enough to talk
+    # proves: dungeon_crawler/t/talk_test.b :: two steps off the merchant does not hear
+    # proves: dungeon_crawler/t/talk_test.b :: from a corner no one answers
+    # proves: dungeon_crawler/t/game_test.b :: no one in town walks up to the party
     # proves: dungeon_crawler/t/talk_test.b :: talk by the shop is the merchant
     # proves: dungeon_crawler/t/talk_test.b :: talk by the inn is the villager
     # proves: dungeon_crawler/t/talk_test.b :: talk in the square is the keeper
     # proves: dungeon_crawler/t/talk_test.b :: talk at the gate is the guard
-    # proves: dungeon_crawler/t/talk_test.b :: corner talk is the nearest townsperson
     # proves: dungeon_crawler/t/talk_test.b :: shop rumor is the merchant's
 
   Scenario: The town's scene says where its people and landmarks stand

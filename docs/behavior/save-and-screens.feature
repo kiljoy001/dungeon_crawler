@@ -13,6 +13,14 @@ Feature: A run can be put down and picked up again
     # proves: dungeon_crawler/t/save_test.b :: bag size
     # proves: dungeon_crawler/t/save_test.b :: rng state matches
 
+  Scenario: A run saved in the lower pens wakes in them
+    Given a party partway through the lower pens
+    When the run is saved and loaded again
+    Then the party stands where it stood in the pens
+    And the way out still leads back to the door it came in by
+    # proves: dungeon_crawler/t/game_test.b :: a run saved in the pens loads in the pens
+    # proves: dungeon_crawler/t/game_test.b :: the way back survives a load
+
   Scenario: The newest save is damaged and the older one takes over
     Given two saves written one after the other
     When the newest save is damaged
@@ -64,17 +72,24 @@ Feature: A run can be put down and picked up again
     # proves: dungeon_crawler/t/app_test.b :: title about opens dialog
     # proves: dungeon_crawler/t/app_test.b :: title continue enters explore
 
-  Scenario: Making a party of three or four
-    Given the party-making screen
-    When the player taps to change a calling or a name and then starts
-    Then a party of three is made with the chosen callings and names
-    And changing a calling skips ones already taken
-    # proves: dungeon_crawler/t/screen_test.b :: calling tap kind
-    # proves: dungeon_crawler/t/screen_test.b :: name tap kind
+  Scenario: Making a party of four from any callings
+    Given the party-making screen with four places already filled and a card for each calling
+    When the player taps a calling
+    Then it fills the lit place and the next place lights
+    And the same calling can be taken more than once
+    When the player taps a place and then a calling
+    Then that place is the one filled
+    And tapping a name changes it to one no one else has
+    # proves: dungeon_crawler/t/screen_test.b :: every calling has a card
+    # proves: dungeon_crawler/t/screen_test.b :: a place can be tapped
     # proves: dungeon_crawler/t/screen_test.b :: start tap
     # proves: dungeon_crawler/t/app_test.b :: creation makes a party
-    # proves: dungeon_crawler/t/app_test.b :: creation party three
-    # proves: dungeon_crawler/t/app_test.b :: creation cycle skips used callings
+    # proves: dungeon_crawler/t/app_test.b :: a party is four
+    # proves: dungeon_crawler/t/app_test.b :: a tapped class fills the first place
+    # proves: dungeon_crawler/t/app_test.b :: then the next, and a class can be taken twice
+    # proves: dungeon_crawler/t/app_test.b :: places not touched keep theirs
+    # proves: dungeon_crawler/t/app_test.b :: any place can be picked first
+    # proves: dungeon_crawler/t/app_test.b :: no two of a party share a name
 
   Scenario: Saving and loading from the pause menu asks first
     Given the pause menu during a run
@@ -140,3 +155,26 @@ Feature: A run can be put down and picked up again
     Then the title screen returns
     # proves: dungeon_crawler/t/screen_test.b :: end draws
     # proves: dungeon_crawler/t/screen_test.b :: end prompt hit
+
+  Scenario: The view takes what room a wide screen has
+    Given a phone held on its side, wider for its height than the game was drawn
+    When the game is shown on it
+    Then the view into the vault grows to fill the screen
+    And the map, the pad and the buttons stay the size they were
+    # proves: dungeon_crawler/t/ui_test.b :: a wider screen is a wider view
+    # proves: dungeon_crawler/t/ui_test.b :: and the panel keeps its size
+
+  Scenario: A run outlives the page it was played on
+    Given a run saved in the browser
+    When the page is closed and opened again
+    Then Continue returns to the run where it was left
+    And a browser that will not keep the save is told of in the log
+    # proves: Online_Resume/OnlineResume.Tests/VaultSaveFileTests.cs :: ASaveIsReadBackByTheNextVisit
+    # proves: Online_Resume/OnlineResume.Tests/VaultSaveFileTests.cs :: OpeningAFileToWriteDoesNotLoseWhatIsKept
+    # proves: Online_Resume/OnlineResume.Tests/VaultSaveFileTests.cs :: StorageTheBrowserRefusesIsToldToTheGame
+
+  Scenario: No two visits begin the same run
+    Given a visit to the game that starts its clock from nothing
+    When a new run begins
+    Then its seed is drawn from chance and not from the clock alone
+    # proves: dungeon_crawler/t/app_test.b :: creation seeds differ

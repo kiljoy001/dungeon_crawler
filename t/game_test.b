@@ -74,7 +74,7 @@ init(nil: ref Draw->Context, nil: list of string)
 	st := rng->save(rs);
 	run := ref Save->Run(big 77, st, 0, fl.id, walk.x, walk.y,
 		walk.facing, walk.steps, walk.calm, 0, 0, 0, big 0,
-		party, nil, walk.state :: nil, nil, nil);
+		party, nil, walk.state :: nil, nil, nil, nil);
 	e := save->store(dir, run);
 	t.assert(e == nil, "store setup");
 
@@ -90,9 +90,30 @@ init(nil: ref Draw->Context, nil: list of string)
 		# recompute bonuses, and use a consumable.
 		g.run.bag = ("iron-shard", 1) :: ("ward-plate", 1) ::
 			("salve", 2) :: nil;
+		g.run.party[0].c.stats.willpower = 31;
+		g.run.party[0].c.bonus.willpower = 5;
+		t.assertseq(game->equip(g, 0, "ward-plate"), "needs willpower 32",
+			"finer gear takes training, and what gear lends does not count");
+		g.run.party[0].c.stats.willpower = 32;
 		t.assert(game->equip(g, 0, "ward-plate") == nil, "equip armor");
 		t.assertseq(g.run.party[0].c.armor, "ward-plate", "armor slot");
 		t.asserteq(g.run.party[0].c.bonus.willpower, 2, "armor bonus");
+		wc := g.run.party[0].c;
+		wc.stats.physical = 36;
+		shield := wc.shield;
+		blow := ref Rules->Ability("", "blow", "physical", "physical", "one",
+			"", "", 40, 0, 0, 90, nil, "", "battle", "", "");
+		tap := ref Rules->Ability("", "tap", "physical", "physical", "one",
+			"", "", 12, 0, 0, 90, nil, "", "battle", "", "");
+		wd := rules->rawdamage(wc, wc, blow);
+		t.assert(shield >= 3, "worn armour counts");
+		g.run.bag = ("visored-helm", 1) :: g.run.bag;
+		t.assert(game->equip(g, 0, "visored-helm") == nil, "equip helm");
+		t.asserteq(wc.shield, shield + 3, "a helm adds its defence");
+		t.assert(rules->rawdamage(wc, wc, blow) < wd, "worn defence turns physical blows");
+		wc.shield = 99;
+		bare := 12 - rules->defence(wc, "physical");
+		t.asserteq(rules->rawdamage(wc, wc, tap), bare - bare/2, "but never more than half of one");
 		t.assert(game->equip(g, 0, "iron-shard") == nil, "equip weapon");
 		t.assertseq(g.run.party[0].c.weapon, "iron-shard", "weapon slot");
 		t.assert(game->equip(g, 0, "salve") != nil, "consumable is not equipment");
@@ -110,6 +131,8 @@ init(nil: ref Draw->Context, nil: list of string)
 		(g2, e3) := game->loadrun(cat, dir);
 		t.assert(g2 != nil && e3 == nil, "game reload");
 		if(g2 != nil){
+			t.asserteq(g2.run.party[0].c.shield, g.run.party[0].c.shield,
+				"worn defence is back after a load");
 			t.asserteq(g2.walk.x, g.walk.x, "position persisted");
 			t.asserteq(g2.walk.y, g.walk.y, "position y persisted");
 			t.assertseq(g2.walk.state.seen[1], g.walk.state.seen[1],
@@ -136,18 +159,26 @@ init(nil: ref Draw->Context, nil: list of string)
 	(cg, ce) := game->newrun(cat, big 21);
 	t.assert(cg != nil && ce == nil, "default run");
 	if(cg != nil){
-		t.asserteq(len cg.run.party, 3, "default party three");
+		t.asserteq(len cg.run.party, 4, "default party four");
 		t.assertseq(cg.run.party[0].c.calling, "Warden", "default first calling");
 		t.assertseq(cg.run.party[0].c.name, data->nameat(cat, 0),
 			"default first name");
 		t.assertseq(cg.run.party[0].c.innate, "cleave", "default first innate");
 		t.asserteq(cg.run.party[0].c.stats.physical, 30, "default first stats");
-		t.assertseq(cg.run.party[0].c.weapon, "iron-shard",
+		t.assertseq(cg.run.party[0].c.weapon, "iron-sword",
 			"default weapon auto-equipped");
-		t.asserteq(bagcount(cg.run.bag, "iron-shard"), 0,
+		t.asserteq(bagcount(cg.run.bag, "iron-sword"), 0,
 			"equipped weapon leaves bag");
-		t.asserteq(bagcount(cg.run.bag, "salve"), 3, "kits stack salves");
-		t.asserteq(bagcount(cg.run.bag, "ash-tonic"), 2, "kits stack tonics");
+		t.asserteq(bagcount(cg.run.bag, "salve"), 4, "kits stack salves");
+		for(ki := 0; ki < len cg.run.party; ki++){
+			kc := cg.run.party[ki].c;
+			t.assert(kc.weapon != "" && kc.armor != "" && kc.helm != "" &&
+				kc.gloves != "" && kc.boots != "",
+				"every hero sets out in a full set");
+			t.asserteq(kc.hp, rules->charmaxhp(kc),
+				"what they wear counts in their first health");
+		}
+		t.asserteq(bagcount(cg.run.bag, "ash-tonic"), 3, "kits stack tonics");
 	}
 	(wg, we) := game->newrunwith(cat, big 22,
 		"wayfarer" :: "cantor" :: "arcwright" :: nil,
@@ -189,7 +220,7 @@ init(nil: ref Draw->Context, nil: list of string)
 	(dg, de) := game->newrunwith(cat, big 27,
 		"warden" :: "warden" :: "wayfarer" :: nil,
 		"Bram" :: "Ily" :: "Maud" :: nil);
-	t.assert(dg == nil && de != nil, "duplicate calling refused");
+	t.assert(dg != nil && de == nil && len dg.run.party == 3, "a calling can be taken twice");
 
 	# Battle-to-explore transition: start from an encounter step and
 	# finish a victory back into the run.
@@ -271,29 +302,57 @@ init(nil: ref Draw->Context, nil: list of string)
 		}
 	}
 
-	# A member still down when the battle ends is dead:
-	# the party marches on without them.  Down is a chance
-	# to be raised, not a state to live in.
+	# A member still down when the battle ends, won or fled, stays in
+	# the party and stays down, until something raises them.
 	(kg, ke2) := game->newrun(cat, big 23);
-	t.assert(kg != nil && ke2 == nil, "death run");
+	t.assert(kg != nil && ke2 == nil, "fallen run");
 	if(kg != nil){
+		kc := kg.run.party[0].c;
+		n0 := len kg.run.party;
 		kst := ref Explore->Step(Explore->ENCOUNTER, 0, 1, "", "grout-rat");
-		t.assert(game->startbattle(kg, kst) == nil, "death battle starts");
-		if(kg.battle != nil){
-			n0 := len kg.run.party;
-			kg.battle.units[0].c.hp = 0;
-			kg.battle.result = Battle->VICTORY;
-			t.asserteq(game->endbattle(kg), Battle->VICTORY,
-				"death battle ends");
-			t.asserteq(len kg.run.party, n0 - 1,
-				"the fallen do not march on");
-			stilldown := 0;
-			for(pi := 0; pi < len kg.run.party; pi++)
-				if(kg.run.party[pi].c.hp <= 0)
-					stilldown = 1;
-			t.asserteq(stilldown, 0, "no one is left at zero health");
+		ends := array[] of {Battle->VICTORY, Battle->FLED};
+		for(ki := 0; ki < len ends; ki++){
+			t.assert(game->startbattle(kg, kst) == nil, "fallen battle starts");
+			kc.hp = 0;
+			kg.battle.result = ends[ki];
+			t.asserteq(game->endbattle(kg), ends[ki], "fallen battle ends");
+			t.asserteq(len kg.run.party, n0, "the fallen stay in the party");
+			t.asserteq(kc.hp, 0, "the fallen stay down after the fight");
 		}
+		kc.points = 1;
+		t.asserteq(game->level(kg, 0, Rules->PHY), 1, "a fallen hero trains");
+		t.asserteq(kc.hp, 0, "training does not raise the fallen");
+		kg.run.bag = ("waking-salt", 1) :: ("dawn-cordial", 1) :: ("salve", 1) :: nil;
+		t.assert(game->use(kg, 0, "salve") != nil && kc.hp == 0,
+			"a salve does not raise the fallen");
+		t.assert(game->use(kg, 1, "waking-salt") != nil &&
+			bagcount(kg.run.bag, "waking-salt") == 1,
+			"a waking salt is not spent on the standing");
+		t.assert(game->use(kg, 0, "waking-salt") == nil, "waking salt used");
+		t.asserteq(kc.hp, rules->charmaxhp(kc) * 25 / 100,
+			"a waking salt raises the fallen to a quarter of their health");
+		t.asserteq(bagcount(kg.run.bag, "waking-salt"), 0, "waking salt spent");
+		kc.hp = 0;
+		t.assert(game->use(kg, 0, "dawn-cordial") == nil, "dawn cordial used");
+		t.asserteq(kc.hp, rules->charmaxhp(kc) * 60 / 100,
+			"a dawn cordial raises the fallen to three fifths");
+		kc.hp = 0;
+		kg.run.gold = 8;
+		t.assert(game->rest(kg) == nil && kc.hp == rules->charmaxhp(kc),
+			"a night at the inn raises the fallen");
+		# With no one left to carry them there is no going on.
+		t.assert(game->startbattle(kg, kst) == nil, "last battle starts");
+		for(ki = 0; ki < n0; ki++)
+			kg.run.party[ki].c.hp = 0;
+		kg.battle.result = Battle->FLED;
+		t.asserteq(game->endbattle(kg), Battle->DEFEAT,
+			"a party with no one standing is lost");
 	}
+	t.assert(game->stocks(kg, "relief", data->finditem(cat, "waking-salt")),
+		"the town sells waking salt");
+	t.assert(!game->stocks(kg, "relief", data->finditem(cat, "dawn-cordial")),
+		"but not the dawn cordial of the camps below");
+
 
 	# Stepped movement and turning go through Game and sync the run.
 	(gr, er) := game->newrun(cat, big 5);
@@ -325,7 +384,10 @@ init(nil: ref Draw->Context, nil: list of string)
 		t.assert(e == nil, "descend to ash vault");
 		t.assertseq(gr.walk.f.id, "ash-vault", "ash vault floor");
 		e = game->descend(gr);
-		t.assert(e != nil, "no floor below the vault");
+		t.assert(e == nil, "descend to the buried works");
+		t.assertseq(gr.walk.f.id, "buried-works", "buried works floor");
+		e = game->descend(gr);
+		t.assert(e != nil, "no floor below the works");
 
 		# Generated floors: every chest cell the generator placed
 		# must open (regression: static chest indexes against a
@@ -439,18 +501,103 @@ init(nil: ref Draw->Context, nil: list of string)
 		t.assert(game->chest(gc, "") != nil, "empty chest refused");
 	}
 
-	# A boss victory completes the run.
+	# The ash warden keeps the door down to the buried works: its
+	# death opens a stair where it stood and the run goes on.  Only
+	# the custodian, at the bottom of the works, ends the run.
 	(gb, eb) := game->newrun(cat, big 8);
 	t.assert(gb != nil && eb == nil, "new run for boss");
 	if(gb != nil){
-		bs := ref Explore->Step(Explore->BOSS, 0, 1, "",
-			"ash-warden");
-		t.assert(game->startbattle(gb, bs) == nil, "boss starts");
-		if(gb.battle != nil){
-			gb.battle.result = Battle->VICTORY;
-			t.asserteq(game->endbattle(gb), Battle->VICTORY,
-				"boss ends");
-			t.asserteq(gb.run.complete, 1, "run complete");
+		t.assert(game->expedition(gb) == nil, "boss run sets out");
+		t.assert(downtosanctum(gb, "ash-vault"), "reach the ash vault's sanctum");
+		bi := cellindex(gb.walk, 'B');
+		t.assert(bi >= 0, "the warden's room is on the map");
+		beatboss(t, gb, "ash-warden");
+		t.asserteq(gb.run.complete, 0, "the warden's death does not end the run");
+		t.asserteq(cellindex(gb.walk, 'B'), -1, "no boss room is left");
+		t.asserteq(cellindex(gb.walk, '>'), bi, "the warden's room is the stair down");
+		t.assert(downtosanctum(gb, "buried-works"), "reach the works' sanctum");
+		beatboss(t, gb, "custodian");
+		t.asserteq(gb.run.complete, 1, "run complete");
+	}
+
+	# The lower pens: a lost place behind a sealed door that the run's
+	# seed puts on some floors below the first layer.
+	gp: ref Game->State;
+	for(ps := 1; ps <= 60 && gp == nil; ps++){
+		(gq, nil) := game->newrun(cat, big ps);
+		if(gq == nil || game->expedition(gq) != nil)
+			continue;
+		for(n := 0; n < 20; n++){
+			if(game->descend(gq) != nil)
+				break;
+			if(cellindex(gq.walk, 'Y') >= 0){
+				gp = gq;
+				break;
+			}
+		}
+	}
+	t.assert(gp != nil, "a run keeps a door to the pens");
+	if(gp != nil){
+		outer := gp.walk.f;
+		di := cellindex(gp.walk, 'Y');
+		gp.walk.x = di % outer.width;
+		gp.walk.y = di / outer.width;
+		gp.walk.facing = Explore->NORTH;
+		ds := game->movefwd(gp);
+		t.assert(ds != nil && ds.kind == Explore->LOST, "the door is a way into a lost place");
+		t.assert(game->enterpens(gp) == nil && gp.walk.f.id == "pens/" + outer.id &&
+			gp.walk.f.material == "brood",
+			"the pens door opens on the lower pens");
+		t.asserteq(gp.walk.f.depth, outer.depth, "the pens are as deep as their floor");
+		brood := 0;
+		other := 0;
+		for(el := gp.walk.f.encounters; el != nil; el = tl el){
+			(eid, nil) := hd el;
+			case eid {
+			"pen-whelp" or "stitched-hound" or "vat-born" or "graft-mother" =>
+				brood++;
+			* =>
+				other++;
+			}
+		}
+		t.assert(brood > 0 && other == 0, "the pens breed only the Pale Brood");
+		li := cellindex(gp.walk, '!');
+		t.assert(li >= 0 && gp.walk.f.fixedgroup == "first-litter",
+			"the first litter waits in the pens");
+		xi := cellindex(gp.walk, 'X');
+		t.assert(xi >= 0 && cellindex(gp.walk, '>') < 0 && cellindex(gp.walk, 'P') < 0,
+			"the pens' one way out is their door");
+		if(li >= 0){
+			fs := ref Explore->Step(Explore->FIXED, li, 1, "", "first-litter");
+			t.assert(game->startbattle(gp, fs) == nil, "the first litter fights");
+			if(gp.battle != nil){
+				gp.battle.result = Battle->VICTORY;
+				game->endbattle(gp);
+			}
+		}
+		# Saved and loaded in the pens.
+		sx := gp.walk.x;
+		sy := gp.walk.y;
+		t.assert(game->save(gp, dir) == nil, "save in the pens");
+		(gl, el2) := game->loadrun(cat, dir);
+		t.assert(gl != nil && el2 == nil && gl.walk.f.id == gp.walk.f.id &&
+			gl.walk.x == sx && gl.walk.y == sy,
+			"a run saved in the pens loads in the pens");
+		if(gl != nil){
+			rw := gl.returnwalk;
+			t.assert(rw != nil && rw.f.id == outer.id &&
+				rw.y * rw.f.width + rw.x == di,
+				"the way back survives a load");
+			t.assert(game->leaveinterior(gl) == nil && gl.walk.f.id == outer.id &&
+				gl.walk.y * gl.walk.f.width + gl.walk.x == di,
+				"the way out of the pens is their door");
+			ein := game->enterpens(gl);
+			beaten := 0;
+			for(cl := gl.walk.state.cleared; cl != nil; cl = tl cl)
+				if(hd cl == li)
+					beaten = 1;
+			t.assert(ein == nil && li >= 0 && beaten,
+				"the first litter stays beaten");
 		}
 	}
 
@@ -477,6 +624,26 @@ init(nil: ref Draw->Context, nil: list of string)
 		t.asserteq(gt.run.gold, gold - 10, "buy price");
 		t.assert(game->sell(gt, "salve") == nil, "sell salve");
 		t.asserteq(gt.run.gold, gold - 10 + 5, "sell price");
+		gt.run.gold += 400;
+		filled := 0;
+		for(bi := 0; bi < 10; bi++){
+			t.assert(game->buy(gt, "clay-censer") == nil, "buy a censer");
+			bought := data->finditem(cat, (hd gt.run.loot).id);
+			t.assert(bought != nil && bagcount(gt.run.bag, bought.id) == 1, "a censer bought is one of its own");
+			filled += bought.smoke != "";
+		}
+		t.assert(filled > 0, "and its smoke is its own");
+		(kept, kerr) := save->decode(save->encode(gt.run));
+		t.assert(kerr == nil, "a run with censers is kept");
+		if(kept != nil){
+			same := 1;
+			for(kl := kept.loot; kl != nil; kl = tl kl){
+				was := data->finditem(cat, (hd kl).id);
+				if(was == nil || was.smoke != (hd kl).smoke)
+					same = 0;
+			}
+			t.assert(same && kept.loot != nil, "and each with its smoke");
+		}
 		t.assert(game->buy(gt, "not-an-item") != nil,
 			"unknown item refused");
 		t.assert(game->sell(gt, "ward-plate") != nil,
@@ -498,8 +665,8 @@ init(nil: ref Draw->Context, nil: list of string)
 		t.assertseq(gth.run.floor, "town", "town saved as floor");
 		t.asserteq(gth.walk.rows[gth.walk.y][gth.walk.x], 'E', "town entrance is the stair");
 		t.asserteq(gth.walk.y, gth.walk.f.height - 2, "town entrance on the south street");
-		t.assert(gth.walk.f.rate > 0, "town has quiet encounters");
-		t.assert(gth.walk.f.encounters != nil, "townfolk encounters");
+		t.asserteq(gth.walk.f.rate, 0, "no one in town walks up to the party");
+		t.assert(gth.walk.f.encounters == nil, "the town has no encounters to roll");
 
 		# Walk onto shop threshold, then step forward into shop door,
 		# coming at it from the street across from its house.
@@ -633,6 +800,203 @@ init(nil: ref Draw->Context, nil: list of string)
 			"recall cost");
 	}
 
+	# A shop's shelf runs out, keeps its count through a save, and
+	# restocks when the party comes back to town from below, each shelf
+	# rolled anew in its range.  Deeper shops carry better gear.
+	(gs2, es2) := game->newrun(cat, big 13);
+	t.assert(gs2 != nil && es2 == nil, "new run for shop stock");
+	if(gs2 != nil){
+		trade := game->shoptrade(cat, "salve");
+		full := game->shelfsize(gs2, trade, "salve");
+		t.assert(full >= 2 && full <= 6, "a town shop sets out two to six of a cure");
+		camp := game->instock(gs2, "camp", "salve");
+		t.assert(camp >= 1 && camp <= 3, "a camp trader one to three");
+		gs2.run.gold = 1000;
+		have := bagcount(gs2.run.bag, "salve");
+		for(k := 0; k < full; k++)
+			t.assert(game->buyfrom(gs2, trade, "salve") == nil, "buy from the shelf");
+		t.asserteq(bagcount(gs2.run.bag, "salve"), have + full, "each buy is one more carried");
+		t.asserteq(game->instock(gs2, trade, "salve"), 0, "buying empties the shelf");
+		gold := gs2.run.gold;
+		t.assertseq(game->buyfrom(gs2, trade, "salve"), "sold out",
+			"an empty shelf sells no more");
+		t.asserteq(gs2.run.gold, gold, "and takes no gold for it");
+		t.asserteq(game->instock(gs2, "camp", "salve"), camp,
+			"another trade's shelf is its own");
+		t.assert(game->save(gs2, dir) == nil, "save with an empty shelf");
+		(gl2, el2) := game->loadrun(cat, dir);
+		t.assert(gl2 != nil && el2 == nil, "load with an empty shelf");
+		if(gl2 != nil)
+			t.asserteq(game->instock(gl2, trade, "salve"), 0,
+				"the empty shelf stays empty after a load");
+		t.assert(gs2.run.floor != "town", "the shop run is below");
+		below := gs2.run.floor;
+		t.assert(game->entertown(gs2) == nil, "back to town from below");
+		again := game->instock(gs2, trade, "salve");
+		t.assert(again >= 2 && again <= 6 && again == game->shelfsize(gs2, trade, "salve"),
+			"coming back from below, the shops have restocked");
+		game->buyfrom(gs2, trade, "salve");
+		t.assert(game->entertown(gs2) == nil, "enter town from town");
+		t.asserteq(game->instock(gs2, trade, "salve"), again - 1,
+			"a shelf does not restock without a trip below");
+		# The counts are rolled: over a dozen restocks they differ, and
+		# each stays in its range.
+		seen := array[7] of {* => 0};
+		inrange := 1;
+		for(k = 0; k < 12; k++){
+			gs2.run.floor = below;
+			game->entertown(gs2);
+			n := game->instock(gs2, trade, "salve");
+			if(n < 2 || n > 6)
+				inrange = 0;
+			else
+				seen[n] = 1;
+		}
+		kinds := 0;
+		for(k = 0; k < len seen; k++)
+			kinds += seen[k];
+		t.assert(inrange, "every restock rolls a shelf within its range");
+		t.assert(kinds >= 2, "restocks roll different counts");
+
+		# Depth: the town's smith sells plain gear; a camp trader three
+		# floors down the next tier; six down the best.
+		ash := data->finditem(cat, "ash-blade");
+		axe := data->finditem(cat, "war-axe");
+		rust := data->finditem(cat, "rust-blade");
+		t.assert(game->stocks(gs2, "smith", rust), "the town smith sells plain gear");
+		t.assert(!game->stocks(gs2, "smith", axe), "but not the better tiers");
+		t.assert(!game->stocks(gs2, "camp", rust), "a camp in town has no gear");
+		t.asserteq(game->besttier(0), 1, "the town's best tier is plain");
+		t.asserteq(game->besttier(3), 2, "three down the next");
+		t.asserteq(game->besttier(6), 3, "six down the best");
+		t.asserteq(game->besttier(20), 3, "and no better below");
+		deepf := ref *gs2.walk.f;
+		deepf.id = "deep-test";
+		deepf.depth = 3;
+		gs2.returnwalk = ref *gs2.walk;
+		gs2.returnwalk.f = deepf;
+		t.asserteq(game->shopdepth(gs2), 3, "a camp is as deep as its floor");
+		t.assert(game->stocks(gs2, "camp", axe) && game->stocks(gs2, "camp", rust),
+			"three floors down a camp sells the two best tiers it may");
+		t.assert(!game->stocks(gs2, "camp", ash), "but not the deep tier");
+		deepf.depth = 6;
+		t.assert(game->stocks(gs2, "camp", ash) && game->stocks(gs2, "camp", axe),
+			"six floors down a camp sells the best gear");
+		t.assert(!game->stocks(gs2, "camp", rust), "and no longer the plain");
+		t.assert(game->stocks(gs2, "camp", data->finditem(cat, "salve")),
+			"a camp always sells cures");
+		best := "";
+		carried := 0;
+		could := 0;
+		for(bl := cat.items; bl != nil; bl = tl bl)
+			if((hd bl).slot != "" && game->stocks(gs2, "camp", hd bl)){
+				could++;
+				if(game->shelfsize(gs2, "camp", (hd bl).id) > 0){
+					carried++;
+					if((hd bl).tier == 3)
+						best = (hd bl).id;
+				}
+			}
+		t.assert(carried > could/6 && carried < could/2, "a camp carries some of the gear it may");
+		cd := game->instock(gs2, "camp", best);
+		t.assert(cd >= 1 && cd <= 2, "a deep shelf holds one or two of its best");
+		deepf.id = "deep-other";
+		game->buyfrom(gs2, "camp", best);
+		deepf.id = "deep-test";
+		t.asserteq(game->instock(gs2, "camp", best), cd,
+			"each camp keeps its own shelves");
+		gs2.returnwalk = nil;
+	}
+
+	# Healing outside battle: the mender's techniques reach the party
+	# from the party screen, at the price and strength they have in a fight.
+	(gm, em) := game->newrunwith(cat, big 12,
+		"mender" :: "warden" :: "wayfarer" :: nil,
+		"Ilse" :: "Bram" :: "Sennet" :: nil);
+	t.assert(gm != nil && em == nil, "new run for field techniques");
+	if(gm != nil){
+		mc := gm.run.party[0].c;
+		wc := gm.run.party[1].c;
+		ft := game->fieldtechs(gm, 0);
+		t.assert(ft != nil && hd ft == "mend",
+			"a mender can mend outside a fight");
+		t.assert(game->fieldtechs(gm, 1) == nil,
+			"a warden has no technique to use outside a fight");
+		t.assert(game->fieldtargeted(gm, "mend"),
+			"mend asks who it is for");
+		t.assert(!game->fieldtargeted(gm, "field-dressing"),
+			"field dressing reaches the whole line");
+		mp := mc.magic;
+		(e0, nil) := game->fieldtech(gm, 0, 1, "mend");
+		t.assert(e0 != nil, "mend is refused when no one is hurt");
+		t.asserteq(mc.magic, mp, "a refused mend costs nothing");
+		maxw := rules->charmaxhp(wc);
+		wc.hp = 1;
+		(e1, r1) := game->fieldtech(gm, 0, 1, "mend");
+		t.assert(e1 == nil, "mend a hurt ally outside a fight: " + e1);
+		heal := rules->healamount(mc, wc, data->findability(cat, "mend"));
+		want := 1 + heal;
+		if(want > maxw)
+			want = maxw;
+		t.asserteq(wc.hp, want, "mend heals as much as it does in a fight");
+		t.asserteq(mc.magic, mp - 4, "mend costs its MP outside a fight");
+		t.assert(hasstr(r1, "Bram"), "the report names who was mended");
+		wc.hp = 0;
+		(e2, nil) := game->fieldtech(gm, 0, 1, "mend");
+		t.assert(e2 != nil && wc.hp == 0, "mend cannot reach a fallen ally");
+		mc.magic = 1;
+		wc.hp = 5;
+		(e3, nil) := game->fieldtech(gm, 0, 1, "mend");
+		t.assert(e3 != nil && wc.hp == 5 && mc.magic == 1,
+			"mend needs its MP");
+		(e4, nil) := game->fieldtech(gm, 1, 0, "mend");
+		t.assert(e4 != nil, "only a mender mends");
+		(e5, nil) := game->fieldtech(gm, 0, 1, "ash-ward");
+		t.assert(e5 != nil, "a battle-only technique stays in battle");
+		# Grown stronger, the mender tends the line and raises the fallen.
+		mc.stats.willpower = 30;
+		mc.magic = rules->charmaxmagic(mc);
+		ft = game->fieldtechs(gm, 0);
+		t.asserteq(len ft, 3, "a strong mender has three field techniques");
+		wc.hp = 0;
+		sc := gm.run.party[2].c;
+		sc.hp = 2;
+		mp = mc.magic;
+		(e6, nil) := game->fieldtech(gm, 0, -1, "field-dressing");
+		t.assert(e6 == nil && sc.hp > 2, "field dressing tends the line");
+		t.asserteq(wc.hp, 0, "field dressing does not raise the fallen");
+		t.asserteq(mc.magic, mp - 6, "field dressing costs its MP");
+		(e7, nil) := game->fieldtech(gm, 0, 2, "threshold-grace");
+		t.assert(e7 != nil, "threshold grace is for the fallen only");
+		(e8, r8) := game->fieldtech(gm, 0, 1, "threshold-grace");
+		t.assert(e8 == nil && wc.hp > 0, "threshold grace raises the fallen outside a fight");
+		t.assert(hasstr(r8, "feet"), "the report says they stand again");
+		mc.hp = 0;
+		mc.magic = rules->charmaxmagic(mc);
+		sc.hp = 2;
+		(e9, nil) := game->fieldtech(gm, 0, 2, "mend");
+		t.assert(e9 != nil && sc.hp == 2, "a fallen mender mends no one");
+		# The warden's raise is paid in psycho and in health of their own.
+		wc.stats.willpower = 67;
+		wc.hp = rules->charmaxhp(wc);
+		wc.psycho = rules->charmaxpsycho(wc);
+		t.assert(!hasid(game->fieldtechs(gm, 1), "on-your-feet"),
+			"the warden's raise is locked below willpower 68");
+		wc.stats.willpower = 68;
+		t.assert(hasid(game->fieldtechs(gm, 1), "on-your-feet"),
+			"the warden's raise opens at willpower 68");
+		wc.hp = rules->charmaxhp(wc);
+		wc.psycho = rules->charmaxpsycho(wc);
+		(whp, wpp) := (wc.hp, wc.psycho);
+		(ea, nil) := game->fieldtech(gm, 1, 2, "on-your-feet");
+		t.assert(ea != nil && wc.hp == whp && wc.psycho == wpp,
+			"the warden gives nothing to one who stands");
+		(eb, nil) := game->fieldtech(gm, 1, 0, "on-your-feet");
+		t.assert(eb == nil && mc.hp > 0, "the warden raises the fallen outside a fight");
+		t.asserteq(whp - wc.hp, mc.hp, "with exactly the health the warden gave up");
+		t.asserteq(wpp - wc.psycho, 24, "and psycho besides");
+	}
+
 	# A save taken on the generated trail regenerates the same map.
 	(gtr, etr) := game->newrun(cat, big 10);
 	t.assert(gtr != nil && etr == nil, "new run for trail save");
@@ -690,7 +1054,7 @@ init(nil: ref Draw->Context, nil: list of string)
 		floors := 1;
 		while(game->descend(gw) == nil && floors < 20)
 			floors++;
-		t.assert(floors >= 6 && floors <= 12, "3 biomes expand to 6..12 floors");
+		t.assert(floors >= 8 && floors <= 16, "4 biomes expand to 8..16 floors");
 		# Raise party level to 5 and verify next expedition generates larger floors
 		for(pi := 0; pi < len gw.run.party; pi++)
 			if(gw.run.party[pi] != nil && gw.run.party[pi].c != nil)
@@ -801,4 +1165,59 @@ facingof(dx, dy: int): int
 	if(dy > 0)
 		return Explore->SOUTH;
 	return Explore->WEST;
+}
+
+# Down floor by floor to the last floor of the biome, where its
+# boss keeps its room.
+downtosanctum(g: ref Game->State, biome: string): int
+{
+	for(n := 0; n < 24; n++){
+		id := g.walk.f.id;
+		base := id;
+		for(i := 0; i < len id; i++)
+			if(id[i] == ':'){
+				base = id[0:i];
+				break;
+			}
+		if(base == biome && cellindex(g.walk, 'B') >= 0)
+			return 1;
+		if(game->descend(g) != nil)
+			return 0;
+	}
+	return 0;
+}
+
+cellindex(w: ref Explore->Walk, c: int): int
+{
+	for(y := 0; y < len w.rows; y++)
+		for(x := 0; x < len w.rows[y]; x++)
+			if(w.rows[y][x] == c)
+				return y * w.f.width + x;
+	return -1;
+}
+
+beatboss(t: ref T, g: ref Game->State, boss: string)
+{
+	bs := ref Explore->Step(Explore->BOSS, 0, 1, "", boss);
+	t.assert(game->startbattle(g, bs) == nil, boss+" starts");
+	if(g.battle != nil){
+		g.battle.result = Battle->VICTORY;
+		t.asserteq(game->endbattle(g), Battle->VICTORY, boss+" ends");
+	}
+}
+
+hasstr(s, p: string): int
+{
+	for(i := 0; i + len p <= len s; i++)
+		if(s[i:i + len p] == p)
+			return 1;
+	return 0;
+}
+
+hasid(l: list of string, id: string): int
+{
+	for(; l != nil; l = tl l)
+		if(hd l == id)
+			return 1;
+	return 0;
 }

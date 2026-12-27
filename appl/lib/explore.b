@@ -38,7 +38,10 @@ setcell(row: string, x: int, c: int): string
 {
 	if(x < 0 || x >= len row)
 		return row;
-	return row[0:x] + string c + row[x+1:];
+	# The cell itself, not its number: string of an int is decimal.
+	r := row;
+	r[x] = c;
+	return r;
 }
 
 findentrance(rows: array of string): (int, int)
@@ -263,6 +266,30 @@ chestitem(w: ref Walk, index: int): string
 	return "";
 }
 
+# The logistic curve, in thousandths, from -3.5 to 4 by halves.
+sigma := array[] of {
+	29, 47, 76, 119, 182, 269, 378, 500, 622, 731, 818, 881, 924, 953, 971, 982,
+};
+
+# The percent chance that this step meets monsters, steps after the
+# last meeting: none until calm steps have passed, then rising along
+# an S to four times rate.  The mean wait is what a flat roll of rate
+# would give; the very short waits and the very long ones are gone.
+chance(rate, calm, steps: int): int
+{
+	if(rate <= 0 || steps < calm)
+		return 0;
+	if(rate >= 100)
+		return 100;
+	top := 4 * rate;
+	if(top > 100)
+		top = 100;
+	i := (steps - calm) * rate * 2 / 25;
+	if(i >= len sigma)
+		i = len sigma - 1;
+	return (top * sigma[i] + 500) / 1000;
+}
+
 step(kind, index, count: int, item, encounter: string): ref Step
 {
 	return ref Step(kind, index, count, item, encounter);
@@ -344,6 +371,7 @@ doorkind(c: int): int
 	'S' or 'W' or 'A' =>	return SHOP;
 	'R' =>	return REST;
 	'G' =>	return GATE;
+	'Y' =>	return LOST;	# a sealed door to a lost place
 	}
 	return -1;
 }
@@ -476,7 +504,7 @@ move(w: ref Walk, dx, dy: int, roll: int): ref Step
 		}
 	}
 
-	if(w.f.rate > 0 && w.calm >= w.f.calm && roll % 100 < w.f.rate){
+	if(roll % 100 < chance(w.f.rate, w.f.calm, w.calm)){
 		total := 0;
 		for(l := w.f.encounters; l != nil; l = tl l)
 			total += (hd l).t1;

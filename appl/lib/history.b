@@ -70,8 +70,13 @@ burdenaffix := array[] of {
 	"Rusted", "Pale", "Drowned", "Ashen", "Hollow", "Unlit",
 };
 
-pickname(cat: ref Data->Catalog, rng: ref Rng->State): string
+# A person of this chronicle.  A run begun before names were made keeps
+# drawing from the catalog's dozen: its save marks relics by their
+# sealer's name.
+pickname(cat: ref Data->Catalog, rng: ref Rng->State, made: int): string
 {
+	if(made && spicemod != nil)
+		return spicemod->person(rng);
 	n := 0;
 	for(l := cat.names; l != nil; l = tl l)
 		n++;
@@ -299,9 +304,13 @@ deepfloor(cat: ref Data->Catalog): ref Data->Floor
 # as the predecessor every first human age answers, and their
 # tool is a relic like any other: elven make, left in the deep.
 makeelves(cat: ref Data->Catalog, rng: ref Rng->State,
-	b: int): (ref Sealer, ref Relic)
+	b, made: int): (ref Sealer, ref Relic)
 {
-	name := pickfrom(elfnames, rng);
+	name: string;
+	if(made && spicemod != nil)
+		name = spicemod->elf(rng);
+	else
+		name = pickfrom(elfnames, rng);
 	burden := burdens[b];
 	s := ref Sealer(name, burden, "", nil);
 	place := "the elven halls";
@@ -440,9 +449,9 @@ flid(cat: ref Data->Catalog, floorname: string): string
 # predecessor's leak, because a leak is what calls a sealer down.
 makesealer(cat: ref Data->Catalog, rng: ref Rng->State,
 	year0: int, b: int, prev: ref Sealer, lastage: int,
-	used: list of string): (ref Sealer, ref Relic)
+	used: list of string, made: int): (ref Sealer, ref Relic)
 {
-	name := pickname(cat, rng);
+	name := pickname(cat, rng, made);
 	for(tries := 0; tries < 20; tries++){
 		dup := 0;
 		for(l := used; l != nil; l = tl l)
@@ -450,7 +459,7 @@ makesealer(cat: ref Data->Catalog, rng: ref Rng->State,
 				dup = 1;
 		if(!dup)
 			break;
-		name = pickname(cat, rng);
+		name = pickname(cat, rng, made);
 	}
 	burden := burdens[b];
 	s := ref Sealer(name, burden, "", nil);
@@ -569,7 +578,7 @@ makesealer(cat: ref Data->Catalog, rng: ref Rng->State,
 		text := "";
 		case rngmod->range(rng, 8) {
 		0 =>	# a crew raised
-			crew := pickname(cat, rng) + " " +
+			crew := pickname(cat, rng, made) + " " +
 				pickfrom(suffixes, rng);
 			text = name + " raised the " + crew +
 				" to work the seal at " + place +
@@ -578,7 +587,7 @@ makesealer(cat: ref Data->Catalog, rng: ref Rng->State,
 				"forgiveness of debts", "lamp oil"},
 				rng) + ".";
 		1 =>	# a price paid
-			friend := pickname(cat, rng);
+			friend := pickname(cat, rng, made);
 			text = "To learn how the seal at " + place +
 				" was worked, " + name + " went down " +
 				"with " + friend + ", and came back " +
@@ -602,7 +611,7 @@ makesealer(cat: ref Data->Catalog, rng: ref Rng->State,
 				" a second time, and worked the faster " +
 				"for it, " + works(b, rng) + " by night.";
 		5 =>	# a debt owed upward
-			crew2 := pickname(cat, rng) + " " +
+			crew2 := pickname(cat, rng, made) + " " +
 				pickfrom(suffixes, rng);
 			text = "The " + crew2 + " carried stone " +
 				"for " + name + " at " + place +
@@ -720,6 +729,7 @@ generate(cat: ref Data->Catalog, seed: big): ref Chronicle
 	if(rngmod == nil)
 		return nil;
 	rng := rngmod->new(seed + big 7919);
+	made := seed >= MADENAMES;
 
 	town := "Threshold";
 	if(cat.town != nil && len cat.town.name > 0)
@@ -728,7 +738,7 @@ generate(cat: ref Data->Catalog, seed: big): ref Chronicle
 	factions: list of ref Faction;
 	base := rngmod->range(rng, len suffixes);
 	for(i := 0; i < 3; i++){
-		fname := pickname(cat, rng) + " " +
+		fname := pickname(cat, rng, made) + " " +
 			suffixes[(base + i) % len suffixes];
 		factions = ref Faction(fname, pickfrom(traits, rng)) :: factions;
 	}
@@ -736,7 +746,7 @@ generate(cat: ref Data->Catalog, seed: big): ref Chronicle
 	if(factions != nil)
 		faction = (hd factions).name;
 
-	founder := pickname(cat, rng);
+	founder := pickname(cat, rng, made);
 	tit := pickitem(cat, rng);
 	tradegood := "salt pork";
 	if(tit != nil)
@@ -754,7 +764,7 @@ generate(cat: ref Data->Catalog, seed: big): ref Chronicle
 	used: list of string;
 	{
 		(es, er) := makeelves(cat, rng,
-			(b0 + 4) % len burdens);
+			(b0 + 4) % len burdens, made);
 		sealers = appends(sealers, es);
 		relics = appendr(relics, er);
 		prev = es;
@@ -762,7 +772,7 @@ generate(cat: ref Data->Catalog, seed: big): ref Chronicle
 	}
 	for(i = 0; i < 4; i++){
 		(s, r) := makesealer(cat, rng, year,
-			(b0 + i) % len burdens, prev, i == 3, used);
+			(b0 + i) % len burdens, prev, i == 3, used, made);
 		sealers = appends(sealers, s);
 		relics = appendr(relics, r);
 		prev = s;
@@ -810,7 +820,7 @@ generate(cat: ref Data->Catalog, seed: big): ref Chronicle
 		"and no one has learned where they went.") :: events;
 
 	return ref Chronicle(town, founder, faction, tradegood, problem,
-		factions, relics, events, sealers);
+		factions, relics, events, sealers, made);
 }
 
 appends(l: list of ref Sealer, s: ref Sealer): list of ref Sealer
@@ -1001,7 +1011,7 @@ board(cat: ref Data->Catalog, ch: ref Chronicle, n: int, lead: string, walked: i
 		names := "";
 		got: list of string;
 		for(k := 0; k < 4 * 8 && len got < 4; k++){
-			nm := pickname(cat, rng);
+			nm := pickname(cat, rng, ch.made);
 			taken := 0;
 			for(gl := got; gl != nil; gl = tl gl)
 				if(hd gl == nm)
@@ -1199,6 +1209,64 @@ notice(ch: ref Chronicle, place: string, depth: int, k: int): string
 			scrawl + "\"";
 	}
 	return "";
+}
+
+sign(cat: ref Data->Catalog, ch: ref Chronicle, place: string, depth, k, n: int): string
+{
+	s := floorsealer(ch, place, depth);
+	if(s == nil)
+		return "";
+	inits();
+	key := elementkeys[burdenindex(s.burden)];
+	if(s == hd ch.sealers)
+		key = "elves";
+	stories := 0;
+	while(spicemod->count(cat, "signs." + key + "." + string (stories + 1)) > 0)
+		stories++;
+	if(n < 0 || n >= STORYSIGNS || stories == 0)
+		return notice(ch, place, depth, k);
+	# One run starts at another story than the next, and each floor
+	# down has the one after.
+	run := 0;
+	whose := ch.founder + s.name;
+	for(i := 0; i < len whose; i++)
+		run = (run * 31 + whose[i]) & 16rFFFFFF;
+	which := (run + depth) % stories;
+	text := spicemod->nth(cat, "signs." + key + "." + string (which + 1), n);
+	if(text == "")
+		return notice(ch, place, depth, k);
+
+	# The same people through the story: none of them the keeper.
+	rng := rngmod->new(big run * big 131 + big which);
+	a := s.name;
+	for(i = 0; i < 20 && a == s.name; i++)
+		a = pickname(cat, rng, ch.made);
+	b := a;
+	for(i = 0; i < 20 && (b == a || b == s.name); i++)
+		b = pickname(cat, rng, ch.made);
+	return fill(text, array[] of {
+		("{a}", a), ("{b}", b), ("{keeper}", s.name),
+		("{town}", ch.town), ("{place}", placename(place)),
+	});
+}
+
+fill(text: string, names: array of (string, string)): string
+{
+	out := "";
+	for(i := 0; i < len text; ){
+		k := 0;
+		for(; k < len names; k++){
+			(mark, name) := names[k];
+			if(i + len mark <= len text && text[i:i + len mark] == mark){
+				out += name;
+				i += len mark;
+				break;
+			}
+		}
+		if(k == len names)
+			out[len out] = text[i++];
+	}
+	return out;
 }
 
 # "the Rust Choir" -> "rust-choir"

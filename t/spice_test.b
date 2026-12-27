@@ -95,6 +95,32 @@ init(nil: ref Draw->Context, nil: list of string)
 	t.assert(len h1 > 0, "hash draw returns text");
 	t.assertseq(h1, h2, "hash draw stable");
 
+	# Names are made, not listed: plenty of them, short enough
+	# for the party's plates, and the same from the same RNG.
+	seen: list of string;
+	distinct := 0;
+	r1 := rngmod->new(big 3);
+	r2 := rngmod->new(big 3);
+	for(k := 0; k < 400; k++){
+		nm := sp->person(r1);
+		t.assert(len nm >= 3 && len nm <= 7, "a made name fits: " + nm);
+		t.assertseq(sp->person(r2), nm, "a made name is repeatable");
+		t.assert(nm[0] >= 'A' && nm[0] <= 'Z', "a made name is capitalised");
+		for(c := 1; c < len nm; c++)
+			t.assert(nm[c] >= 'a' && nm[c] <= 'z', "a made name is one word");
+		old := 0;
+		for(sl := seen; sl != nil; sl = tl sl)
+			if(hd sl == nm)
+				old = 1;
+		if(!old){
+			distinct++;
+			seen = nm :: seen;
+		}
+		t.assert(len sp->elf(r1) >= 5 && len sp->elf(r2) >= 5, "an elf's name");
+	}
+	t.assert(distinct >= 320, "few of 400 made names repeat");
+	t.assertseq(sp->person(nil), "", "no name without an RNG");
+	t.assertseq(sp->elf(nil), "", "no elf's name without an RNG");
 	finish(t);
 }
 

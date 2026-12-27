@@ -1,14 +1,34 @@
 implement Vtab;
 
+include "sys.m";
+	sys: Sys;
+
 include "vtab.m";
+
+inits()
+{
+	if(sys == nil)
+		sys = load Sys Sys->PATH;
+}
 
 # ---- list helpers -------------------------------------------------
 
-appends(l: list of string, s: string): list of string
+# Lists are gathered last first and turned over once: to add at the end
+# walks the whole list every time.
+revs(l: list of string): list of string
 {
-	if(l == nil)
-		return s :: nil;
-	return hd l :: appends(tl l, s);
+	out: list of string;
+	for(; l != nil; l = tl l)
+		out = hd l :: out;
+	return out;
+}
+
+revf(l: list of (string, string)): list of (string, string)
+{
+	out: list of (string, string);
+	for(; l != nil; l = tl l)
+		out = hd l :: out;
+	return out;
 }
 
 appendf(l: list of (string, string), kv: (string, string)): list of (string, string)
@@ -18,11 +38,15 @@ appendf(l: list of (string, string), kv: (string, string)): list of (string, str
 	return hd l :: appendf(tl l, kv);
 }
 
-appende(l: list of ref Entry, e: ref Entry): list of ref Entry
+# The entries in the file's order, with the fields of each.
+reve(l: list of ref Entry): list of ref Entry
 {
-	if(l == nil)
-		return e :: nil;
-	return hd l :: appende(tl l, e);
+	out: list of ref Entry;
+	for(; l != nil; l = tl l){
+		(hd l).fields = revf((hd l).fields);
+		out = hd l :: out;
+	}
+	return out;
 }
 
 # ---- codec --------------------------------------------------------
@@ -80,6 +104,11 @@ escape(s: string): string
 
 unescape(s: string): string
 {
+	# Most text is one quoted run with nothing escaped in it.
+	inits();
+	(n, l) := sys->tokenize(s, "&\"");
+	if(n == 1 && s[0] == '"' && len hd l == len s - 2)
+		return hd l;
 	out := "";
 	i := 0;
 	if(len s > 0 && s[0] == '"')
@@ -172,22 +201,9 @@ parse(text: string): ref Tab
 	sawschema := 0;
 	inentry := 0;
 	cur: ref Entry = nil;
-	rest := text;
-	while(rest != nil && len rest > 0){
-		line := rest;
-		found := 0;
-		for(i := 0; i < len rest; i++){
-			if(rest[i] == '\n'){
-				line = rest[0:i];
-				rest = rest[i+1:];
-				found = 1;
-				break;
-			}
-			if(i == len rest - 1)
-				rest = nil;
-		}
-		if(!found && rest != nil)
-			rest = nil;
+	inits();
+	for((nil, lines) := sys->tokenize(text, "\n"); lines != nil; lines = tl lines){
+		line := hd lines;
 		if(len line > 0 && line[len line - 1] == '\r')
 			line = line[0:len line - 1];
 		if(len line == 0)
@@ -211,14 +227,14 @@ parse(text: string): ref Tab
 				key := kv[0:eq];
 				val := kv[eq+1:];
 				if(key == "col" && !inentry)
-					t.cols = appends(t.cols, val);
+					t.cols = val :: t.cols;
 				else if(inentry && cur != nil)
-					cur.fields = appendf(cur.fields, (key, cellval(key, val)));
+					cur.fields = (key, cellval(key, val)) :: cur.fields;
 			}
 			continue;
 		}
 		cur = ref Entry(nil);
-		t.entries = appende(t.entries, cur);
+		t.entries = cur :: t.entries;
 		inentry = 1;
 		eq := findeq(line);
 		if(eq > 0)
@@ -226,6 +242,8 @@ parse(text: string): ref Tab
 	}
 	if(!sawschema)
 		return nil;
+	t.cols = revs(t.cols);
+	t.entries = reve(t.entries);
 	return t;
 }
 

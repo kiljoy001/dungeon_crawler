@@ -42,6 +42,20 @@ Feature: The chronicle belongs to the vanished ancient elves
     # proves: dungeon_crawler/t/app_test.b :: a dungeon scene names one known burden
     # proves: dungeon_crawler/t/app_test.b :: the town scene names no burden
 
+  Scenario: The signs on a floor tell one story of its burden
+    Given a floor and the burden sealed there
+    When the party reads the signs on its walls
+    Then the first four are the parts of one story of that burden, out of four it has
+    And the people in it have names of this run's, the same from sign to sign
+    And the next floor of that burden tells another of its stories
+    And the elves' floors have a story of their own
+    # proves: dungeon_crawler/t/history_test.b :: a sign says something, with every name filled in
+    # proves: dungeon_crawler/t/history_test.b :: a sign reads the same every time
+    # proves: dungeon_crawler/t/history_test.b :: the elves' floors have a story of their own
+    # proves: dungeon_crawler/t/history_test.b :: a floor's signs are parts and not copies
+    # proves: dungeon_crawler/t/history_test.b :: each burden has four stories of four signs
+    # proves: dungeon_crawler/t/history_test.b :: a hundred signs in all
+
   Scenario: Notices on the stair are posted by the age the floor belongs to
     Given a chronicle and a floor of one of its ages
     When the party reads a notice on that floor

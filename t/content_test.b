@@ -41,7 +41,7 @@ init(nil: ref Draw->Context, nil: list of string)
 	# Content floor: the tables must be a playable set, not stubs.
 	t.assert(len cat.abilities >= 8, "at least eight abilities");
 	t.assert(len cat.enemies >= 6, "at least six enemies");
-	t.assert(len cat.floors == 7, "seven floors (3 dungeon + 4 shop interiors)");
+	t.assert(len cat.floors == 9, "nine floors (4 dungeon + 4 shop interiors + the lower pens)");
 	t.assert(len cat.encounters >= 2, "at least two fixed encounters");
 
 	# Ability classes, targets, costs and effects are coherent.
@@ -55,7 +55,7 @@ init(nil: ref Draw->Context, nil: list of string)
 			t.asserteq(a.cost, 0, "physical cost "+a.id);
 		if(a.class != "physical")
 			t.assert(a.cost > 0, "pool ability cost "+a.id);
-		t.assert(a.target == "one" || a.target == "all-enemies" ||
+		t.assert(a.target == "one" || a.target == "row" || a.target == "all-enemies" ||
 			a.target == "self" || a.target == "ally" ||
 			a.target == "ally-down" ||
 			a.target == "all-allies", "ability target "+a.id);
@@ -118,7 +118,7 @@ rules_statok(r: (string, int)): int
 {
 	(s, n) := r;
 	return (s == "physical" || s == "agility" || s == "willpower" ||
-		s == "charisma" || s == "intelligence") && n >= 1 && n <= 40;
+		s == "charisma" || s == "intelligence") && n >= 1 && n <= 99;
 }
 
 finish(t: ref T)

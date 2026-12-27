@@ -156,8 +156,10 @@ choose(cat: ref Data->Catalog, walk: ref Explore->Walk,
 	"metal" =>	fact = "the walls tick with heat";
 	"plank" =>	fact = "the boards give underfoot";
 	"ash" =>	fact = "ash sifts through the cracks";
+	"alloy" =>	fact = "the lamps still come on for someone";
+	"brood" =>	fact = "the walls are warm, and give a little";
 	}
-	if(walk.f.depth >= 7)
+	if(walk.f.depth >= 7 && walk.f.material != "alloy" && walk.f.material != "brood")
 		fact = "the dark down here moves when unwatched";
 	(tc, tt) = appendcand(tc, tt, ref Topic(FLOOR,
 		walk.f.id, walk.f.name, fact), 1);
@@ -291,9 +293,11 @@ holder(cat: ref Data->Catalog, f: ref Explore->Floor): ref Holder
 	if(enemyid == "")
 		return nil;
 	name := "";
-	if(datamod->namecount(cat) > 0)
-		name = datamod->nameat(cat, rngmod->range(srng,
-			datamod->namecount(cat)));
+	# The name is of this run's floor, by the seed its rooms were
+	# built from: another run meets another monster here.
+	if(spicemod != nil)
+		name = spicemod->person(rngmod->new(big hash(f.id +
+			":name") + big f.roomseed));
 	if(name == "")
 		name = "Nameless";
 	epi := "";

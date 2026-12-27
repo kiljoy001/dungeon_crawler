@@ -121,7 +121,23 @@ partylevel(party: array of ref Save->Member): int
 TOWNMINW: con 19;
 TOWNMINH: con 17;
 
+# The last town made, by its seed: every scene in town asks for its places,
+# and making the town again on every step is most of a step's work.
+townmade := 0;
+townmadeseed: big;
+townmadetown: (string, int, int, list of ref TownPlace);
+
 towngen(seed: big): (string, int, int, list of ref TownPlace)
+{
+	if(townmade && townmadeseed == seed)
+		return townmadetown;
+	townmadetown = maketown(seed);
+	townmadeseed = seed;
+	townmade = 1;
+	return townmadetown;
+}
+
+maketown(seed: big): (string, int, int, list of ref TownPlace)
 {
 	inits();
 	x, y, i, d, c: int;
@@ -882,11 +898,12 @@ nethackmap(w, h, depth, hasFixed, hasBoss, seed: int): string
 	}
 
 	# Notices ('N'), posted on a room's back wall: the first room's
-	# (at the way in) and one or two more.  Placed last and without
-	# the rng, so nothing else on the floor moves for them.
-	maxNotices := 2;
+	# (at the way in) and more, for the four signs of a story and, on
+	# a wide floor, one besides.  Placed last and without the rng, so
+	# nothing else on the floor moves for them.
+	maxNotices := 4;
 	if(w >= 27)
-		maxNotices = 3;
+		maxNotices = 5;
 	# Every other room first, then the rest; in a room, the back
 	# row's middle first, then outward along it.
 	notices := 0;
@@ -950,6 +967,7 @@ dungeonfloor(cat: ref Data->Catalog, id: string, trailseed, plv, ow, oh: int): r
 	isBoss := (f.boss != "" && sub == subcnt);
 	hasFix := (f.fixedgroup != "" && sub == 1);
 	m := nethackmap(w, h, ad, hasFix, isBoss, fseed);
+	m = addpensdoor(m, w, h, fseed, f.depth, isBoss);
 	fname := f.name + " (B" + string ad + ")";
 	if(isBoss)
 		fname = f.name + " (B" + string ad + " Sanctum)";
@@ -973,17 +991,19 @@ dungeonfloor(cat: ref Data->Catalog, id: string, trailseed, plv, ow, oh: int): r
 	}
 	# The descent changes genre with depth: fantasy stone up
 	# top, then the old machines, then the deep wrong dark.
+	# The buried works below the ash vault keep their own alloy
+	# and light: they are older than the dark that took the rest.
 	mat := f.material;
 	lcol := f.lightcolor;
 	amb := f.ambient;
 	fogv := f.fog;
-	if(ad >= 5){
+	if(ad >= 5 && f.material != "alloy"){
 		mat = "metal";
 		lcol = -1882128385;	# 16r8FD0FFFF, cold machine light
 		amb = 40;
 		fogv = 104;
 	}
-	if(ad >= 7){
+	if(ad >= 7 && f.material != "alloy"){
 		lcol = -1191206913;	# 16rB8FF9FFF, sick deep glow
 		amb = 24;
 		fogv = 132;
@@ -992,6 +1012,243 @@ dungeonfloor(cat: ref Data->Catalog, id: string, trailseed, plv, ow, oh: int): r
 		f.rate, f.calm, f.encounters, f.fixedgroup, gchests, f.boss, m,
 		mat, lcol, f.lightpower, f.lightrange, amb,
 		fogv, fseed, f.outdoor);
+}
+
+# A floor below the first layer may keep a sealed door ('Y') to the
+# lower pens: one in four, by the floor's seed, never on a sanctum.
+# The door goes on a room's back wall, on a floor cell with floor on
+# either side and before it, and is drawn from a generator of its
+# own, so nothing else on the floor moves for it.
+PENSCHANCE: con 25;
+
+addpensdoor(m: string, w, h, fseed, bdepth, isboss: int): string
+{
+	if(bdepth < 2 || isboss || w < 3 || h < 3)
+		return m;
+	r := rngmod->new(big (fseed ^ 16r6C8E9CF5));
+	if(rngmod->range(r, 100) >= PENSCHANCE)
+		return m;
+	rows := splitmap(m);
+	if(len rows != h)
+		return m;
+	n := 0;
+	for(pass := 0; pass < 2; pass++){
+		k := 0;
+		if(pass == 1){
+			if(n == 0)
+				return m;
+			k = rngmod->range(r, n);
+		}
+		for(y := 1; y < h - 1; y++)
+			for(x := 1; x < w - 1; x++){
+				if(!pensdoorcell(rows, x, y))
+					continue;
+				if(pass == 0){
+					n++;
+					continue;
+				}
+				if(k-- == 0){
+					rows[y][x] = 'Y';
+					return joinmap(rows);
+				}
+			}
+	}
+	return m;
+}
+
+pensdoorcell(rows: array of string, x, y: int): int
+{
+	return rows[y][x] == '.' && rows[y-1][x] == '#' &&
+		rows[y][x-1] == '.' && rows[y][x+1] == '.' &&
+		rows[y+1][x] == '.';
+}
+
+splitmap(m: string): array of string
+{
+	n := 1;
+	for(i := 0; i < len m; i++)
+		if(m[i] == '\n')
+			n++;
+	rows := array[n] of string;
+	k := 0;
+	start := 0;
+	for(i = 0; i <= len m; i++)
+		if(i == len m || m[i] == '\n'){
+			rows[k++] = m[start:i];
+			start = i + 1;
+		}
+	return rows;
+}
+
+joinmap(rows: array of string): string
+{
+	out := "";
+	for(y := 0; y < len rows; y++){
+		if(y > 0)
+			out += "\n";
+		out += rows[y];
+	}
+	return out;
+}
+
+# The lower pens behind a floor's sealed door: halls of their own,
+# made from that floor's seed, as deep as it, breeding the Pale
+# Brood, with the First Litter in its fixed fight.  The stair, the
+# portals, the camp, the levers and the notices are taken out: the
+# pens are a lost place, and the one way out is the door (X) beside
+# the way in.
+PENSPREFIX: con "pens/";
+
+pensfloor(cat: ref Data->Catalog, outer: ref Explore->Floor): ref Explore->Floor
+{
+	if(cat == nil || outer == nil)
+		return nil;
+	pf := datamod->findfloor(cat, "lower-pens");
+	if(pf == nil)
+		return nil;
+	id := PENSPREFIX + outer.id;
+	if(outer.roomseed == 0 || outer.depth <= 0){
+		f := tofloor(pf);
+		f.id = id;
+		return f;
+	}
+	w := outer.width - 4;
+	h := outer.height - 2;
+	if(w < 15) w = 15;
+	if(h < 11) h = 11;
+	pseed := outer.roomseed ^ 16r50E115;
+	if(pseed == 0)
+		pseed = 16r50E115;
+	rows := splitmap(nethackmap(w, h, outer.depth, 1, 0, pseed));
+	ex := -1; ey := -1;
+	for(y := 0; y < len rows; y++)
+		for(x := 0; x < len rows[y]; x++)
+			case rows[y][x] {
+			'>' or 'P' or 'S' or 'X' or 'N' or 'L' or 'Y' =>
+				rows[y][x] = '.';
+			'E' =>
+				ex = x; ey = y;
+			}
+	if(ex >= 0){
+		placed := 0;
+		for(d := 0; d < 4 && !placed; d++){
+			(dx, dy) := (0, 0);
+			case d {
+			0 => dx = 1;
+			1 => dx = -1;
+			2 => dy = 1;
+			3 => dy = -1;
+			}
+			if(rows[ey+dy][ex+dx] == '.'){
+				rows[ey+dy][ex+dx] = 'X';
+				placed = 1;
+			}
+		}
+	}
+	# The First Litter waits in every pens: where the generator left
+	# no fixed fight, it waits at the floor cell farthest in.
+	haslitter := 0;
+	for(y = 0; y < len rows; y++)
+		for(lx := 0; lx < len rows[y]; lx++)
+			if(rows[y][lx] == '!')
+				haslitter = 1;
+	if(!haslitter && ex >= 0){
+		(fx, fy) := farthest(rows, w, h, ex, ey);
+		if(fx >= 0)
+			rows[fy][fx] = '!';
+	}
+	m := joinmap(rows);
+	pchests: list of (int, string);
+	for(y = 0; y < len rows; y++)
+		for(cx := 0; cx < len rows[y]; cx++)
+			if(rows[y][cx] == 'T' || rows[y][cx] == 'C')
+				pchests = (y * w + cx, "loot") :: pchests;
+	return ref Explore->Floor(id, pf.name + " (B" + string outer.depth + ")",
+		outer.depth, w, h, pf.rate, pf.calm, pf.encounters,
+		pf.fixedgroup, pchests, "", m, pf.material, pf.lightcolor,
+		pf.lightpower, pf.lightrange, pf.ambient, pf.fog, pseed, 0);
+}
+
+# The plain floor cell farthest from (sx, sy) by steps, going only
+# where the party can walk without searching (no hidden doors).
+farthest(rows: array of string, w, h, sx, sy: int): (int, int)
+{
+	dist := array[w * h] of { * => -1 };
+	q := array[w * h] of int;
+	qh := 0;
+	qt := 0;
+	dist[sy * w + sx] = 0;
+	q[qt++] = sy * w + sx;
+	bx := -1; by := -1; bd := -1;
+	while(qh < qt){
+		c := q[qh++];
+		cx := c % w;
+		cy := c / w;
+		if(rows[cy][cx] == '.' && dist[c] > bd){
+			bd = dist[c];
+			bx = cx; by = cy;
+		}
+		for(d := 0; d < 4; d++){
+			nx := cx; ny := cy;
+			case d {
+			0 => nx++;
+			1 => nx--;
+			2 => ny++;
+			3 => ny--;
+			}
+			if(nx < 0 || ny < 0 || nx >= w || ny >= h || ny >= len rows ||
+				nx >= len rows[ny])
+				continue;
+			ch := rows[ny][nx];
+			if(ch == '#' || ch == '~' || ch == 'D' || ch == 'O')
+				continue;
+			if(dist[ny * w + nx] < 0){
+				dist[ny * w + nx] = dist[c] + 1;
+				q[qt++] = ny * w + nx;
+			}
+		}
+	}
+	return (bx, by);
+}
+
+# Through a sealed door into the lower pens: the floor it opens from
+# is kept to come back to, as a shop's street is, and the pens keep
+# their own state (a beaten First Litter stays beaten).
+enterpens(g: ref State): string
+{
+	inits();
+	if(g == nil || g.run == nil || g.cat == nil || g.walk == nil)
+		return "game: no run";
+	if(g.returnwalk != nil)
+		return "game: already inside";
+	wk := g.walk;
+	if(wk.y < 0 || wk.y >= len wk.rows || wk.x < 0 ||
+		wk.x >= len wk.rows[wk.y] || wk.rows[wk.y][wk.x] != 'Y')
+		return "game: no door to the pens here";
+	pf := pensfloor(g.cat, wk.f);
+	if(pf == nil)
+		return "game: no pens";
+	pw := exploremod->new(pf);
+	if(pw == nil)
+		return "game: cannot enter the pens";
+	for(l := g.run.floors; l != nil; l = tl l)
+		if((hd l).id == pf.id){
+			pw = exploremod->newstate(pf, hd l, pw.x, pw.y,
+				pw.facing, 0, 0);
+			break;
+		}
+	if(pw == nil)
+		return "game: bad pens state";
+	sync(g);
+	g.returnwalk = wk;
+	g.walk = pw;
+	sync(g);
+	return nil;
+}
+
+ispens(id: string): int
+{
+	return len id > len PENSPREFIX && id[0:len PENSPREFIX] == PENSPREFIX;
 }
 
 tofloor(f: ref Data->Floor): ref Explore->Floor
@@ -1015,10 +1272,35 @@ replacefloor(l: list of ref Explore->FloorState,
 	return f :: replacefloor(tl l, st);
 }
 
+# A beaten boss's room on a floor with another below it is the
+# way down: its cell becomes a stair.  Done again whenever the
+# floor is made anew, as a saved run is, from its bossdone.
+# Reports whether there was a floor below.
+openbossdoor(g: ref State): int
+{
+	w := g.walk;
+	if(w == nil || w.f == nil || w.state == nil || !w.state.bossdone || g.cat == nil)
+		return 0;
+	tseed := 0;
+	if(g.run != nil)
+		tseed = g.run.trailseed;
+	if(nextfloorid(g.cat, tseed, w.f.id) == "")
+		return 0;
+	for(y := 0; y < len w.rows; y++)
+		for(x := 0; x < len w.rows[y]; x++)
+			if(w.rows[y][x] == 'B'){
+				row := w.rows[y];
+				row[x] = '>';
+				w.rows[y] = row;
+			}
+	return 1;
+}
+
 sync(g: ref State)
 {
 	if(g == nil || g.walk == nil)
 		return;
+	openbossdoor(g);
 	g.run.floor = g.walk.f.id;
 	g.run.x = g.walk.x;
 	g.run.y = g.walk.y;
@@ -1044,6 +1326,10 @@ loadrun(cat: ref Data->Catalog, dir: string): (ref State, string)
 		if(datamod->finditem(cat, li.id) == nil)
 			cat.items = li :: cat.items;
 	}
+	# What is worn counts by what it is now, whatever the save was made with.
+	for(pi := 0; pi < len run.party; pi++)
+		if(run.party[pi] != nil && run.party[pi].c != nil)
+			recomputebonus(run.party[pi].c, cat);
 	rng := rngmod->restore(run.rng);
 	if(rng == nil)
 		return (nil, "game: bad rng");
@@ -1052,12 +1338,44 @@ loadrun(cat: ref Data->Catalog, dir: string): (ref State, string)
 		if((hd l).id == run.floor)
 			fs = hd l;
 	fl: ref Explore->Floor;
+	owalk: ref Explore->Walk;
 	if(run.floor == "town"){
 		fl = townfloor(cat, run.seed);
 	}else if(run.floor == "trail" || run.floor == "trail-return"){
 		(tfl, dsx, dsy, dex, dey) := trailfloor(run.trailseed,
 			run.trailmode);
 		fl = tfl;
+	}else if(ispens(run.floor)){
+		# Saved in the pens: build the floor their door is on, to
+		# come back to, standing at the door.
+		oid := run.floor[len PENSPREFIX:];
+		ofs: ref Explore->FloorState;
+		for(ol := run.floors; ol != nil; ol = tl ol)
+			if((hd ol).id == oid)
+				ofs = hd ol;
+		ow := 0; oh := 0;
+		if(ofs != nil && len ofs.seen > 0){
+			oh = len ofs.seen;
+			ow = len ofs.seen[0];
+		}
+		ofl := dungeonfloor(cat, oid, run.trailseed, partylevel(run.party), ow, oh);
+		if(ofl == nil)
+			return (nil, "game: unknown floor "+oid);
+		orows := splitmap(ofl.map);
+		dx := -1; dy := -1;
+		for(yy := 0; yy < len orows; yy++)
+			for(xx := 0; xx < len orows[yy]; xx++)
+				if(orows[yy][xx] == 'Y'){
+					dx = xx; dy = yy;
+				}
+		if(dx < 0)
+			return (nil, "game: no door to the pens on "+oid);
+		if(ofs == nil)
+			ofs = exploremod->new(ofl).state;
+		owalk = exploremod->newstate(ofl, ofs, dx, dy, Explore->NORTH, 0, 0);
+		if(owalk == nil)
+			return (nil, "game: bad floor state");
+		fl = pensfloor(cat, ofl);
 	}else{
 		ow := 0; oh := 0;
 		if(fs != nil && len fs.seen > 0){
@@ -1076,7 +1394,9 @@ loadrun(cat: ref Data->Catalog, dir: string): (ref State, string)
 			run.steps, run.calmsteps);
 	if(walk == nil)
 		return (nil, "game: bad floor state");
-	return (ref State(cat, run, walk, nil, rng, nil, nil, nil, nil), nil);
+	g := ref State(cat, run, walk, owalk, rng, nil, nil, nil, nil);
+	openbossdoor(g);
+	return (g, nil);
 }
 
 appendstr(l: list of string, s: string): list of string
@@ -1099,16 +1419,11 @@ newrun(cat: ref Data->Catalog, seed: big): (ref State, string)
 	inits();
 	if(cat == nil)
 		return (nil, "game: no catalog");
-	callings: list of string;
+	callings := "warden" :: "wayfarer" :: "arcwright" :: "mender" :: nil;
 	names: list of string;
-	n := datamod->callingcount(cat);
-	if(n < 3)
-		return (nil, "game: need three callings");
-	for(i := 0; i < 3; i++)
-		callings = appendstr(callings, datamod->callingat(cat, i).id);
-	if(datamod->namecount(cat) < 3)
-		return (nil, "game: need three names");
-	for(i = 0; i < 3; i++)
+	if(datamod->namecount(cat) < 4)
+		return (nil, "game: need four names");
+	for(i := 0; i < 4; i++)
 		names = appendstr(names, datamod->nameat(cat, i));
 	return newrunwith(cat, seed, callings, names);
 }
@@ -1129,6 +1444,21 @@ equipkit(c: ref Rules->Character, it: ref Rules->Item): int
 	"charm" =>
 		if(c.charm == ""){
 			c.charm = it.id;
+			return 1;
+		}
+	"helm" =>
+		if(c.helm == ""){
+			c.helm = it.id;
+			return 1;
+		}
+	"gloves" =>
+		if(c.gloves == ""){
+			c.gloves = it.id;
+			return 1;
+		}
+	"boots" =>
+		if(c.boots == ""){
+			c.boots = it.id;
 			return 1;
 		}
 	}
@@ -1155,7 +1485,6 @@ newrunwith(cat: ref Data->Catalog, seed: big,
 		return (nil, "game: cannot start run");
 	party := array[np] of ref Save->Member;
 	bag: list of (string, int);
-	used: list of string;
 	cl := callings;
 	nl := names;
 	for(i := 0; i < np; i++){
@@ -1164,10 +1493,6 @@ newrunwith(cat: ref Data->Catalog, seed: big,
 		c := datamod->findcalling(cat, cid);
 		if(c == nil)
 			return (nil, "game: unknown calling "+cid);
-		for(ul := used; ul != nil; ul = tl ul)
-			if(hd ul == cid)
-				return (nil, "game: duplicate calling "+cid);
-		used = cid :: used;
 		if(nm == "")
 			return (nil, "game: empty name");
 		abils: list of string;
@@ -1185,13 +1510,17 @@ newrunwith(cat: ref Data->Catalog, seed: big,
 				bag = bagadd(bag, id, 1);
 		}
 		recomputebonus(party[i].c, cat);
+		c0 := party[i].c;
+		c0.hp = rulesmod->charmaxhp(c0);
+		c0.magic = rulesmod->charmaxmagic(c0);
+		c0.psycho = rulesmod->charmaxpsycho(c0);
 		cl = tl cl;
 		nl = tl nl;
 	}
 	bag = bagadd(bag, "waystone", 1);
 	run := ref Save->Run(seed, rngmod->save(rng), 0, fl.id,
 		walk.x, walk.y, walk.facing, walk.steps, walk.calm, 0, 0, 0,
-		big 0, party, bag, walk.state :: nil, nil, nil);
+		big 0, party, bag, walk.state :: nil, nil, nil, nil);
 	return (ref State(cat, run, walk, nil, rng, nil, nil, nil, nil), nil);
 }
 
@@ -1287,11 +1616,13 @@ bagtake(bag: list of (string, int), id: string, n: int): list of (string, int)
 recomputebonus(c: ref Rules->Character, cat: ref Data->Catalog)
 {
 	b := Rules->Stats(0, 0, 0, 0, 0);
+	shield := 0;
 	ids := c.weapon :: c.armor :: c.charm :: c.helm :: c.boots ::
 		c.gloves :: c.ring :: c.amulet :: nil;
 	for(; ids != nil; ids = tl ids){
 		it := datamod->finditem(cat, hd ids);
 		if(it != nil){
+			shield += it.defense;
 			b.physical += it.physical;
 			b.agility += it.agility;
 			b.willpower += it.willpower;
@@ -1300,6 +1631,7 @@ recomputebonus(c: ref Rules->Character, cat: ref Data->Catalog)
 		}
 	}
 	c.bonus = b;
+	c.shield = shield;
 	rulesmod->clampcurrent(c);
 }
 
@@ -1318,6 +1650,9 @@ equip(g: ref State, member: int, item: string): string
 		it.slot != "helm" && it.slot != "boots" && it.slot != "gloves" &&
 		it.slot != "ring" && it.slot != "amulet")
 		return "item is not equipment";
+	short := rulesmod->unfit(m.c, it);
+	if(short != "")
+		return short;
 	if(bagcount(g.run.bag, item) <= 0)
 		return "item not carried";
 	old := "";
@@ -1385,10 +1720,10 @@ use(g: ref State, member: int, item: string): string
 		if(c.hp <= 0)
 			return "cannot cleanse a downed member";
 		rulesmod->cleareffects(c);
-	}else if(it.use == "revive"){
+	}else if((up := rulesmod->raising(it.use)) > 0){
 		if(c.hp > 0)
 			return "member is not downed";
-		c.hp = max(1, rulesmod->charmaxhp(c) / 4);
+		c.hp = max(1, rulesmod->charmaxhp(c) * up / 100);
 	}else
 		return "item cannot be used here";
 	g.run.bag = bagtake(g.run.bag, item, 1);
@@ -1454,6 +1789,10 @@ startbattle(g: ref State, step: ref Explore->Step): string
 		for(i := 0; i < step.count; i++)
 			ids = step.encounter :: ids;
 	}
+	depth := 1;
+	if(g.walk != nil && g.walk.f != nil)
+		depth = g.walk.f.depth;
+	flv := battlemod->foelevel(depth, partylevel(g.run.party));
 	enemies: array of ref Data->Enemy;
 	for(; ids != nil; ids = tl ids){
 		e := datamod->findenemy(g.cat, hd ids);
@@ -1464,7 +1803,8 @@ startbattle(g: ref State, step: ref Explore->Step): string
 	if(len enemies == 0)
 		return "empty encounter";
 	# A super monster leads ordinary encounters on its floor
-	# until it is killed: named, tougher, carrying the
+	# until it is killed, in the place of one of the pack
+	# (or beside a lone one): named, tougher, carrying the
 	# rumored item (paid out in endbattle).
 	if(step.kind == Explore->ENCOUNTER && g.walk != nil &&
 			g.walk.f != nil && rumormod != nil &&
@@ -1477,28 +1817,22 @@ startbattle(g: ref State, step: ref Explore->Step): string
 			ns := base.stats;
 			ns.physical += 2;
 			ns.agility += 1;
-			hfixed := base.hfixed;
-			if(hfixed <= 0){
-				if(base.hmax > 0)
-					hfixed = base.hmax * 5 / 2;
-				else
-					hfixed = 60;
-			}else
-				hfixed = hfixed * 5 / 2;
 			up := ref Data->Enemy(base.id, hold.name, ns,
-				base.hmin * 2, base.hmax * 2, hfixed,
+				base.hmin * 3 / 2, base.hmax * 3 / 2,
+				base.hfixed * 3 / 2,
 				base.abilities, base.ai, base.target,
 				base.loot,
 				"It carries the " + hold.itemname + ".",
 				base.xp, base.gmin * 2, base.gmax * 2,
-				0, base.shape);
-			enemies = appendenemy(enemies, up);
+				0, base.shape, 0, base.level);
+			if(len enemies == 1)
+				enemies = appendenemy(enemies, enemies[0]);
 			# Leader goes first in the line.
-			for(i := len enemies - 1; i > 0; i--)
-				enemies[i] = enemies[i-1];
 			enemies[0] = up;
 		}
 	}
+	for(k := 0; k < len enemies; k++)
+		enemies[k] = battlemod->grown(enemies[k], flv, len enemies);
 	party := array[len g.run.party] of ref Battle->Member;
 	for(i := 0; i < len party; i++){
 		m := g.run.party[i];
@@ -1533,7 +1867,10 @@ endbattle(g: ref State): int
 			exploremod->markbattle(g.walk, g.bst.index, 1);
 		if(g.bst.kind == Explore->BOSS){
 			exploremod->markboss(g.walk, 1);
-			g.run.complete = 1;
+			# A boss with a floor below it kept the door down,
+			# which opens; only the last one ends the run.
+			if(!openbossdoor(g))
+				g.run.complete = 1;
 		}
 	}
 	g.drops = nil;
@@ -1587,35 +1924,16 @@ endbattle(g: ref State): int
 			}
 		}
 	}
-	# Death: a member still down when the battle ends does
-	# not march on.  Down was their chance to be raised;
-	# the threshold takes the rest.  If no one is left
-	# standing to carry the run, the run is a defeat.
+	# A member still down when the battle ends is carried on, down,
+	# until something raises them: a skill, an item or a night's rest.
+	# If no one is left standing to carry them, the run is a defeat.
 	if(res == Battle->VICTORY || res == Battle->FLED){
-		keep: list of ref Save->Member;
-		for(i := 0; i < len g.run.party; i++){
-			m := g.run.party[i];
-			gone := 0;
-			for(j := 0; j < len g.battle.units; j++){
-				u := g.battle.units[j];
-				if(u != nil && u.side == Battle->PARTY &&
-					u.c == m.c && u.c.hp <= 0)
-					gone = 1;
-			}
-			if(!gone)
-				keep = m :: keep;
-		}
-		if(keep == nil){
+		up := 0;
+		for(i := 0; i < len g.run.party; i++)
+			if(g.run.party[i].c.hp > 0)
+				up++;
+		if(up == 0)
 			res = Battle->DEFEAT;
-		}else{
-			np := array[len keep] of ref Save->Member;
-			k := len keep - 1;
-			for(kl := keep; kl != nil; kl = tl kl){
-				np[k] = hd kl;
-				k--;
-			}
-			g.run.party = np;
-		}
 	}
 	g.battle = nil;
 	g.flow = nil;
@@ -1653,6 +1971,18 @@ moveback(g: ref State): ref Explore->Step
 		rngmod->range(g.rng, 1000000));
 	sync(g);
 	return step;
+}
+
+strafe(g: ref State, d: int): ref Explore->Step
+{
+	inits();
+	if(g == nil || g.walk == nil)
+		return nil;
+	(fx, fy) := exploremod->deltas(g.walk.facing);
+	# The right of (fx, fy) is (-fy, fx): y grows southward.
+	if(d < 0)
+		return move(g, fy, -fx);
+	return move(g, -fy, fx);
 }
 
 turn(g: ref State, d: int): int
@@ -1751,8 +2081,9 @@ townfloor(cat: ref Data->Catalog, seed: big): ref Explore->Floor
 		return nil;
 	t := cat.town;
 	(m, w, h, nil) := towngen(seed);
+	# No one in town walks up to the party: talk is the party's to start.
 	return ref Explore->Floor("town", t.name, 0, w, h,
-		t.rate, t.calm, ("townsfolk", 1) :: nil, "", nil, "",
+		0, t.calm, nil, "", nil, "",
 		m, t.material, t.lightcolor, t.lightpower,
 		t.lightrange, t.ambient, t.fog, t.roomseed, 1);
 }
@@ -1769,8 +2100,170 @@ entertown(g: ref State): string
 	if(w == nil)
 		return "game: cannot enter town";
 	w.facing = Explore->NORTH;
+	# Back from below: the shops have restocked while the party was away,
+	# and each shelf's count is rolled anew.
+	if(g.run.floor != "town" && !(len g.run.floor > 5 && g.run.floor[0:5] == "shop-"))
+		g.run.sold = (RESTOCK, restocks(g) + 1) :: nil;
 	g.walk = w;
 	sync(g);
+	return nil;
+}
+
+# The sold list's count of restocks so far: each restock rolls the
+# shelves anew.
+RESTOCK: con "#restock";
+
+restocks(g: ref State): int
+{
+	for(l := g.run.sold; l != nil; l = tl l)
+		if((hd l).t0 == RESTOCK)
+			return (hd l).t1;
+	return 0;
+}
+
+# How deep the shop stands: a camp trader is as deep as the floor its
+# door is on; the town's shops are at the top.
+shopdepth(g: ref State): int
+{
+	if(g == nil)
+		return 0;
+	w := g.walk;
+	if(g.returnwalk != nil)
+		w = g.returnwalk;
+	if(w == nil || w.f == nil || w.f.depth < 0)
+		return 0;
+	return w.f.depth;
+}
+
+# The best tier of gear a shop at this depth sets out: the town's
+# shops plain gear, the camps further down better, the deep ones best.
+besttier(depth: int): int
+{
+	t := 1 + depth / 3;
+	if(t > 3)
+		t = 3;
+	return t;
+}
+
+itemtier(it: ref Rules->Item): int
+{
+	if(it.tier < 1)
+		return 1;
+	return it.tier;
+}
+
+# Whether a shop of the trade carries the item where it stands: the
+# town's shops their trade's wares up to plain gear; a camp trader its
+# cures, and the two best tiers of gear its depth allows.
+stocks(g: ref State, trade: string, it: ref Rules->Item): int
+{
+	inits();
+	if(g == nil || g.cat == nil || it == nil || it.price <= 0 || it.generated)
+		return 0;
+	best := besttier(shopdepth(g));
+	if(trade == "camp"){
+		t := itemtier(it);
+		if(it.use != "")
+			return t <= best;
+		return it.slot != "" && t <= best && t >= best - 1 && best > 1;
+	}
+	if(shoptrade(g.cat, it.id) != trade)
+		return 0;
+	return itemtier(it) <= best;
+}
+
+# One shelf's name: a trade's in town, a camp trader's by the floor it
+# stands on, so each camp keeps its own.
+shelfkey(g: ref State, trade, item: string): string
+{
+	if(trade == "camp" && g.returnwalk != nil && g.returnwalk.f != nil)
+		return "camp@" + g.returnwalk.f.id + ":" + item;
+	return trade + ":" + item;
+}
+
+strhash(s: string): int
+{
+	h := 5381;
+	for(i := 0; i < len s; i++)
+		h = (h * 33 + s[i]) & 16r7FFFFFFF;
+	return h;
+}
+
+# The range a shelf's count is rolled in at each restock: cures in
+# plenty in town, fewer at a camp; gear a few, the better the fewer.
+shelfrange(trade: string, it: ref Rules->Item): (int, int)
+{
+	if(it.use != ""){
+		if(trade == "camp")
+			return (1, 3);
+		return (2, 6);
+	}
+	if(trade == "camp" || itemtier(it) >= 2)
+		return (1, 2);
+	return (1, 3);
+}
+
+# How many of an item the shelf held when it last restocked: rolled in
+# its range from the run's seed, the restock and the shelf, so it is
+# the same however often the shop is opened until the next restock.
+shelfsize(g: ref State, trade, item: string): int
+{
+	inits();
+	if(g == nil || g.run == nil || g.cat == nil)
+		return 0;
+	it := datamod->finditem(g.cat, item);
+	if(it == nil || !stocks(g, trade, it))
+		return 0;
+	(lo, hi) := shelfrange(trade, it);
+	seed := g.run.seed ^ big strhash(shelfkey(g, trade, item) + "#" + string restocks(g));
+	# A camp trader has carried down only some of the gear there is.
+	if(trade == "camp" && it.slot != "" &&
+		rngmod->range(rngmod->new(seed ^ big 16r5CA3), 3) != 0)
+		return 0;
+	return rngmod->roll(rngmod->new(seed), lo, hi);
+}
+
+# How many are left on the shelf now.
+instock(g: ref State, trade, item: string): int
+{
+	inits();
+	if(g == nil || g.run == nil || g.cat == nil)
+		return 0;
+	n := shelfsize(g, trade, item);
+	key := shelfkey(g, trade, item);
+	for(l := g.run.sold; l != nil; l = tl l)
+		if((hd l).t0 == key)
+			n -= (hd l).t1;
+	if(n < 0)
+		n = 0;
+	return n;
+}
+
+# Buy one from a shop of the trade: the shelf must still hold one.
+buyfrom(g: ref State, trade, item: string): string
+{
+	inits();
+	if(g == nil || g.run == nil)
+		return "game: no run";
+	if(instock(g, trade, item) <= 0)
+		return "sold out";
+	e := buy(g, item);
+	if(e != nil)
+		return e;
+	key := shelfkey(g, trade, item);
+	out: list of (string, int);
+	found := 0;
+	for(l := g.run.sold; l != nil; l = tl l){
+		(k, n) := hd l;
+		if(k == key){
+			n++;
+			found = 1;
+		}
+		out = (k, n) :: out;
+	}
+	if(!found)
+		out = (key, 1) :: out;
+	g.run.sold = out;
 	return nil;
 }
 
@@ -2175,6 +2668,165 @@ recallskill(g: ref State): string
 	return "no cantor to sing the recall";
 }
 
+fieldtechs(g: ref State, member: int): list of string
+{
+	inits();
+	out: list of string;
+	if(g == nil || g.run == nil || g.cat == nil ||
+		member < 0 || member >= len g.run.party)
+		return nil;
+	m := g.run.party[member];
+	if(m == nil || m.c == nil)
+		return nil;
+	for(al := g.cat.abilities; al != nil; al = tl al){
+		ab := hd al;
+		if(ab == nil || (ab.scope != "explore" && ab.scope != "both"))
+			continue;
+		if(ab.owner != "" && !rulesmod->classmatch(ab.owner, m.c.calling))
+			continue;
+		if(ab.requires == nil && m.c.innate != ab.id)
+			continue;
+		if(!rulesmod->canuse(m.c, ab) || rulesmod->outgrown(g.cat.abilities, m.c, ab))
+			continue;
+		out = ab.id :: out;
+	}
+	rev: list of string;
+	for(; out != nil; out = tl out)
+		rev = hd out :: rev;
+	return rev;
+}
+
+fieldtargeted(g: ref State, id: string): int
+{
+	inits();
+	if(g == nil || g.cat == nil)
+		return 0;
+	ab := datamod->findability(g.cat, id);
+	return ab != nil && (ab.target == "ally" || ab.target == "ally-down");
+}
+
+fieldtech(g: ref State, caster, target: int, id: string): (string, string)
+{
+	inits();
+	if(g == nil || g.run == nil || g.cat == nil ||
+		caster < 0 || caster >= len g.run.party)
+		return ("no such member", "");
+	cm := g.run.party[caster];
+	if(cm == nil || cm.c == nil)
+		return ("no such member", "");
+	c := cm.c;
+	ab := datamod->findability(g.cat, id);
+	if(ab == nil)
+		return ("no such technique", "");
+	found := 0;
+	for(fl := fieldtechs(g, caster); fl != nil; fl = tl fl)
+		if(hd fl == id)
+			found = 1;
+	if(!found)
+		return (c.name + " cannot use " + ab.name + " here", "");
+	if(c.hp <= 0)
+		return (c.name + " is down", "");
+	pool := c.magic;
+	unit := "MP";
+	if(ab.class == "psycho"){
+		pool = c.psycho;
+		unit = "PP";
+	}
+	if(pool < ab.cost)
+		return ("not enough " + unit + " for " + ab.name, "");
+	if(id == "recall-chant"){
+		spend(c, ab);
+		return ("recall", "");
+	}
+	ge := battlemod->gives(g.cat, ab);
+	if(ab.power <= 0 && ge == nil)
+		return (ab.name + " does nothing outside a fight", "");
+	# Who it reaches, as in battle.
+	who: list of int;
+	case ab.target {
+	"self" =>
+		who = caster :: nil;
+	"all-allies" =>
+		for(i := len g.run.party - 1; i >= 0; i--)
+			who = i :: who;
+	"ally" or "ally-down" =>
+		if(target < 0 || target >= len g.run.party ||
+			g.run.party[target] == nil || g.run.party[target].c == nil)
+			return ("choose who " + ab.name + " is for", "");
+		tc := g.run.party[target].c;
+		if(ab.target == "ally" && tc.hp <= 0)
+			return (tc.name + " is down; " + ab.name + " cannot reach them", "");
+		if(ab.target == "ally-down" && tc.hp > 0)
+			return (tc.name + " is still standing", "");
+		who = target :: nil;
+	* =>
+		return (ab.name + " cannot be used here", "");
+	}
+	if(ge != nil){
+		tc := g.run.party[hd who].c;
+		n := rulesmod->giveamount(c, tc, ge);
+		if(n <= 0)
+			return (c.name + " has no health to give", "");
+		spend(c, ab);
+		c.hp -= n;
+		tc.hp = n;
+		return (nil, c.name + " uses " + ab.name + ": " + tc.name + " +" +
+			string n + " HP (back on their feet), " + c.name + " -" +
+			string n + " HP");
+	}
+	# Nothing is spent when no one would be the better for it.
+	gains := array[len g.run.party] of int;
+	any := 0;
+	for(wl := who; wl != nil; wl = tl wl){
+		tm := g.run.party[hd wl];
+		if(tm == nil || tm.c == nil)
+			continue;
+		if(ab.target != "ally-down" && tm.c.hp <= 0)
+			continue;
+		mhp := rulesmod->charmaxhp(tm.c);
+		from := tm.c.hp;
+		if(from < 0)
+			from = 0;
+		upto := from + rulesmod->healamount(c, tm.c, ab);
+		if(upto > mhp)
+			upto = mhp;
+		gains[hd wl] = -1;
+		if(upto > tm.c.hp){
+			gains[hd wl] = upto;
+			any = 1;
+		}
+	}
+	if(!any)
+		return ("no one needs " + ab.name, "");
+	spend(c, ab);
+	report := "";
+	for(wl = who; wl != nil; wl = tl wl){
+		tm := g.run.party[hd wl];
+		upto := gains[hd wl];
+		if(tm == nil || tm.c == nil || upto < 0)
+			continue;
+		raised := tm.c.hp <= 0;
+		from := tm.c.hp;
+		if(from < 0)
+			from = 0;
+		tm.c.hp = upto;
+		if(report != "")
+			report += ", ";
+		report += tm.c.name + " +" + string (upto - from) + " HP";
+		if(raised)
+			report += " (back on their feet)";
+	}
+	return (nil, c.name + " uses " + ab.name + ": " + report);
+}
+
+spend(c: ref Rules->Character, ab: ref Rules->Ability)
+{
+	if(ab.class == "psycho")
+		c.psycho -= ab.cost;
+	else
+		c.magic -= ab.cost;
+}
+
 buy(g: ref State, item: string): string
 {
 	inits();
@@ -2186,7 +2838,18 @@ buy(g: ref State, item: string): string
 	if(g.run.gold < it.price)
 		return "game: not enough gold";
 	g.run.gold -= it.price;
-	g.run.bag = bagadd(g.run.bag, item, 1);
+	# No two censers are filled alike.
+	if(it.wtype == "censer" && !it.generated && lootmod != nil){
+		it = ref *it;
+		it.id = lootmod->newid(g.rng);
+		it.generated = 1;
+		it.ilevel = max(1, it.tier);
+		it.tier = 0;
+		lootmod->smoke(it, g.rng);
+		g.run.loot = it :: g.run.loot;
+		g.cat.items = it :: g.cat.items;
+	}
+	g.run.bag = bagadd(g.run.bag, it.id, 1);
 	return nil;
 }
 

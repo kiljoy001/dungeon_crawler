@@ -25,10 +25,10 @@ include "screen.m";
 	LogLayout: import screen;
 	CreateLayout: import screen;
 	CreateAction: import screen;
-	C_CALLING, C_NAME, C_SIZE, C_START: import screen;
+	C_SLOT, C_CARD, C_NAME, C_START: import screen;
 	TownLayout: import screen;
 	TownAction: import screen;
-	T_SELECT, T_BUY, T_SELL, T_REST, T_SETOUT, T_LEAVE: import screen;
+	T_SELECT, T_BUY, T_SELL, T_LEAVE: import screen;
 	EndLayout: import screen;
 	LevelLayout: import screen;
 	LevelAction: import screen;
@@ -121,7 +121,7 @@ init(nil: ref Draw->Context, nil: list of string)
 		"pp bar inside the panel");
 
 	# Skills are per class: the Mender lists only her own
-	# arts (all three), never the other callings' lists.
+	# arts, never the other callings' lists.
 	nmend := 0;
 	nforeign := 0;
 	for(al := cat.abilities; al != nil; al = tl al){
@@ -133,7 +133,7 @@ init(nil: ref Draw->Context, nil: list of string)
 				nforeign++;
 		}
 	}
-	t.asserteq(nmend, 3, "all three Mender skills listed");
+	t.asserteq(nmend, 21, "all of the Mender's skills are hers to list");
 	t.asserteq(nforeign, 0, "no foreign class skills listed");
 
 	# Selecting each member is in range; no crash on a single tab.
@@ -255,37 +255,27 @@ init(nil: ref Draw->Context, nil: list of string)
 	screen->tapBattle(bl, mf, bl.enemy.x + 20, bl.enemy.y + 20);
 	t.assert(mst.units[0].c.magic < mp0, "magic cost from screen flow");
 
-	# Character creation: rows for callings and names.
-	for(ch := 3; ch <= 4; ch++){
-		cl := screen->createLayout(1024, 600, ch);
-		checkCreate(t, cl, 1024, 600, ch);
-	}
-	cl := screen->createLayout(800, 500, 3);
-	checkCreate(t, cl, 800, 500, 3);
-	picks := array[4] of int;
-	pnames := array[4] of int;
-	for(i = 0; i < 4; i++){
-		picks[i] = i;
-		pnames[i] = i;
-	}
+	# Making a party: four places, and a card for every calling.
+	checkCreate(t, screen->createLayout(1024, 600), 1024, 600);
+	checkCreate(t, screen->createLayout(800, 500), 800, 500);
+	cl := screen->createLayout(1024, 600);
 	b = draw9->new(1024, 600);
-	screen->drawCreate(b, cl, cat, picks, pnames, 3);
-	t.assert(len draw9->bytes(b) > 0, "creation draws");
-	ca := screen->tapCreate(cl, cl.callrect[1].x + 2, cl.callrect[1].y + 2);
-	t.assert(ca != nil && ca.kind == C_CALLING, "calling tap kind");
-	t.asserteq(ca.index, 1, "calling tap index");
-	ca = screen->tapCreate(cl, cl.namerect[2].x + 2, cl.namerect[2].y + 2);
-	t.assert(ca != nil && ca.kind == C_NAME, "name tap kind");
-	t.asserteq(ca.index, 2, "name tap index");
-	ca = screen->tapCreate(cl, cl.size.x + 2, cl.size.y + 2);
-	t.assert(ca != nil && ca.kind == C_SIZE, "size tap");
+	screen->drawCreate(b, cl, cat, array[] of {0, 0, 2, 4}, array[] of {"Bram", "Ily", "Maud", "Sable"}, 0);
+	t.assert(drew(draw9->bytes(b), "BEGIN") && drew(draw9->bytes(b), "HEALER") &&
+		drew(draw9->bytes(b), "MIND"), "every calling has a card");
+	ca := screen->tapCreate(cl, cl.cards[1].x + 2, cl.cards[1].y + 2);
+	t.assert(ca != nil && ca.kind == C_CARD && ca.index == 1, "a card can be tapped");
+	ca = screen->tapCreate(cl, cl.slots[3].x + 2, cl.slots[3].y + 2);
+	t.assert(ca != nil && ca.kind == C_SLOT && ca.index == 3, "a place can be tapped");
+	ca = screen->tapCreate(cl, cl.name[2].x + 2, cl.name[2].y + 2);
+	t.assert(ca != nil && ca.kind == C_NAME && ca.index == 2, "name tap kind");
 	ca = screen->tapCreate(cl, cl.start.x + 2, cl.start.y + 2);
 	t.assert(ca != nil && ca.kind == C_START, "start tap");
 	t.assert(screen->tapCreate(cl, 0, 0) == nil, "create miss");
 	warden := data->findcalling(cat, "warden");
 	t.assert(warden != nil, "warden calling");
 	if(warden != nil)
-		t.assertseq(screen->callingkit(warden), "iron-shard salve",
+		t.assertseq(screen->callingkit(warden), "iron-sword scale-coat pot-helm riveted-mitts hobnail-boots salve",
 			"calling kit text");
 
 	# Confirmation overlay.
@@ -314,7 +304,7 @@ init(nil: ref Draw->Context, nil: list of string)
 	ll := screen->levelLayout(1024, 600);
 	party[0].c.points = 2;
 	b = draw9->new(1024, 600);
-	screen->drawLevel(b, ll, party[0].c);
+	screen->drawLevel(b, ll, cat, party[0].c);
 	t.assert(len draw9->bytes(b) > 0, "level draws");
 	la := screen->tapLevel(ll, ll.plus[2].x+2, ll.plus[2].y+2);
 	t.assert(la != nil && la.kind == L_PLUS && la.index == 2, "level plus hit");
@@ -331,29 +321,89 @@ init(nil: ref Draw->Context, nil: list of string)
 		t.asserteq(inrect(twn.stock, 1024, 600), 1, "town stock");
 		t.asserteq(inrect(twn.detail, 1024, 600), 1, "town detail");
 		t.asserteq(inrect(twn.buy, 1024, 600), 1, "town buy");
-		t.asserteq(inrect(twn.rest, 1024, 600), 1, "town rest");
-		t.asserteq(inrect(twn.launch, 1024, 600), 1, "town setout");
 		b = draw9->new(1024, 600);
-		screen->drawTown(b, twn, cat, ("salve", 2) :: nil, 40, 0, 0,
+		stock := array[1] of ref Rules->Item;
+		stock[0] = data->finditem(cat, "salve");
+		screen->drawTown(b, twn, stock, nil, ("salve", 2) :: nil, 40, 0, 0, 0,
 			"choose");
 		t.assert(len draw9->bytes(b) > 0, "town draws");
-		ta := screen->tapTown(twn, 6, twn.rows[1].x+2, twn.rows[1].y+2);
+		b = draw9->new(1024, 600);
+		screen->drawTown(b, twn, stock, nil, ("salve", 2) :: nil, 40, 0, 0, 1,
+			"sell");
+		t.assert(len draw9->bytes(b) > 0, "town draws its sell list");
+		# The rows are the list given, not the whole catalog.
+		first: ref Rules->Item;
+		for(il := cat.items; il != nil && first == nil; il = tl il)
+			if((hd il).price > 0 && !(hd il).generated && (hd il).id != "salve" && (hd il).id != "ash-tonic")
+				first = hd il;
+		two := array[2] of ref Rules->Item;
+		two[0] = stock[0];
+		two[1] = data->finditem(cat, "ash-tonic");
+		b = draw9->new(1024, 600);
+		# A sold-out row says so; one with stock says how much is left.
+		lefts := array[] of {0, 3};
+		b = draw9->new(1024, 600);
+		screen->drawTown(b, twn, two, lefts, nil, 40, 0, 0, 0, "");
+		t.assert(drew(draw9->bytes(b), "SOLD OUT  x0"), "a sold-out row says so");
+		t.assert(drew(draw9->bytes(b), "3 LEFT  x0"), "a row with stock says how many are left");
+		b = draw9->new(1024, 600);
+		screen->drawTown(b, twn, two, nil, nil, 40, 0, 0, 0, "");
+		by := draw9->bytes(b);
+		t.assert(drew(by, two[0].name) && two[1] != nil && drew(by, two[1].name),
+			"a shop's rows show the items it sells, one a row");
+		t.assert(first != nil && !drew(by, first.name),
+			"a shop does not show the catalog's other wares");
+		ta := screen->tapTown(twn, 6, 0, twn.rows[1].x+2, twn.rows[1].y+2);
 		t.assert(ta != nil && ta.kind == T_SELECT && ta.index == 1,
 			"town select");
-		ta = screen->tapTown(twn, 6, twn.buy.x+2, twn.buy.y+2);
+		ta = screen->tapTown(twn, 6, 0, twn.buy.x+2, twn.buy.y+2);
 		t.assert(ta != nil && ta.kind == T_BUY, "town buy hit");
-		ta = screen->tapTown(twn, 6, twn.sell.x+2, twn.sell.y+2);
+		ta = screen->tapTown(twn, 6, 0, twn.sell.x+2, twn.sell.y+2);
 		t.assert(ta != nil && ta.kind == T_SELL, "town sell hit");
-		ta = screen->tapTown(twn, 6, twn.rest.x+2, twn.rest.y+2);
-		t.assert(ta != nil && ta.kind == T_REST, "town rest hit");
-		ta = screen->tapTown(twn, 6, twn.launch.x+2, twn.launch.y+2);
-		t.assert(ta != nil && ta.kind == T_SETOUT, "town setout hit");
-		ta = screen->tapTown(twn, 6, twn.retire.x+2, twn.retire.y+2);
+		for(bx := 0; bx < 1024; bx += 4){
+			ta = screen->tapTown(twn, 6, 0, bx, twn.buy.y+2);
+			if(ta != nil && ta.kind != T_BUY && ta.kind != T_SELL &&
+				ta.kind != T_LEAVE)
+				t.assert(0, "a shop has only buy, sell and leave");
+		}
+		ta = screen->tapTown(twn, 6, 0, twn.retire.x+2, twn.retire.y+2);
 		t.assert(ta != nil && ta.kind == T_LEAVE, "town leave hit");
 	}
 
+	# A long shelf has pages, and every ware is on one of them.
+	many := array[25] of ref Rules->Item;
+	mi := 0;
+	for(ml := cat.items; ml != nil && mi < len many; ml = tl ml)
+		many[mi++] = hd ml;
+	tl12 := screen->townLayout(1024, 600, len many);
+	sel := 0;
+	seen := 0;
+	for(pg := 0; pg < 3; pg++){
+		b = draw9->new(1024, 600);
+		screen->drawTown(b, tl12, many, nil, nil, 40, sel, 0, 0, "");
+		pby := draw9->bytes(b);
+		for(k := sel; k < sel + Screen->TOWNROWS-1 && k < len many; k++){
+			r := tl12.rows[k - sel];
+			ka := screen->tapTown(tl12, len many, sel, r.x+2, r.y+2);
+			if(drew(pby, many[k].name) && ka != nil && ka.index == k)
+				seen++;
+		}
+		mr := tl12.rows[Screen->TOWNROWS-1];
+		na := screen->tapTown(tl12, len many, sel, mr.x+2, mr.y+2);
+		t.assert(na != nil && na.kind == T_SELECT, "MORE turns the page");
+		if(na != nil)
+			sel = na.index;
+	}
+	t.asserteq(seen, len many, "every ware of a long shelf can be seen and chosen");
+	t.asserteq(sel, 0, "the last page's MORE goes back to the first");
+	b = draw9->new(1024, 600);
+	screen->drawTown(b, tl12, array[1] of { * => data->finditem(cat, "shod-boots") },
+		nil, nil, 40, 0, 0, 0, "");
+	t.assert(drew(draw9->bytes(b), "boots   DEFENCE 2   PHYSICAL +2") &&
+		drew(draw9->bytes(b), "NEEDS  physical 36"), "a shop says what a thing worn gives");
+
 	# End-of-run screen.
-	el := screen->endLayout(1024, 600, 4);
+	el := screen->endLayout(1024, 600, 4, 1);
 	t.assert(el != nil, "end layout");
 	if(el != nil){
 		t.asserteq(inrect(el.header, 1024, 600), 1, "end header");
@@ -362,10 +412,20 @@ init(nil: ref Draw->Context, nil: list of string)
 		t.asserteq(inrect(el.prompt, 1024, 600), 1, "end prompt");
 		b = draw9->new(1024, 600);
 		screen->drawEnd(b, el, "THE VAULT IS SILENT",
-			"Bram" :: "gold 40" :: nil);
+			"Bram" :: "gold 40" :: nil, "TITLE" :: nil);
 		t.assert(len draw9->bytes(b) > 0, "end draws");
 		t.asserteq(screen->tapEnd(el, el.prompt.x+2,
 			el.prompt.y+2), 1, "end prompt hit");
+		two := screen->endLayout(1024, 600, 4, 2);
+		b = draw9->new(1024, 600);
+		screen->drawEnd(b, two, "GAME OVER", "Bram" :: nil,
+			"CONTINUE" :: "TITLE" :: nil);
+		t.assert(drew(draw9->bytes(b), "CONTINUE") &&
+			drew(draw9->bytes(b), "TITLE"), "game over offers the last save and the title");
+		t.assert(screen->tapEnd(two, two.prompt.x+2, two.prompt.y+2) == 1 &&
+			screen->tapEnd(two, two.other.x+2, two.other.y+2) == 2 &&
+			two.other.x >= two.prompt.x + two.prompt.w &&
+			inrect(two.other, 1024, 600), "and its two buttons are told apart");
 	}
 
 	finish(t);
@@ -467,25 +527,28 @@ checkParty(t: ref T, w, h, n: int)
 	t.asserteq(overlap(l.mpbar, l.ppbar), 0, "mp/pp separate");
 }
 
-checkCreate(t: ref T, l: ref CreateLayout, w, h, n: int)
+checkCreate(t: ref T, l: ref CreateLayout, w, h: int)
 {
 	t.assert(l != nil, "create layout");
 	if(l == nil)
 		return;
-	t.asserteq(l.w, w, "create width");
-	t.asserteq(l.h, h, "create height");
 	t.asserteq(inrect(l.header, w, h), 1, "create header");
-	t.asserteq(len l.rows, n, "create rows");
-	for(i := 0; i < n; i++){
-		t.asserteq(inrect(l.rows[i], w, h), 1, "create row inside");
-		t.asserteq(inrect(l.callrect[i], w, h), 1, "calling rect inside");
-		t.asserteq(inrect(l.namerect[i], w, h), 1, "name rect inside");
-		t.asserteq(overlap(l.callrect[i], l.namerect[i]), 0,
-			"calling/name separate");
+	t.asserteq(len l.cards, 5, "create cards");
+	t.asserteq(len l.slots, 4, "create places");
+	for(i := 0; i < len l.slots; i++){
+		t.asserteq(inrect(l.slots[i], w, h), 1, "place inside");
+		t.asserteq(inrect(l.name[i], w, h), 1, "name inside");
+		t.asserteq(overlap(l.slots[i], l.name[i]), 0, "place/name separate");
 	}
-	t.asserteq(inrect(l.size, w, h), 1, "size inside");
+	for(i = 0; i < len l.cards; i++){
+		t.asserteq(inrect(l.cards[i], w, h), 1, "card inside");
+		t.asserteq(overlap(l.cards[i], l.start), 0, "card/start separate");
+		for(k := 0; k < len l.slots; k++)
+			t.asserteq(overlap(l.cards[i], l.name[k]), 0, "card/name separate");
+		if(i > 0)
+			t.asserteq(overlap(l.cards[i-1], l.cards[i]), 0, "cards separate");
+	}
 	t.asserteq(inrect(l.start, w, h), 1, "start inside");
-	t.asserteq(overlap(l.size, l.start), 0, "size/start separate");
 }
 
 checkLevel(t: ref T, w, h: int)
@@ -526,4 +589,25 @@ finish(t: ref T)
 	}
 	testing->summary(1, 1, 0);
 	raise "fail:screen tests failed";
+}
+
+# Whether the batch draws text s (its glyphs as 16-bit little-endian
+# indices after a length).
+drew(by: array of byte, s: string): int
+{
+	n := len s;
+	if(n == 0)
+		return 1;
+	k := 2 * n;
+	for(i := 2; i + k <= len by; i++){
+		if(int by[i-2] != (n & 255) || int by[i-1] != (n >> 8))
+			continue;
+		ok := 1;
+		for(j := 0; j < n && ok; j++)
+			if(int by[i + 2*j] != (s[j] & 255) || int by[i + 2*j + 1] != (s[j] >> 8))
+				ok = 0;
+		if(ok)
+			return 1;
+	}
+	return 0;
 }

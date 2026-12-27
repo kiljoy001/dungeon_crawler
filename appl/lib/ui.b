@@ -141,10 +141,24 @@ drawPadButton(b: ref d9->Batch, r: Rect, dir: int, label: string)
 	d9->rect(b, r.x, r.y + r.h - 1, r.w, 1, SHADOW);
 	d9->rect(b, r.x, r.y, 1, r.h, BORDER);
 	d9->rect(b, r.x + r.w - 1, r.y, 1, r.h, BORDER);
-	drawArrow(b, r.x + r.w/2, r.y + r.h/2 - 4, 8, dir, GOLD);
-	tw := d9->textwidth(label, 1);
-	d9->text(b, r.x + (r.w - tw)/2, r.y + r.h - 12, 1, DIM, label);
+	# The label is read on a phone's screen: twice the size where it fits.
+	s := fitscale(label, r.w - 8);
+	drawArrow(b, r.x + r.w/2, r.y + (r.h - 7*s - 6)/2, 4 + 4*s, dir, GOLD);
+	tw := d9->textwidth(label, s);
+	d9->text(b, r.x + (r.w - tw)/2, r.y + r.h - 7*s - 5, s, FG, label);
 }
+
+# The larger of the two text sizes a label fits w at.
+fitscale(label: string, w: int): int
+{
+	if(d9->textwidth(label, 2) <= w)
+		return 2;
+	return 1;
+}
+
+# As narrow as the panel can be with its words at twice the size; what a
+# wider screen has beyond it is the view's.
+PANELW: con 322;
 
 exploreLayout(w, h, cols, rows: int): ref Layout
 {
@@ -160,7 +174,7 @@ exploreLayout(w, h, cols, rows: int): ref Layout
 	minimap: Rect;
 	if(w >= h){
 		land = 1;
-		vw := w * 2 / 3;
+		vw := max(w * 2 / 3, w - PANELW);
 		viewr = rect(0, hh, vw, h - hh);
 		panel = rect(vw, hh, w - vw, h - hh);
 	}else{
@@ -185,11 +199,17 @@ exploreLayout(w, h, cols, rows: int): ref Layout
 	dy := panel.y + g + 8;
 	if(land)
 		dy = panel.y + g + minimap.h + 10;
+	pw := bs;
+	if(land && cardbeside(panel, minimap)){
+		# The action card stands beside the map, so the pad has the
+		# panel's whole width for a thumb and a label it can read.
+		pw = max(bs, (panel.w - 24) / 3);
+	}
 	dpad := array[4] of Rect;
-	dpad[UP] = rect(dx + bs, dy, bs, bs);
-	dpad[RIGHT] = rect(dx + 2*bs, dy + bs, bs, bs);
-	dpad[DOWN] = rect(dx + bs, dy + 2*bs, bs, bs);
-	dpad[LEFT] = rect(dx, dy + bs, bs, bs);
+	dpad[UP] = rect(dx + pw, dy, pw, bs);
+	dpad[RIGHT] = rect(dx + 2*pw, dy + bs, pw, bs);
+	dpad[DOWN] = rect(dx + pw, dy + 2*bs, pw, bs);
+	dpad[LEFT] = rect(dx, dy + bs, pw, bs);
 
 	bh := 34;
 	by := panel.y + panel.h - 12 - bh;
@@ -201,9 +221,39 @@ exploreLayout(w, h, cols, rows: int): ref Layout
 	log := rect(bag.x + bw + 8, by, bw, bh);
 	recall := rect(log.x + bw + 8, by, bw, bh);
 	menu := rect(recall.x + bw + 8, by, bw, bh);
+	# Each as wide as its word at twice the size, where the panel has room.
+	spare := panel.w - 2*g - 4*5 - 12*(5 + 3 + 3 + 6 + 4);
+	if(spare >= 5*6){
+		pad := spare / 5;
+		party = rect(panel.x + g, by, 12*5 + pad, bh);
+		bag = rect(party.x + party.w + 5, by, 12*3 + pad, bh);
+		log = rect(bag.x + bag.w + 5, by, 12*3 + pad, bh);
+		recall = rect(log.x + log.w + 5, by, 12*6 + pad, bh);
+		menu = rect(recall.x + recall.w + 5, by, 12*4 + pad, bh);
+	}
 
 	return ref Layout(w, h, land, rect(0, 0, w, hh), viewr, panel,
 		minimap, dpad, party, bag, log, recall, menu);
+}
+
+# Whether the panel has room for the action card at the map's right.
+cardbeside(panel, minimap: Rect): int
+{
+	return panel.x + panel.w - 10 - (minimap.x + minimap.w + 10) >= 120 &&
+		minimap.h >= 100;
+}
+
+# The action card: beside the map, or beside the pad where the map has no room.
+cardRect(l: ref Layout): Rect
+{
+	if(l.w >= l.h && cardbeside(l.panel, l.minimap)){
+		x := l.minimap.x + l.minimap.w + 10;
+		return rect(x, l.minimap.y, l.panel.x + l.panel.w - 10 - x, l.minimap.h);
+	}
+	x := l.dpad[RIGHT].x + l.dpad[RIGHT].w + 10;
+	y := l.dpad[UP].y;
+	return rect(x, y, l.panel.x + l.panel.w - 10 - x,
+		l.dpad[DOWN].y + l.dpad[DOWN].h - y);
 }
 
 titleLayout(w, h: int): ref Title
@@ -762,22 +812,21 @@ drawExploreStatus(b: ref d9->Batch, l: ref Layout, w: ref Explore->Walk,
 	# Center D-pad Interact button
 	cr := centerRect(l);
 	if(verb != ""){
-		drawButtonHot(b, cr, verb, 1);
+		drawButtonHot(b, cr, verb, fitscale(verb, cr.w - 8));
 	}else{
 		d9->rect(b, cr.x, cr.y, cr.w, cr.h, BG);
 		d9->rect(b, cr.x, cr.y, cr.w, 1, BORDER);
 		d9->rect(b, cr.x, cr.y + cr.h - 1, cr.w, 1, BORDER);
 		d9->rect(b, cr.x, cr.y, 1, cr.h, BORDER);
 		d9->rect(b, cr.x + cr.w - 1, cr.y, 1, cr.h, BORDER);
-		lw := d9->textwidth("LOOK", 1);
-		d9->text(b, cr.x + (cr.w - lw)/2, cr.y + (cr.h - 7)/2, 1, DIM, "LOOK");
+		ls := fitscale("LOOK", cr.w - 8);
+		lw := d9->textwidth("LOOK", ls);
+		d9->text(b, cr.x + (cr.w - lw)/2, cr.y + (cr.h - 7*ls)/2, ls, DIM, "LOOK");
 	}
 
-	# Action & Status card to the right of the D-pad
-	ax := l.dpad[RIGHT].x + l.dpad[RIGHT].w + 10;
-	ay := l.dpad[UP].y;
-	aw := l.panel.x + l.panel.w - 10 - ax;
-	ah := (l.dpad[DOWN].y + l.dpad[DOWN].h) - ay;
+	# Action & Status card
+	card := cardRect(l);
+	(ax, ay, aw, ah) := (card.x, card.y, card.w, card.h);
 	if(aw >= 72 && ah >= 64){
 		d9->rect(b, ax, ay, aw, ah, BG);
 		bcol := BORDER;
@@ -957,11 +1006,11 @@ drawExploreMode(b: ref d9->Batch, l: ref Layout, w: ref Explore->Walk,
 	drawPadButton(b, l.dpad[LEFT], 3, "TURN L");
 	drawPadButton(b, l.dpad[RIGHT], 1, "TURN R");
 	drawExploreStatus(b, l, w, "", view3d);
-	drawButton(b, l.party, "PARTY", 1);
-	drawButton(b, l.bag, "BAG", 1);
-	drawButton(b, l.log, "LOG", 1);
-	drawButton(b, l.recall, "RECALL", 1);
-	drawButton(b, l.menu, "MENU", 1);
+	drawButton(b, l.party, "PARTY", fitscale("PARTY", l.party.w - 4));
+	drawButton(b, l.bag, "BAG", fitscale("BAG", l.bag.w - 4));
+	drawButton(b, l.log, "LOG", fitscale("LOG", l.log.w - 4));
+	drawButton(b, l.recall, "RECALL", fitscale("RECALL", l.recall.w - 4));
+	drawButton(b, l.menu, "MENU", fitscale("MENU", l.menu.w - 4));
 
 	# Party status in the side panel.
 	if(party != nil && len party > 0){
@@ -1242,4 +1291,85 @@ exploreTap(l: ref Layout, w: ref Explore->Walk, ev: ref Input->Event): ref Actio
 			return action(A_INSPECT);
 	}
 	return nil;
+}
+
+# The message window: a deep blue pane edged in white.
+MSGBG:	con int 16r0E1A4AFF;
+MSGEDGE:	con int 16rE8ECF8FF;
+MSGSCALE:	con 2;
+MSGLINE:	con 18;
+
+messageLines(s: string, w: int): list of string
+{
+	out: list of string;
+	maxc := w / (6 * MSGSCALE);
+	if(maxc < 4)
+		maxc = 4;
+	i := 0;
+	n := len s;
+	while(i < n){
+		while(i < n && s[i] == ' ')
+			i++;
+		if(i >= n)
+			break;
+		end := i + maxc;
+		if(end >= n)
+			end = n;
+		else{
+			sp := end;
+			while(sp > i && s[sp] != ' ')
+				sp--;
+			if(sp > i)
+				end = sp;
+		}
+		out = s[i:end] :: out;
+		i = end;
+	}
+	rev: list of string;
+	for(; out != nil; out = tl out)
+		rev = hd out :: rev;
+	return rev;
+}
+
+drawMessage(b: ref d9->Batch, l: ref Layout, s: string, more: int)
+{
+	inits();
+	if(b == nil || l == nil || s == "")
+		return;
+	v := l.view;
+	m := 14;
+	x := v.x + m;
+	w := v.w - 2 * m;
+	if(w < 60)
+		return;
+	tw := w - 32;
+	lines := messageLines(s, tw);
+	nl := 0;
+	for(ll := lines; ll != nil; ll = tl ll)
+		nl++;
+	maxl := (v.h - 2 * m - 28) / MSGLINE;
+	if(maxl < 1)
+		maxl = 1;
+	if(nl > maxl)
+		nl = maxl;
+	h := nl * MSGLINE + 30;
+	y := v.y + v.h - m - h;
+	d9->rect(b, x + 3, y + 3, w, h, SHADOW);
+	d9->rect(b, x, y, w, h, MSGEDGE);
+	d9->rect(b, x + 2, y + 2, w - 4, h - 4, MSGBG);
+	d9->rect(b, x + 4, y + 4, w - 8, 1, MSGEDGE);
+	d9->rect(b, x + 4, y + h - 5, w - 8, 1, MSGEDGE);
+	d9->rect(b, x + 4, y + 4, 1, h - 8, MSGEDGE);
+	d9->rect(b, x + w - 5, y + 4, 1, h - 8, MSGEDGE);
+	ty := y + 15;
+	k := 0;
+	for(ll = lines; ll != nil && k < nl; ll = tl ll){
+		d9->text(b, x + 16, ty + k * MSGLINE, MSGSCALE, FG, hd ll);
+		k++;
+	}
+	# The mark at the foot: more to read, or a tap to close.
+	col := MSGEDGE;
+	if(more)
+		col = GOLD;
+	drawArrow(b, x + w - 18, y + h - 14, 6, DOWN, col);
 }

@@ -165,6 +165,13 @@ init(nil: ref Draw->Context, nil: list of string)
 			"holder species deterministic");
 		t.assert(len h1.itemid > 0, "holder item id set");
 		t.assert(len h1.name > 0, "holder is named");
+		# Another run's rooms, another monster in them.
+		fl2 := ref *fl;
+		fl2.roomseed = fl.roomseed + 1;
+		h3 := ru->holder(cat, fl2);
+		t.assert(h3 != nil && h3.name != h1.name, "another run names it otherwise");
+		t.assert(h3 != nil && h3.itemid == h1.itemid && h3.enemyid == h1.enemyid,
+			"and it is the same prize");
 	}
 	# choose() can offer the held item as a topic.
 	sawitem := 0;

@@ -24,6 +24,7 @@ Cmd: module {
 	init: fn(ctxt: ref Draw->Context, args: list of string);
 	talkTest: fn(g: ref Game->State): int;
 	townTalkTest: fn(g: ref Game->State): int;
+	stepTestTalks: fn(g: ref Game->State): int;
 	talkText: fn(g: ref Game->State): string;
 	purposeTest: fn(g: ref Game->State, npcid: string): string;
 	townNpcAtTest: fn(g: ref Game->State): string;
@@ -88,11 +89,45 @@ init(nil: ref Draw->Context, nil: list of string)
 					"third talk still answers");
 				t.asserteq(len g.run.rumors, n + 1,
 					"third talk adds no record");
-				# Townfolk encounters are rumors, not battles,
-				# and must answer as well.
+				# In town no one walks up to the party: talk is
+				# pressed for, standing by whoever is to answer.
 				if(game->entertown(g) == nil){
+					t.asserteq(g.walk.f.rate, 0, "the town rolls no meetings");
+					t.assert(g.walk.f.encounters == nil, "and has no townfolk encounters");
+					rn := len g.run.rumors;
+					t.asserteq(cmd->stepTestTalks(g), 0,
+						"a step in town starts no talk");
+					t.asserteq(len g.run.rumors, rn, "and tells nothing");
+					# Pressing talk with no one near: no answer.
+					ex := g.walk.x;
+					ey := g.walk.y;
+					far := 1;
+					for(pl0 := game->townplaces(g.run.seed); pl0 != nil; pl0 = tl pl0)
+						if(len (hd pl0).name > 4 && (hd pl0).name[0:4] == "npc " &&
+							abs((hd pl0).x - ex) + abs((hd pl0).y - ey) <= 1)
+							far = 0;
+					if(far){
+						t.asserteq(cmd->townTalkTest(g), 0,
+							"no one answers out of earshot");
+						t.asserteq(len g.run.rumors, rn, "and nothing is told");
+					}
+					# Beside the nearest townsperson to the stair, a press answers.
+					bd := 1000;
+					bx := ex;
+					by := ey;
+					for(pl0 = game->townplaces(g.run.seed); pl0 != nil; pl0 = tl pl0){
+						p0 := hd pl0;
+						if(len p0.name > 4 && p0.name[0:4] == "npc " &&
+							abs(p0.x - ex) + abs(p0.y - ey) < bd){
+							bd = abs(p0.x - ex) + abs(p0.y - ey);
+							bx = p0.x;
+							by = p0.y;
+						}
+					}
+					g.walk.x = bx;
+					g.walk.y = by;
 					t.asserteq(cmd->townTalkTest(g), 1,
-						"offline townfolk encounter starts a rumor");
+						"pressing talk by a townsperson starts a rumor");
 					# The first town telling is a history hook:
 					# a lead to one of the chronicle's relics, in
 					# any of its four tellings, or a keeper's gospel.
@@ -139,9 +174,9 @@ init(nil: ref Draw->Context, nil: list of string)
 						t.assert(stood, "the town has a place for " + where);
 						t.assertseq(cmd->townNpcAtTest(g), npcid, why);
 					}
-					# A district guess gets corners wrong: from
-					# each corner of the town, talk reaches the
-					# townsperson standing nearest.
+					# Talk carries a step and no further: beside
+					# the merchant's spot it is the merchant; from a
+					# corner out of reach of anyone, no one answers.
 					where2id := array[] of {
 						("town-shop", "town-merchant"), ("town-inn", "town-villager"),
 						("town", "threshold-keeper"), ("town-gate", "town-guard"),
@@ -161,6 +196,10 @@ init(nil: ref Draw->Context, nil: list of string)
 						g.walk.x = qx;
 						g.walk.y = qy;
 						got := cmd->townNpcAtTest(g);
+						if(nd > 1){
+							t.assertseq(got, "", "from a corner no one answers");
+							continue;
+						}
 						nearest := 0;
 						for(pl = game->townplaces(g.run.seed); pl != nil; pl = tl pl){
 							p := hd pl;
@@ -174,6 +213,25 @@ init(nil: ref Draw->Context, nil: list of string)
 						}
 						t.assert(nearest, "corner talk is the nearest townsperson: " + got);
 					}
+					for(ps := game->townplaces(g.run.seed); ps != nil; ps = tl ps)
+						if((hd ps).name == "npc town-shop"){
+							besides := array[] of {(1, 0), (-1, 0), (0, 1), (0, -1)};
+							for(bi := 0; bi < len besides; bi++){
+								(dx, dy) := besides[bi];
+								g.walk.x = (hd ps).x + dx;
+								g.walk.y = (hd ps).y + dy;
+								if(cmd->townNpcAtTest(g) == "town-merchant")
+									break;
+							}
+							t.assertseq(cmd->townNpcAtTest(g), "town-merchant",
+								"a step beside the merchant is close enough to talk");
+							t.asserteq(cmd->stepTestTalks(g), 0,
+								"walking up to the merchant starts no talk");
+							g.walk.x = (hd ps).x + 2;
+							g.walk.y = (hd ps).y + 2;
+							t.assert(cmd->townNpcAtTest(g) != "town-merchant",
+								"two steps off the merchant does not hear");
+						}
 					# And a real talk there is recorded
 					# under that NPC's own name.
 					for(pl := game->townplaces(g.run.seed); pl != nil; pl = tl pl)

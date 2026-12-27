@@ -85,6 +85,104 @@ init(nil: ref Draw->Context, nil: list of string)
 	t.asserteq(len st.order, 2, "order has two units");
 	t.asserteq(battle->current(st), 0, "party acts first");
 
+	# One foe's move hurts one hero, unless the move is one that reaches
+	# them all.  Every kind of foe takes twenty turns against four.
+	{
+		wrong := "";
+		many := 0;
+		for(el := cat.enemies; el != nil; el = tl el){
+			hw := array[4] of ref Battle->Member;
+			for(hi := 0; hi < 4; hi++)
+				hw[hi] = ref Battle->Member(rules->newcharacter("H" + string hi,
+					"warden", Rules->Stats(20, 1, 20, 1, 14), "cleave"), nil);
+			ms := battle->start(hw, array[1] of {battle->grown(hd el, 1, 1)},
+				cat, bag(0), rng->new(big 77));
+			for(n := 0; n < 20; n++){
+				was := array[4] of int;
+				for(hi = 0; hi < 4; hi++)
+					was[hi] = hw[hi].c.hp = 500;
+				while(battle->side(ms, battle->current(ms)) == PARTY)
+					battle->act(ms, ref Battle->Action(Battle->GUARD, "", "",
+						battle->current(ms)));
+				for(hi = 0; hi < 4; hi++)
+					was[hi] = hw[hi].c.hp;
+				all := 0;
+				for(evs := battle->enemyact(ms); evs != nil; evs = tl evs)
+					for(al := cat.abilities; al != nil; al = tl al)
+						if((hd al).name == (hd evs).text &&
+							(hd al).target == "all-enemies")
+							all = 1;
+				hurt := 0;
+				for(hi = 0; hi < 4; hi++)
+					if(hw[hi].c.hp < was[hi])
+						hurt++;
+				if(hurt > 1 && all)
+					many++;
+				if(hurt > 1 && !all)
+					wrong = (hd el).id;
+			}
+		}
+		t.assertseq(wrong, "", "a foe's single blow hurts one hero");
+		t.assert(many > 0, "a move that reaches them all does");
+	}
+
+	# A bleeding foe loses a share of its health at the start of each of its
+	# next three turns, and the loss is named.
+	{
+		(bw, be) := onerat(5);
+		fat := ref *be[0];
+		fat.hfixed = 200;
+		bs := battle->start(bw, array[1] of {fat}, cat, bag(2), rng->new(big 5));
+		rules->addeffect(bs.units[1].c, data->findeffect(cat, "bleed"));
+		lost := "";
+		for(n := 0; n < 4; n++){
+			while(battle->current(bs) == 0)
+				battle->act(bs, ref Battle->Action(Battle->GUARD, "", "", 0));
+			bs.units[0].c.hp = 500;
+			for(evs := battle->enemyact(bs); evs != nil; evs = tl evs)
+				if((hd evs).kind == Battle->EVDAMAGE && (hd evs).target == 1)
+					lost += (hd evs).text + string (hd evs).amount + " ";
+		}
+		t.assertseq(lost, "Bleeding10 Bleeding10 Bleeding10 ", "a wound costs a foe health for three turns");
+		t.asserteq(bs.units[1].c.hp, 170, "and it is gone from its health");
+	}
+
+	# The might every foe is given is not speed: grown to a hero's level, a
+	# rat still acts after a wayfarer in every round.
+	{
+		wc := rules->newcharacter("Wen", "wayfarer",
+			Rules->Stats(18, 26, 18, 20, 12), "slipstep");
+		gw := array[1] of {ref Battle->Member(wc, "slipstep" :: nil)};
+		rat := battle->grown(data->findenemy(cat, "grout-rat"), 1, 1);
+		gs := battle->start(gw, array[1] of {rat}, cat, bag(2), rng->new(big 5));
+		slow := gs.order[0] != 0;
+		battle->act(gs, ref Battle->Action(Battle->GUARD, "", "", 0));
+		battle->enemyact(gs);
+		t.assert(!slow && gs.round == 2 && battle->current(gs) == 0,
+			"a foe's might does not make it quick");
+	}
+
+	# The first move is the party's, though a foe is quicker, unless it is
+	# more than half again as quick; the second round goes by speed.
+	{
+		(fw, fe) := onerat(5);
+		hs := rules->speed(fw[0].c.stats);
+		quick := ref *fe[0];
+		quick.stats.charisma = 1;
+		quick.stats.agility = (hs*13/10)/5;
+		quick.hfixed = 900;
+		fs := battle->start(fw, array[1] of {quick}, cat, bag(2), rng->new(big 5));
+		t.assert(rules->speed(quick.stats) > hs && battle->current(fs) == 0,
+			"a quicker foe does not take the first move");
+		battle->act(fs, ref Battle->Action(Battle->GUARD, "", "", 0));
+		battle->enemyact(fs);
+		t.assert(fs.round == 2 && battle->current(fs) == 1,
+			"and is first by its speed from the second round");
+		quick.stats.agility = (hs*17/10)/5;
+		fs = battle->start(fw, array[1] of {quick}, cat, bag(2), rng->new(big 5));
+		t.asserteq(battle->current(fs), 1, "one far quicker does");
+	}
+
 	# A three-member party against two enemies.
 	(p3, e2) := threeparty(8);
 	sb := battle->start(p3, e2, cat, bag(2), rng->new(big 8));
@@ -93,7 +191,8 @@ init(nil: ref Draw->Context, nil: list of string)
 	loopbattle(sb, 120);
 	t.assert(battle->result(sb) != ONGOING, "party battle resolves");
 
-	# Attack.
+	# Attack, on a rat that will outlive it.
+	st.units[1].c.hp = 60;
 	hp0 := st.units[1].c.hp;
 	a := ref Action(ATTACK, "", "", 1);
 	ev := battle->act(st, a);
@@ -101,8 +200,125 @@ init(nil: ref Draw->Context, nil: list of string)
 	t.assert(haskind(ev, EVDAMAGE) || haskind(ev, EVMISS), "attack hit or missed");
 	if(haskind(ev, EVHIT))
 		t.assert(st.units[1].c.hp < hp0, "attack reduced enemy hp");
-	t.asserteq(st.units[1].c.hp, 1, "golden first attack hp");
+	t.asserteq(st.units[1].c.hp, 39, "golden first attack hp");
 	t.asserteq(battle->current(st) >= 0 || st.result != ONGOING, 1, "turn advanced");
+
+	# Monsters grow with the floor and with the party.
+	t.asserteq(battle->foelevel(1, 1), 1, "the first floor is level one");
+	t.asserteq(battle->foelevel(5, 1), 9, "deeper is harder");
+	t.asserteq(battle->foelevel(1, 50), 50, "monsters keep up with the party");
+	t.asserteq(battle->foelevel(90, 100), 100, "and stop where heroes do");
+	raw := data->findenemy(cat, "grout-rat");
+	one := battle->grown(raw, 1, 4);
+	big50 := battle->grown(raw, 50, 4);
+	t.assert(big50.stats.physical > one.stats.physical && big50.hmin > one.hmin*4 &&
+		big50.xp > one.xp*20 && raw.hmin == 18, "a grown monster is stronger and pays more");
+	t.assert(battle->grown(raw, 1, 1).hmin > one.hmin*2, "a lone monster is hardier than one of a pack");
+
+	# Skills go on for as long as a hero does: each calling learns on two
+	# stats, to the end of both, and a stronger form takes its first's place.
+	paths := array[] of {
+		("Warden", "physical", "willpower"), ("Wayfarer", "agility", "charisma"),
+		("Arcwright", "intelligence", "willpower"), ("Cantor", "charisma", "willpower"),
+		("Mender", "willpower", "intelligence")};
+	for(pi := 0; pi < len paths; pi++){
+		(who, first, second) := paths[pi];
+		for(sj := 0; sj < 2; sj++){
+			sn := first;
+			end := 95;
+			if(sj == 1){
+				sn = second;
+				end = 85;
+			}
+			c := rules->newcharacter(who, who, Rules->Stats(10, 10, 10, 10, 10), "");
+			ix := rules->statindex(sn);
+			last := 36;
+			gap := 0;
+			for(;;){
+				(nm, at) := rules->nextskill(cat.abilities, c, ix);
+				if(nm == "")
+					break;
+				if(at - last > gap)
+					gap = at - last;
+				last = at;
+				case sn {
+				"physical" =>	c.stats.physical = at;
+				"agility" =>	c.stats.agility = at;
+				"willpower" =>	c.stats.willpower = at;
+				"charisma" =>	c.stats.charisma = at;
+				"intelligence" => c.stats.intelligence = at;
+				}
+			}
+			t.assert(last >= end, who + " learns to the end of " + sn);
+			t.assert(gap <= 28, who + " is never long without a new skill of " + sn);
+		}
+	}
+	sm := rules->newcharacter("Sm", "Warden", Rules->Stats(44, 10, 32, 10, 10), "cleave");
+	cl := data->findability(cat, "cleave");
+	t.asserteq(rules->outgrown(cat.abilities, sm, cl), 0, "a skill stays while its next form is out of reach");
+	sm.stats.physical = 45;
+	t.asserteq(rules->outgrown(cat.abilities, sm, cl), 1, "and gives its place when it is learned");
+	t.assertseq(rules->firstform(cat.abilities, data->findability(cat, "world-cleave")).id, "cleave", "a form knows its first");
+	t.assert(battle->bothpools(cat, data->findability(cat, "soulfire-end")) &&
+		!battle->bothpools(cat, cl), "every soulfire is fed from both pools");
+	hl := data->findability(cat, "lay-hands");
+	pol := data->findability(cat, "poultice");
+	t.assert(hl.owner == "Warden" && pol.owner == "Wayfarer" && hl.target == "ally" &&
+		pol.target == "ally" && hl.scope == "both" && pol.scope == "both", "warden and wayfarer can mend a friend, in a fight or out");
+	# One swing for the front row: the back row is not touched by it.
+	{
+		sp := array[1] of ref Member;
+		sp[0] = ref Member(rules->newcharacter("Sw", "Warden", Rules->Stats(90, 90, 60, 10, 10), "cleave"), nil);
+		se := array[] of {data->findenemy(cat, "grout-rat"), data->findenemy(cat, "grout-rat"), data->findenemy(cat, "glowmoth")};
+		ss := battle->start(sp, se, cat, bag(0), rng->new(big 7));
+		t.assert(battle->valid(ss, ref Action(ATTACK, "wide-swing", "", 0)) == nil, "a swing needs no one target");
+		front := 0;
+		rear := 0;
+		for(sl := battle->act(ss, ref Action(ATTACK, "wide-swing", "", 0)); sl != nil; sl = tl sl){
+			se1 := hd sl;
+			if(se1.kind == EVDAMAGE || se1.kind == EVMISS){
+				if(se1.target == 3)
+					rear++;
+				else if(se1.target == 1 || se1.target == 2)
+					front++;
+			}
+		}
+		t.assert(front == 2 && rear == 0, "a wide swing meets the front row and not the back");
+		weak := ref *ss;
+		weak.units[0].c.stats.physical = 20;
+		t.assert(battle->valid(weak, ref Action(ATTACK, "wide-swing", "", 0)) != nil, "a skill not learned cannot be used");
+	}
+
+	# Two rows: steel must clear the front one, spells need not.
+	(p3, e2) = threeparty(8);
+	st = battle->start(p3, e2, cat, bag(2), rng->new(big 8));
+	t.assert(battle->covered(st, 3) == 0 && battle->covered(st, 4) == 1,
+		"the glowmoth stands behind the rat");
+	t.asserteq(battle->reaches(st, 0, "", 3), 1, "a blade reaches the front row");
+	t.asserteq(battle->reaches(st, 0, "", 4), 0, "a blade does not reach the back row");
+	t.asserteq(battle->reaches(st, 0, "cleave", 4), 0, "nor does a weapon art");
+	t.asserteq(battle->reaches(st, 1, "ember-lance", 4), 1, "a spell reaches every row");
+	t.asserteq(battle->reaches(st, 2, "dread-note", 4), 1, "a mind art reaches every row");
+	t.asserteq(battle->reaches(st, 4, "", 0), 1, "the back row strikes the party");
+	st.units[0].c.weapon = bowid();
+	t.asserteq(battle->reaches(st, 0, "", 4), 1, "an arrow reaches the back row");
+	st.units[0].c.weapon = "";
+	for(tn := 0; tn < len st.order; tn++)
+		if(st.order[tn] == 0)
+			st.turn = tn;
+	t.asserteq(battle->current(st), 0, "the warden's turn");
+	t.assertseq(battle->valid(st, ref Action(ATTACK, "", "", 4)),
+		"the front row is in the way", "the blow at the back row is refused");
+	st.units[3].c.hp = 0;
+	t.asserteq(battle->reaches(st, 0, "", 4), 1, "with the front row down the back row is open");
+	four := array[4] of { * => data->findenemy(cat, "grout-rat") };
+	st = battle->start(p3, four, cat, bag(2), rng->new(big 8));
+	t.assert(!battle->covered(st, 3) && !battle->covered(st, 4) &&
+		battle->covered(st, 5) && battle->covered(st, 6), "four of a kind stand two and two");
+	moths := array[2] of { * => data->findenemy(cat, "glowmoth") };
+	st = battle->start(p3, moths, cat, bag(2), rng->new(big 8));
+	t.assert(!battle->covered(st, 3) && !battle->covered(st, 4),
+		"with no one in front, no one is behind");
 
 	# A second fight for magic; the Arcwright acts first.
 	(em, en2) := oneember(5);
@@ -134,8 +350,62 @@ init(nil: ref Draw->Context, nil: list of string)
 	a = ref Action(MAGIC, "ash-ward", "", 0);
 	t.assert(battle->valid(st, a) == nil, "ash ward valid");
 	ev = battle->act(st, a);
-	t.asserteq(rules->haseffect(st.units[0].c, "warded"), 1, "ash ward applied");
-	t.asserteq(rules->ward(st.units[0].c), 35, "ash ward magnitude");
+	# A friend does not resist it.
+	took := 0;
+	for(ws := 1; ws <= 200; ws++){
+		(wm, we) := oneember(ws);
+		wst := battle->start(wm, we, cat, bag(1), rng->new(big ws));
+		battle->act(wst, ref Action(MAGIC, "ash-ward", "", 0));
+		if(rules->haseffect(wst.units[0].c, "warded")){
+			took++;
+			if(rules->ward(wst.units[0].c) != 35)
+				t.fatal("ash ward magnitude");
+		}
+	}
+	t.asserteq(took, 200, "a ward always takes on a friend");
+
+	# It is there for three turns after the one it was cast in.
+	(wm, we) := oneember(3);
+	wst := battle->start(wm, we, cat, bag(1), rng->new(big 3));
+	wst.units[0].c.stats.willpower = 90;
+	wst.units[0].c.hp = rules->charmaxhp(wst.units[0].c);
+	wst.units[1].c.hp = 9999;
+	battle->act(wst, ref Action(MAGIC, "ash-ward", "", 0));
+	held := 0;
+	for(ws = 0; ws < 40 && rules->ward(wst.units[0].c) > 0; ws++){
+		if(battle->current(wst) == 0){
+			held++;
+			battle->act(wst, ref Action(Battle->GUARD, "", "", 0));
+		}else
+			battle->enemyact(wst);
+	}
+	t.asserteq(held, 3, "a ward on oneself holds three turns after");
+
+	# And a blow under it takes a third less.
+	bitten := data->findability(cat, "bite");
+	we0(wst).stats.physical = 140;
+	unwarded := rules->attackdamage(we0(wst), wst.units[0].c, bitten, nil);
+	rules->addeffect(wst.units[0].c, data->findeffect(cat, "warded"));
+	t.asserteq(rules->attackdamage(we0(wst), wst.units[0].c, bitten, nil), unwarded * 65 / 100,
+		"a ward takes a third off a blow");
+
+	# Agility dodges a foe's blows, whatever might its level lends it.
+	foe := battle->grown(data->findenemy(cat, "grout-rat"), 20, 1);
+	(dm, nil) := oneember(3);
+	dst := battle->start(dm, array[] of { foe }, cat, bag(1), rng->new(big 3));
+	kind := foe.stats.agility - 28;
+	dst.units[0].c.stats.agility = kind + 10;
+	near := battle->hitchance(dst, 1, 0, bitten);
+	t.asserteq(near, bitten.accuracy - 10, "a point more agility than its kind has is a point of dodge");
+	dst.units[0].c.stats.agility = kind + 25;
+	t.asserteq(battle->hitchance(dst, 1, 0, bitten), near - 15, "a point of agility is a point of dodge");
+	dst.units[0].c.stats.agility = 150;
+	t.asserteq(battle->hitchance(dst, 1, 0, bitten), 40, "dodge stops at sixty in a hundred");
+	lance := data->findability(cat, "ember-lance");
+	t.asserteq(battle->hitchance(dst, 1, 0, lance),
+		rules->attackaccuracy(dst.units[1].c, dst.units[0].c, lance), "agility does not dodge magic");
+	t.asserteq(battle->hitchance(dst, 0, 1, bitten),
+		rules->attackaccuracy(dst.units[0].c, dst.units[1].c, bitten), "nor does a foe dodge by the heroes' rule");
 
 	# Psycho.
 	(bl, en3) := onebell(5);
@@ -174,6 +444,62 @@ init(nil: ref Draw->Context, nil: list of string)
 	ehp = st.units[1].c.hp;
 	ev = battle->enemyact(st);
 	t.assert(st.units[1].c.hp < ehp, "backlash punishes acting");
+
+	# The share it takes goes by the levels of the two.
+	{
+		lvs := array[] of {(10, 10, 1000), (10, 30, 1200), (30, 10, 1000)};
+		says := array[] of {"backlash takes a tenth at equal levels",
+			"and more from a foe of a higher level",
+			"and no less from one of a lower"};
+		for(k := 0; k < len lvs; k++){
+			(hl, fl, share) := lvs[k];
+			mm[0].c.level = hl;
+			lost := -1;
+			for(n := 0; n < 40 && lost < 0; n++){
+				mm[0].c.psycho = 50;
+				mm[0].c.effects = nil;
+				ls := battle->start(mm, array[1] of {battle->grown(ee[0], fl, 1)},
+					cat, bag(0), rng->new(big (500 + n)));
+				t.asserteq(ls.units[1].c.level, fl, "a monster has the level it was grown to");
+				ls.units[0].c.hp = 9999;	# to outlast it
+				while(battle->current(ls) != 0)
+					battle->enemyact(ls);
+				battle->act(ls, ref Action(PSYCHO, "requiem", "", 1));
+				if(!rules->haseffect(ls.units[1].c, "backlash"))
+					continue;
+				for(l := battle->enemyact(ls); l != nil; l = tl l)
+					if((hd l).text == "backlash")
+						lost = (hd l).amount;
+				t.asserteq(lost, ls.units[1].maxhp * share / 10000, says[k]);
+			}
+			t.assert(lost > 0, "the hex took hold");
+		}
+		mm[0].c.level = 1;
+		mm[0].c.hp = rules->charmaxhp(mm[0].c);
+		mm[0].c.effects = nil;
+	}
+
+	# It falls on the row of the foe chosen and on no other, and never on
+	# the fallen.  A foe may shake it off, so many are sung.
+	{
+		er := array[4] of { * => ee[0] };
+		hexed := array[5] of { * => 0 };
+		for(n := 0; n < 30; n++){
+			rs := battle->start(mm, er, cat, bag(0), rng->new(big (100 + n)));
+			rs.units[0].c.psycho = 50;
+			for(i := 1; i < 5; i++)
+				rs.units[i].back = i > 3;
+			rs.units[3].c.hp = 0;
+			while(battle->current(rs) != 0)
+				battle->enemyact(rs);
+			battle->act(rs, ref Action(PSYCHO, "requiem", "", 1));
+			for(i = 1; i < 5; i++)
+				hexed[i] += rules->haseffect(rs.units[i].c, "backlash");
+		}
+		t.assert(hexed[1] > 10 && hexed[2] > 10, "backlash falls on the whole row");
+		t.asserteq(hexed[4], 0, "and not on the row behind");
+		t.asserteq(hexed[3], 0, "nor on the fallen");
+	}
 
 	st = battle->start(mm, ee, cat, bag(0), rng->new(big 23));
 	cha := rules->statindex("charisma");
@@ -375,6 +701,22 @@ init(nil: ref Draw->Context, nil: list of string)
 		t.assert(called, "a critical hit is announced in battle");
 	}
 
+	# A heal can be critical too, and says so.
+	{
+		said := 0;
+		for(hs := 1; hs <= 60 && !said; hs++){
+			(hp, he) := oneway(hs);
+			hp[0].c.stats.charisma = 60;
+			hp[0].c.magic = 50;
+			hb := battle->start(hp, he, cat, bag(0), rng->new(big hs));
+			hb.units[0].c.hp = 1;
+			for(hl := battle->act(hb, ref Action(MAGIC, "windspirit", "", 0)); hl != nil; hl = tl hl)
+				if((hd hl).kind == EVMESSAGE && (hd hl).text == "critical heal")
+					said = 1;
+		}
+		t.assert(said, "a critical heal is announced");
+	}
+
 	# The Mender heals the standing and raises the fallen.
 	{
 		(mp, me) := onemender(41);
@@ -390,6 +732,55 @@ init(nil: ref Draw->Context, nil: list of string)
 		rs.units[1].c.hp = 0;
 		ev = battle->act(rs, ref Action(MAGIC, "threshold-grace", "", 1));
 		t.assert(rs.units[1].c.hp > 0, "threshold-grace raises the fallen");
+	}
+
+	# The Warden raises with health of their own, and pays psycho too.
+	{
+		(gp, ge) := onemender(44);
+		gp[0] = ref Member(rules->newcharacter("Ward", "Warden",
+			Rules->Stats(40, 60, 68, 20, 14), "cleave"), "on-your-feet" :: nil);
+		gp[1] = ref Member(rules->newcharacter("Med", "Mender",
+			Rules->Stats(14, 16, 30, 20, 18), "mend"), "mend" :: nil);
+		gs := battle->start(gp, ge, cat, bag(0), rng->new(big 44));
+		t.asserteq(battle->current(gs), 0, "warden acts first");
+		w := gs.units[0].c;
+		m := gs.units[1].c;
+		lift := ref Action(PSYCHO, "on-your-feet", "", 1);
+		t.assert(battle->valid(gs, lift) != nil, "the transfer needs a downed ally");
+		m.hp = 0;
+		w.hp = 1;
+		t.assert(battle->valid(gs, lift) != nil, "the last of one's health cannot be given");
+		w.hp = 100;
+		w.psycho = 23;
+		t.assert(battle->valid(gs, lift) != nil, "the transfer needs its psycho");
+		w.psycho = 60;
+		w.stats.willpower = 67;
+		t.assert(battle->valid(gs, lift) != nil, "the transfer needs willpower 68");
+		w.stats.willpower = 68;
+		battle->act(gs, lift);
+		half := rules->charmaxhp(m) / 2;
+		want := 30;
+		if(want > half)
+			want = half;
+		t.asserteq(m.hp, want, "the transfer raises the fallen");
+		t.asserteq(w.hp, 100 - want, "the transfer costs the warden that health");
+		t.asserteq(w.psycho, 36, "the transfer costs psycho");
+	}
+
+	# Winning does not raise the fallen, and a fight that leaves no one
+	# standing on either side is lost.
+	{
+		(vp, ve) := onemender(45);
+		vs := battle->start(vp, ve, cat, bag(0), rng->new(big 45));
+		vs.units[1].c.hp = 0;
+		vs.units[2].c.hp = 1;
+		loopbattle(vs, 80);
+		t.asserteq(vs.result, VICTORY, "a fight won with one down");
+		t.asserteq(vs.units[1].c.hp, 0, "victory does not raise the fallen");
+		(np, ne) := onemender(46);
+		np[0].c.hp = np[1].c.hp = 0;
+		ns := battle->start(np, ne, cat, bag(0), rng->new(big 46));
+		t.asserteq(ns.result, DEFEAT, "no one standing is a defeat");
 	}
 
 	# Drain the psycho pool to empty and the singer is
@@ -418,16 +809,16 @@ init(nil: ref Draw->Context, nil: list of string)
 	(hp1, res1, n1) := h1;
 	(hp2, res2, n2) := h2;
 	t.asserteq(hp1, hp2, "deterministic hp");
-	t.asserteq(hp1, 51, "golden seed 21 hp");
+	t.asserteq(hp1, 46, "golden seed 21 hp");
 	t.asserteq(res1, VICTORY, "golden seed 21 result");
-	t.asserteq(n1, 9, "golden seed 21 log length");
+	t.asserteq(n1, 12, "golden seed 21 log length");
 	t.asserteq(res1, res2, "deterministic result");
 	t.asserteq(n1, n2, "deterministic log length");
 	h3 := runscript(big 22);
 	(hp3, res3, n3) := h3;
-	t.asserteq(hp3, 52, "golden seed 22 hp");
+	t.asserteq(hp3, 50, "golden seed 22 hp");
 	t.asserteq(res3, VICTORY, "golden seed 22 result");
-	t.asserteq(n3, 6, "golden seed 22 log length");
+	t.asserteq(n3, 10, "golden seed 22 log length");
 
 	# The enemy AI takes a turn and produces events.
 	(aw, ae2) := onerat(17);
@@ -485,9 +876,259 @@ init(nil: ref Draw->Context, nil: list of string)
 			"focus strengthens the basic cast");
 	}
 
+	turnorder(t);
+	boomerangs(t);
+	combinations(t);
+	spellswords(t);
 	finish(t);
 }
 
+# Every party of the calling table's own heroes, whatever the seed.
+turnorder(t: ref T)
+{
+	first := "";
+	for(s := 1; s <= 40; s++){
+		n := len cat.callings;
+		m := array[n] of ref Member;
+		i := 0;
+		for(cl := cat.callings; cl != nil; cl = tl cl){
+			who := rules->newcharacter((hd cl).name, (hd cl).id, (hd cl).stats, "");
+			m[i++] = ref Member(who, nil);
+		}
+		e := array[1] of { data->findenemy(cat, "grout-rat") };
+		st := battle->start(m, e, cat, bag(0), rng->new(big s));
+		order := "";
+		lead := "";
+		last := 0;
+		for(i = 0; i < len st.order; i++){
+			u := st.units[st.order[i]];
+			order += u.c.name + " ";
+			if(u.side == Battle->PARTY && lead == "")
+				lead = u.c.name;
+			v := rules->speed(u.c.stats);
+			if(i > 0 && v > last)
+				t.fatal("a slower one went first: " + order);
+			last = v;
+		}
+		if(lead != "Wayfarer")
+			t.fatal("the first hero to act was " + lead);
+		if(first == "")
+			first = order;
+		if(order != first)
+			t.fatal("the order turned on the dice");
+	}
+	t.assert(first != "", "the order is by speed, and the wayfarer's is the greatest");
+}
+
+# A fight where everyone knows everything, in the order given.
+met(callings: list of string, n: int): ref Battle->State
+{
+	m := array[len callings] of ref Member;
+	for(i := 0; callings != nil; callings = tl callings){
+		who := rules->newcharacter(hd callings, hd callings,
+			Rules->Stats(99, 99, 99, 99, 99), "");
+		who.magic = who.psycho = 999;
+		m[i++] = ref Member(who, nil);
+	}
+	e := array[n] of ref Data->Enemy;
+	for(i = 0; i < n; i++)
+		e[i] = data->findenemy(cat, "grout-rat");
+	st := battle->start(m, e, cat, bag(0), rng->new(big 5));
+	k := 0;
+	ord := array[len st.units] of int;
+	for(i = 0; i < len st.units; i++)
+		if(st.units[i].side == Battle->PARTY)
+			ord[k++] = i;
+	for(i = 0; i < len st.units; i++)
+		if(st.units[i].side == Battle->ENEMY){
+			ord[k++] = i;
+			st.units[i].c.hp = 30000;
+		}
+	st.order = ord;
+	st.turn = 0;
+	return st;
+}
+
+hurtby(evs: list of ref Event, st: ref Battle->State): int
+{
+	who := 0;
+	for(; evs != nil; evs = tl evs){
+		e := hd evs;
+		if(e.kind == Battle->EVDAMAGE && st.units[e.target].side == Battle->ENEMY)
+			who |= 1 << e.target;
+	}
+	return who;
+}
+
+bits(n: int): int
+{
+	k := 0;
+	for(; n; n >>= 1)
+		k += n & 1;
+	return k;
+}
+
+combinations(t: ref T)
+{
+	st := met("arcwright" :: "wayfarer" :: "warden" :: nil, 3);
+	foe := len st.units - 1;
+	w := st.order[1];
+	t.assert(battle->comboof(st, w, "windspirit") == nil, "nothing meets a skill used alone");
+	battle->act(st, ref Action(Battle->MAGIC, "pyre", "", foe));
+	t.assertseq(st.combo, "", "the first skill sets nothing off");
+	cb := battle->comboof(st, w, "gale-spirit");
+	t.assert(cb != nil && cb.id == "firestorm", "the menu knows what a skill would set off");
+	kind := Battle->PSYCHO;
+	if(data->findability(cat, "gale-spirit").class == "magic")
+		kind = Battle->MAGIC;
+	evs := battle->act(st, ref Action(kind, "gale-spirit", "", w));
+	t.assertseq(st.combo, "firestorm", "flame and wind meet, whatever their rank");
+	t.asserteq(bits(hurtby(evs, st)), 3, "the joint blow reaches every foe in both rows");
+	t.assert(st.chain == nil, "a combination uses up the skills that made it");
+	battle->act(st, ref Action(Battle->ATTACK, "cleave", "", st.order[3]));
+	t.assertseq(st.combo, "", "and they do not serve twice");
+
+	# Three together, in any order.
+	st = met("warden" :: "arcwright" :: "arcwright" :: nil, 3);
+	foe = st.order[3];
+	battle->act(st, ref Action(Battle->ATTACK, "cleave", "", foe));
+	battle->act(st, ref Action(Battle->GUARD, "", "", st.order[1]));
+	battle->act(st, ref Action(Battle->MAGIC, "immolate", "", foe));
+	t.assertseq(st.combo, "", "blade and flame alone are nothing");
+	st.turn = 1;
+	battle->act(st, ref Action(Battle->MAGIC, "ember-lance", "", foe));
+	t.assertseq(st.combo, "threefold-ruin", "three skills make the greatest of them");
+
+	# One hero is not two.
+	st = met("arcwright" :: "warden" :: nil, 3);
+	foe = st.order[2];
+	battle->act(st, ref Action(Battle->MAGIC, "immolate", "", foe));
+	st.turn = 0;
+	battle->act(st, ref Action(Battle->MAGIC, "ember-lance", "", foe));
+	t.assertseq(st.combo, "", "one hero alone cannot meet themself");
+
+	# A foe's turn between them parts them; a stunned foe's does not.
+	for(stunned := 0; stunned < 2; stunned++){
+		st = met("arcwright" :: "warden" :: nil, 3);
+		foe = st.order[2];
+		battle->act(st, ref Action(Battle->MAGIC, "ember-lance", "", foe));
+		st.turn = 2;
+		if(stunned)
+			rules->addeffect(st.units[foe].c, data->findeffect(cat, "dazed"));
+		battle->enemyact(st);
+		st.turn = 1;
+		battle->act(st, ref Action(Battle->ATTACK, "cleave", "", foe));
+		if(stunned)
+			t.assertseq(st.combo, "lightning-rod", "a stunned foe does not part them");
+		else
+			t.assertseq(st.combo, "", "a foe that acts between two skills parts them");
+	}
+
+	# Healing meets too.
+	st = met("mender" :: "warden" :: nil, 3);
+	for(i := 0; i < 2; i++)
+		st.units[st.order[i]].c.hp = 1;
+	for(i = 0; i < 2; i++){
+		id := "field-dressing";
+		if(i)
+			id = "lay-hands";
+		ab := data->findability(cat, id);
+		k := Battle->MAGIC;
+		if(ab.class == "psycho")
+			k = Battle->PSYCHO;
+		evs = battle->act(st, ref Action(k, id, "", st.order[1]));
+	}
+	t.assertseq(st.combo, "many-hands", "two healers' work meets");
+	healed := 0;
+	for(; evs != nil; evs = tl evs)
+		if((hd evs).kind == Battle->EVHEAL)
+			healed |= 1 << (hd evs).target;
+	t.asserteq(bits(healed), 2, "and reaches the whole party");
+}
+
+# Mean of the blows a thrower lands, the crits among them, and who is hurt.
+throws(t: ref T, calling, weapon: string, target: int): (int, int, int)
+{
+	crits := 0;
+	blows := 0;
+	hurt := 0;
+	for(s := 1; s <= 200; s++){
+		who := rules->newcharacter("Thrower", calling,
+			Rules->Stats(30, 30, 20, 14, 14), "");
+		who.weapon = weapon;
+		m := array[1] of { ref Member(who, nil) };
+		e := array[4] of ref Data->Enemy;
+		for(i := 0; i < 4; i++)
+			e[i] = data->findenemy(cat, "grout-rat");
+		st := battle->start(m, e, cat, bag(0), rng->new(big s));
+		if(st == nil)
+			continue;
+		first := -1;
+		for(i = 0; i < len st.units; i++)
+			if(st.units[i].side == Battle->ENEMY){
+				if(first < 0)
+					first = i;
+				st.units[i].c.hp = 500;
+			}
+		me := 0;
+		while(me < len st.units && st.units[me].side != Battle->PARTY)
+			me++;
+		st.order = array[1] of { me };
+		st.turn = 0;
+		out := battle->act(st, ref Action(Battle->ATTACK, "", "", first + target));
+		for(; out != nil; out = tl out){
+			if((hd out).kind == Battle->EVDAMAGE){
+				blows++;
+				hurt |= 1 << ((hd out).target - first);
+			}
+			if((hd out).text == "critical hit")
+				crits++;
+		}
+	}
+	t.assert(blows > 0, weapon + " lands");
+	return (blows, crits, hurt);
+}
+
+boomerangs(t: ref T)
+{
+	(b, c, hurt) := throws(t, "wayfarer", "hook-wood", 0);
+	t.asserteq(hurt, 3, "a boomerang passes along the row, and no other");
+	(nil, nil, hurt) = throws(t, "wayfarer", "hook-wood", 2);
+	t.asserteq(hurt, 12, "the light boomerang flies over the front row");
+	(kb, kc, nil) := throws(t, "wayfarer", "twin-fangs", 0);
+	t.assert(c * 100 / b > kc * 100 / kb + 12, "a boomerang crits more often than knives");
+	(nil, nil, hurt) = throws(t, "warden", "iron-elbow", 0);
+	t.asserteq(hurt, 3, "the heavy boomerang takes the front row");
+
+	wd := rules->newcharacter("Wd", "warden", Rules->Stats(30, 30, 20, 14, 14), "");
+	wf := rules->newcharacter("Wf", "wayfarer", Rules->Stats(30, 30, 20, 14, 14), "");
+	light := data->finditem(cat, "hook-wood");
+	heavy := data->finditem(cat, "iron-elbow");
+	t.assert(battle->proficient(wd, heavy) && !battle->proficient(wd, light),
+		"the heavy boomerang is the warden's");
+	t.assert(battle->proficient(wf, light) && !battle->proficient(wf, heavy),
+		"the light boomerang is the wayfarer's");
+
+	rat := rules->newcharacter("Rat", "", Rules->Stats(10, 10, 10, 10, 10), "");
+	ab := ref Rules->Ability("", "x", "physical", "agility", "one", "", "",
+		40, 0, 0, 100, nil, "", "battle", "", "");
+	for(s := 1; s < 200; s++){
+		(nd, nc) := rules->attackdamagewith(wf, rat, ab, rng->new(big s), 0, 0);
+		(sd, sc) := rules->attackdamagewith(wf, rat, ab, rng->new(big s), 0, 125);
+		if(nc){
+			t.assert(sc && sd < nd, "its crit is a small one");
+			break;
+		}
+	}
+}
+
+bowid(): string
+{
+	for(l := cat.items; l != nil; l = tl l)
+		if((hd l).wtype == "bow")
+			return (hd l).id;
+	return "";
+}
 
 threeparty(seed: int): (array of ref Member, array of ref Data->Enemy)
 {
@@ -590,6 +1231,11 @@ onerat(seed: int): (array of ref Member, array of ref Data->Enemy)
 	return (m, e);
 }
 
+we0(st: ref State): ref Rules->Character
+{
+	return st.units[1].c;
+}
+
 oneember(seed: int): (array of ref Member, array of ref Data->Enemy)
 {
 	m := array[1] of ref Member;
@@ -654,7 +1300,8 @@ loopbattle(st: ref State, limit: int)
 			# target the first living enemy
 			target := 0;
 			for(j := 0; j < len st.units; j++)
-				if(st.units[j].side == ENEMY && st.units[j].c.hp > 0){
+				if(st.units[j].side == ENEMY && st.units[j].c.hp > 0 &&
+					!battle->covered(st, j)){
 					target = j;
 					break;
 				}
@@ -679,6 +1326,120 @@ haskind(evs: list of ref Event, kind: int): int
 		if((hd l).kind == kind)
 			return 1;
 	return 0;
+}
+
+# One hero of a calling, trained, against a wall of a foe.
+swordsman(calling: string, physical: int, weapon: string, seed: int): ref State
+{
+	m := array[1] of { ref Member(rules->newcharacter("S", calling,
+		Rules->Stats(physical, 16, 40, 40, 40), ""), nil) };
+	m[0].c.weapon = weapon;
+	e := array[1] of { ref *data->findenemy(cat, "grout-rat") };
+	e[0].stats = Rules->Stats(10, 1, 1, 1, 1);
+	e[0].hfixed = 5000;
+	return battle->start(m, e, cat, bag(0), rng->new(big seed));
+}
+
+# What the hero's act takes from the foe, and how much magic it leaves.
+struckfor(st: ref State, kind: int, id: string): int
+{
+	st.turn = 0;
+	st.order = array[] of { 0, 1 };
+	was := st.units[1].c.hp;
+	battle->act(st, ref Action(kind, id, "", 1));
+	return was - st.units[1].c.hp;
+}
+
+# Casters trained in physical, and what they strike with.
+spellswords(t: ref T)
+{
+	arms := array[] of {
+		("arcwright", "iron-sword", "coil-cut", Battle->MAGIC),
+		("cantor", "cracked-mace", "knell-blow", Battle->PSYCHO),
+		("mender", "clay-censer", "smoke-lash", Battle->MAGIC)
+	};
+	for(i := 0; i < len arms; i++){
+		(who, arm, skill, kind) := arms[i];
+		st := swordsman(who, 30, arm, 3);
+		st.order = array[] of { 0, 1 };
+		c := st.units[0].c;
+		t.assert(battle->proficient(c, data->finditem(cat, arm)), who + " is trained with " + arm);
+		b := battle->basicability(st, c);
+		t.assertseq(b.class + " " + b.stat, "physical physical", who + " strikes with the arm");
+		t.assert(battle->valid(st, ref Action(kind, skill, "", 1)) == nil, who + "'s skill is struck with it");
+		c.weapon = "spark-wand";
+		t.assert(battle->valid(st, ref Action(kind, skill, "", 1)) != nil, "and not without it");
+		c.weapon = arm;
+		c.stats.physical = 19;
+		t.assertseq(battle->valid(st, ref Action(kind, skill, "", 1)), "ability locked",
+			"nor by one untrained in physical");
+		weak := 0;
+		strong := 0;
+		for(s := 1; s <= 40; s++){
+			weak += struckfor(swordsman(who, 20, arm, s), kind, skill);
+			strong += struckfor(swordsman(who, 40, arm, s), kind, skill);
+		}
+		t.assert(strong > weak + 40 * 5, "physical goes into " + skill);
+	}
+
+	# As far as the arm goes, and no further.
+	m := array[1] of { ref Member(rules->newcharacter("S", "arcwright",
+		Rules->Stats(30, 60, 40, 40, 40), ""), nil) };
+	m[0].c.weapon = "iron-sword";
+	rat := data->findenemy(cat, "grout-rat");
+	st := battle->start(m, array[] of { rat, rat, rat, rat }, cat, bag(0), rng->new(big 1));
+	t.assert(battle->covered(st, 4), "the last of four is behind");
+	t.assert(!battle->reaches(st, 0, "coil-cut", 4), "a blade does not pass the front row");
+	t.assert(battle->reaches(st, 0, "ember-lance", 4), "a lance does");
+
+	# What each leaves behind.  A censer does what its own smoke has in it.
+	fear := 0;
+	for(s := 1; s <= 200; s++){
+		st = swordsman("cantor", 30, "cracked-mace", s);
+		struckfor(st, Battle->ATTACK, "");
+		fear += rules->haseffect(st.units[1].c, "fear");
+	}
+	t.assert(fear > 50, "a bell-mace's swing brings fear");
+	pot := data->finditem(cat, "clay-censer");
+	fills := array[] of { "", "sear", "poison", "magic", "sear poison magic" };
+	for(i = 0; i < len fills; i++){
+		pot.smoke = fills[i];
+		sear := poison := wrong := plain := 0;
+		mana := i == 3 || i == 4;
+		for(s = 1; s <= 200; s++){
+			st = swordsman("mender", 30, "clay-censer", s);
+			most := rules->charmaxmagic(st.units[0].c);
+			st.units[0].c.magic = 20;
+			hit := struckfor(st, Battle->MAGIC, "smoke-lash");
+			sear += rules->haseffect(st.units[1].c, "sear");
+			poison += rules->haseffect(st.units[1].c, "poison");
+			want := 20 - data->findability(cat, "smoke-lash").cost;
+			if(hit > 0 && mana)
+				want += most * 6 / 100;
+			if(st.units[0].c.magic != want)
+				wrong++;
+			st = swordsman("mender", 30, "clay-censer", s);
+			st.units[0].c.magic = 20;
+			struckfor(st, Battle->ATTACK, "");
+			plain += st.units[0].c.magic > 20;
+		}
+		t.assert((sear > 25) == (i == 1 || i == 4) && (sear > 0) == (i == 1 || i == 4),
+			"a censer burns only if its smoke does");
+		t.assert((poison > 25) == (i == 2 || i == 4) && (poison > 0) == (i == 2 || i == 4),
+			"and poisons only if its smoke does");
+		t.asserteq(wrong, 0, "one with magic in it gives back six in a hundred when it hits, and no other does");
+		t.assert((plain > 100) == mana && (plain > 0) == mana, "a plain swing of it gives magic back too");
+	}
+	st = swordsman("mender", 30, "clay-censer", 2);
+	st.units[0].c.magic = 30;
+	struckfor(st, Battle->MAGIC, "cauterise");
+	t.assert(st.units[0].c.magic <= 30, "a spell cast beside it does not");
+	pot.smoke = "";
+
+	# A monster's level does not harden it.
+	e := battle->grown(rat, 40, 1);
+	st = battle->start(m, array[] of { e }, cat, bag(0), rng->new(big 1));
+	t.asserteq(rules->charmaxhp(st.units[1].c), rules->maxhp(e.stats), "levels harden heroes and not monsters");
 }
 
 finish(t: ref T)

@@ -12,31 +12,42 @@ inits()
 		rngmod = load Rng Rng->PATH;
 }
 
-countitems(cat: ref Data->Catalog, level: int): int
+# Loot is rolled by what it is worn as, then for which: weapons
+# three times as often as each of the rest.
+slots := array[] of {
+	"weapon", "weapon", "weapon", "armor", "helm", "gloves", "boots",
+	"charm", "ring", "amulet",
+};
+
+countitems(cat: ref Data->Catalog, slot: string, level: int): int
 {
 	n := 0;
-	for(l := cat.items; l != nil; l = tl l){
-		it := hd l;
-		if(it.tier > 0 && it.tier <= level &&
-			(it.slot == "weapon" || it.slot == "armor" ||
-			it.slot == "charm"))
+	for(l := cat.items; l != nil; l = tl l)
+		if((hd l).tier > 0 && (hd l).tier <= level && (hd l).slot == slot)
 			n++;
-	}
 	return n;
 }
 
-baseat(cat: ref Data->Catalog, level, n: int): ref Rules->Item
+baseat(cat: ref Data->Catalog, slot: string, level, n: int): ref Rules->Item
 {
 	for(l := cat.items; l != nil; l = tl l){
 		it := hd l;
-		if(it.tier <= 0 || it.tier > level)
+		if(it.tier <= 0 || it.tier > level || it.slot != slot)
 			continue;
-		if(it.slot != "weapon" && it.slot != "armor" &&
-			it.slot != "charm")
-			continue;
-		if(n == 0)
+		if(n-- == 0)
 			return it;
-		n--;
+	}
+	return nil;
+}
+
+pickbase(cat: ref Data->Catalog, rng: ref Rng->State, level: int): ref Rules->Item
+{
+	k := rngmod->range(rng, len slots);
+	for(i := 0; i < len slots; i++){
+		slot := slots[(k + i) % len slots];
+		n := countitems(cat, slot, level);
+		if(n > 0)
+			return baseat(cat, slot, level, rngmod->range(rng, n));
 	}
 	return nil;
 }
@@ -108,6 +119,40 @@ applyaffix(li: ref Rules->Item, a: ref Data->Affix, level: int)
 	}
 }
 
+newid(rng: ref Rng->State): string
+{
+	inits();
+	return "loot-" + string (int rngmod->nextu(rng)) + "-" +
+		string (int rngmod->nextu(rng));
+}
+
+smoke(li: ref Rules->Item, rng: ref Rng->State)
+{
+	inits();
+	if(li == nil || li.wtype != "censer")
+		return;
+	ids := array[] of { "sear", "poison", "magic" };
+	says := array[] of { "burns", "poisons", "gives magic back" };
+	li.smoke = "";
+	what := "";
+	# One wide draw for the three: the low bits of draws in a row are not
+	# free of each other.
+	mix := rngmod->range(rng, 1000) / 125;
+	for(i := 0; i < len ids; i++){
+		if((mix & (1 << i)) == 0)
+			continue;
+		if(what != ""){
+			li.smoke += " ";
+			what += ", ";
+		}
+		li.smoke += ids[i];
+		what += says[i];
+	}
+	if(what == "")
+		what = "is only smoke";
+	li.text = "Its smoke " + what + ".  " + li.text;
+}
+
 gen(cat: ref Data->Catalog, rng: ref Rng->State, level: int,
 	forced: string): ref Rules->Item
 {
@@ -118,10 +163,7 @@ gen(cat: ref Data->Catalog, rng: ref Rng->State, level: int,
 	r := pickrarity(cat, rng, forced);
 	if(r == nil)
 		return nil;
-	ni := countitems(cat, level);
-	if(ni == 0)
-		return nil;
-	b := baseat(cat, level, rngmod->range(rng, ni));
+	b := pickbase(cat, rng, level);
 	if(b == nil)
 		return nil;
 
@@ -131,7 +173,8 @@ gen(cat: ref Data->Catalog, rng: ref Rng->State, level: int,
 		b.defense * r.mult / 100, 0,
 		b.price * r.mult / 100,
 		b.physical, b.agility, b.willpower, b.charisma,
-		b.intelligence, r.id, 1, level, 0);
+		b.intelligence, r.id, 1, level, 0,
+		b.requires, "");
 
 	pre := "";
 	suf := "";
@@ -146,6 +189,9 @@ gen(cat: ref Data->Catalog, rng: ref Rng->State, level: int,
 		for(try := 0; try < 8; try++){
 			a = affixat(cat, kind, rngmod->range(rng,
 				countaffix(cat, kind)));
+			# Power is a weapon's: on anything worn it would do nothing.
+			if(a != nil && a.stat == "power" && b.slot != "weapon")
+				a = nil;
 			if(a != nil && !hasstr(chosen, a.id))
 				break;
 		}
@@ -162,9 +208,9 @@ gen(cat: ref Data->Catalog, rng: ref Rng->State, level: int,
 	}
 	li.name = pre + b.name + suf;
 	li.price += level*2 + len chosen*3;
-	li.id = "loot-" + string (int rngmod->nextu(rng)) + "-" +
-		string (int rngmod->nextu(rng));
+	li.id = newid(rng);
 	li.text = b.text + "  " + r.text + " level " + string level + ".";
+	smoke(li, rng);
 	return li;
 }
 

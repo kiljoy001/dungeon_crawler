@@ -75,6 +75,19 @@ init(nil: ref Draw->Context, nil: list of string)
 	t.assertseq(w.state.id, "upper-stair", "floor state id");
 	t.assert(w.state.seen[1][1] != ' ', "entrance seen");
 	t.assert(w.state.seen[1][9] == ' ', "distance is fogged");
+	# What is seen is the cell itself, kept in place: a seen row is
+	# as wide as its floor and holds the floor's own cells.
+	wide := 1;
+	same := 1;
+	for(sy := 0; sy < len w.state.seen; sy++){
+		if(len w.state.seen[sy] != fl.width)
+			wide = 0;
+		for(sx := 0; sx < len w.state.seen[sy] && sx < len w.rows[sy]; sx++)
+			if(w.state.seen[sy][sx] != ' ' && w.state.seen[sy][sx] != w.rows[sy][sx])
+				same = 0;
+	}
+	t.assert(wide, "a seen row is as wide as its floor");
+	t.assert(same, "a seen cell is the floor's own cell");
 	ws := explore->newstate(fl, w.state, 2, 1, EAST, 7, 3);
 	t.assert(ws != nil, "newstate walk");
 	if(ws != nil){
@@ -240,6 +253,33 @@ init(nil: ref Draw->Context, nil: list of string)
 	t.assert(ret.encounter != "", "encounter id");
 	t.assert(ret.count >= 1 && ret.count <= 4, "encounter group size");
 	t.asserteq(w.calm, 0, "encounter resets cooldown");
+
+	# The chance of a meeting climbs an S, and keeps the rate's mean wait.
+	t.asserteq(explore->chance(8, 6, 5), 0, "no meeting in the quiet steps");
+	t.asserteq(explore->chance(0, 0, 500), 0, "a floor with no rate has no meetings");
+	t.asserteq(explore->chance(100, 0, 0), 100, "a rate of 100 always meets");
+	for(rt := 5; rt <= 12; rt++){
+		alive := 1.0;
+		mean := 0.0;
+		early := 0.0;
+		last := 0;
+		falls := 0;
+		for(n := 1; n < 600; n++){
+			c := explore->chance(rt, 5, n);
+			if(c < last)
+				falls++;
+			last = c;
+			mean += real n * alive * real c / 100.0;
+			alive *= 1.0 - real c / 100.0;
+			if(n == 5 + 50/rt)
+				early = 1.0 - alive;
+		}
+		flat := 4.0 + 100.0 / real rt;
+		t.asserteq(falls, 0, "the chance never falls while the party walks");
+		t.assert(mean > flat - 1.5 && mean < flat + 1.5, "the mean wait is the rate's");
+		t.assert(early < 0.25, "a meeting soon after the last is rare");
+		t.asserteq(last > 2*rt, 1, "a long quiet walk nearly always ends in one");
+	}
 
 	# Same seed and same moves choose the same encounter.
 	w = explore->newat(fl, 1, 4);

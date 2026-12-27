@@ -98,7 +98,7 @@ init(nil: ref Draw->Context, nil: list of string)
 		deepw = f.width;
 		# The look changes genre with depth: deep floors are
 		# machine metal under bad light.
-		if(f.depth >= 5){
+		if(f.depth >= 5 && f.material != "alloy"){
 			sawgrade = 1;
 			t.assertseq(f.material, "metal",
 				"deep floors are machine metal");
@@ -158,10 +158,10 @@ init(nil: ref Draw->Context, nil: list of string)
 			t.assert(st != nil && st.kind == DEEPPORTAL,
 				"activating a deep portal offers the drop");
 		}
-		# Notices hang on a room's back wall, two or three to a
-		# floor, each where the party can reach and read it.
+		# Notices hang on a room's back wall, four or five to a
+		# floor with the rooms for them, each where the party can reach and read it.
 		nn := countc(f.map, 'N');
-		t.assert(nn >= 1 && nn <= 3, "a floor has its notices: " + string nn);
+		t.assert(nn >= 1 && nn <= 5, "a floor has its notices: " + string nn);
 		for(y = 1; y < len rows; y++)
 			for(x := 0; x < len rows[y]; x++)
 				if(rows[y][x] == 'N'){
@@ -240,6 +240,117 @@ init(nil: ref Draw->Context, nil: list of string)
 		t.asserteq(g2.walk.f.depth, d0 + 2,
 			"deep drop goes two floors down");
 	}
+
+	# Below the ash vault: the buried works, older than the dark
+	# that took the floors above, keep their own alloy and their
+	# own cold light, however deep they lie.
+	(g3, ge3) := game->newrun(cat, big 31);
+	t.assert(ge3 == nil && g3 != nil, "new run for the works");
+	if(g3 != nil){
+		t.assert(game->expedition(g3) == nil, "the works run sets out");
+		reached := 0;
+		for(n := 0; n < 24 && !reached; n++){
+			if(game->descend(g3) != nil)
+				break;
+			id := g3.walk.f.id;
+			if(len id >= 12 && id[0:12] == "buried-works")
+				reached = 1;
+		}
+		t.assert(reached, "the descent reaches the buried works");
+		if(reached){
+			f := g3.walk.f;
+			t.assert(f.depth >= 7, "the works lie at the deep floors' depth");
+			t.assertseq(f.material, "alloy", "the works keep their alloy");
+			t.asserteq(f.lightcolor, int 16rB8F0E0FF, "the works keep their own light");
+			t.asserteq(f.ambient, 30, "the works keep their own dark");
+		}
+	}
+
+	# The lower pens: below the first layer the run's seed puts a
+	# sealed door ('Y') on some floors, on a room's back wall.
+	withdoor := 0;
+	below := 0;
+	firstdoor := 0;
+	sanctumdoor := 0;
+	twodoors := 0;
+	offwall := 0;
+	moved := 0;
+	differs := 0;
+	badpens := 0;
+	for(ps := 1; ps <= 30; ps++){
+		(ga, nil) := game->newrun(cat, big ps);
+		(gb, nil) := game->newrun(cat, big ps);
+		if(ga == nil || gb == nil || game->expedition(ga) != nil ||
+			game->expedition(gb) != nil)
+			continue;
+		for(n := 0; n < 20; n++){
+			if(game->descend(ga) != nil || game->descend(gb) != nil)
+				break;
+			f := ga.walk.f;
+			if(f.map != gb.walk.f.map)
+				differs++;
+			base := f.id;
+			for(i := 0; i < len base; i++)
+				if(base[i] == ':'){
+					base = base[0:i];
+					break;
+				}
+			df := data->findfloor(cat, base);
+			doors := countc(f.map, 'Y');
+			if(doors > 1)
+				twodoors++;
+			if(df != nil && df.depth == 1){
+				if(doors > 0)
+					firstdoor++;
+				continue;
+			}
+			below++;
+			if(countc(f.map, 'B') > 0 && doors > 0)
+				sanctumdoor++;
+			if(doors == 0)
+				continue;
+			withdoor++;
+			pf := game->pensfloor(cat, f);
+			if(pf == nil || countc(pf.map, '!') != 1 || countc(pf.map, 'X') != 1 ||
+				countc(pf.map, 'E') != 1 || countc(pf.map, '>') + countc(pf.map, 'P') +
+				countc(pf.map, 'S') + countc(pf.map, 'Y') != 0)
+				badpens++;
+			else{
+				prow := splitrows(pf.map);
+				pv := flood(prow, pf.width, pf.height, 0);
+				if(!reaches(prow, pv, '!') || !reaches(prow, pv, 'X'))
+					badpens++;
+			}
+			rows := splitrows(f.map);
+			for(y := 1; y < len rows - 1; y++)
+				for(x := 1; x < len rows[y] - 1; x++)
+					if(rows[y][x] == 'Y' && (rows[y-1][x] != '#' ||
+						rows[y+1][x] != '.'))
+						offwall++;
+			# Take the door out and put it back: it is the one
+			# cell its own draw changes, so nothing else moved.
+			plain := "";
+			for(i = 0; i < len f.map; i++)
+				if(f.map[i] == 'Y')
+					plain += ".";
+				else
+					plain += f.map[i:i+1];
+			again := game->addpensdoor(plain, f.width, f.height,
+				f.roomseed, df.depth, 0);
+			if(again != f.map)
+				moved++;
+		}
+	}
+	t.assert(withdoor > 0, "some floors below the first layer keep a door to the pens");
+	t.assert(withdoor * 2 < below, "most floors keep no door to the pens");
+	t.asserteq(offwall, 0, "the pens door is on a back wall");
+	t.asserteq(twodoors, 0, "a floor keeps at most one door to the pens");
+	t.asserteq(differs, 0, "the pens door is the same for the same seed");
+	t.asserteq(firstdoor, 0, "the first layer keeps no door to the pens");
+	t.asserteq(sanctumdoor, 0, "no sanctum keeps a door to the pens");
+	t.asserteq(moved, 0, "the pens door moves nothing else");
+	t.asserteq(badpens, 0, "every pens keeps the first litter and one way out, both reached from the way in");
+	sys->fprint(sys->fildes(2), "pens doors: %d of %d floors below the first layer\n", withdoor, below);
 
 	finish(t);
 }

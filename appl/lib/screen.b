@@ -210,7 +210,7 @@ statDesc(i: int): string
 	0 =>	return "HP & melee damage";
 	1 =>	return "Speed, dodge & crit";
 	2 =>	return "Guard, wards & resist";
-	3 =>	return "Psycho pool & dread";
+	3 =>	return "Psycho, heals & flee";
 	4 =>	return "Magic pool & spells";
 	}
 	return "";
@@ -417,6 +417,8 @@ drawBag(b: ref d9->Batch, l: ref BagLayout, bag: list of (string, int),
 			sub := "CONSUMABLE";
 			if(it.slot != "")
 				sub = "EQUIP SLOT: " + it.slot;
+			else if((up := rulesmod->raising(it.use)) > 0)
+				sub = "USE: raises the fallen, " + string up + "% HP";
 			else if(it.use != "")
 				sub = "USE: " + it.use;
 			d9->text(b, l.detail.x + 48, l.detail.y + 30, 1, ACCENT, sub);
@@ -477,6 +479,14 @@ drawBag(b: ref d9->Batch, l: ref BagLayout, bag: list of (string, int),
 					if(dd < 0) cmpcol = HPCOL;
 					else if(dd > 0) cmpcol = GOLD;
 					else cmpcol = ACCENT;
+				}
+				if(party != nil && member >= 0 && member < len party &&
+					party[member] != nil){
+					short := rulesmod->unfit(party[member].c, it);
+					if(short != ""){
+						cmp = short + "  " + cmp;
+						cmpcol = HPCOL;
+					}
 				}
 			}
 			if(cmp != "")
@@ -874,7 +884,9 @@ drawParty(b: ref d9->Batch, l: ref PartyLayout,
 	for(al := cat.abilities; al != nil &&
 		y < l.abilities.y + l.abilities.h - 24; al = tl al){
 		ab := hd al;
-		if(!skilllisted(c, ab))
+		# One line for a skill and its stronger forms: the best c has.
+		if(!skilllisted(c, ab) || rulesmod->outgrown(cat.abilities, c, ab) ||
+			(ab.prior != "" && !rulesmod->canuse(c, ab)))
 			continue;
 		costtag := ab.class;
 		if(ab.cost > 0){
@@ -884,6 +896,11 @@ drawParty(b: ref d9->Batch, l: ref PartyLayout,
 				costtag = string ab.cost + " PP";
 			else
 				costtag = ab.class + " " + string ab.cost;
+			ge := datamod->findeffect(cat, ab.effect);
+			if(ge != nil && ge.kind == Rules->GIVE)
+				costtag += "+HP";
+			if(ab.arm != "")
+				costtag += ", " + ab.arm;
 		}
 		s := ab.name + "  [" + costtag + "]";
 		col := GOLD;
@@ -903,6 +920,9 @@ drawParty(b: ref d9->Batch, l: ref PartyLayout,
 			s = s[0:maxac - 2] + "..";
 		d9->text(b, l.abilities.x, y, 1, col, s);
 		desc := ab.text;
+		nf := rulesmod->nextform(cat.abilities, ab);
+		if(!locked && nf != nil)
+			desc = "NEXT: " + nf.name + " at " + reqtext(nf);
 		if(desc != ""){
 			if(maxac > 3 && len desc > maxac)
 				desc = desc[0:maxac - 2] + "..";
@@ -911,6 +931,80 @@ drawParty(b: ref d9->Batch, l: ref PartyLayout,
 		}else
 			y += 16;
 	}
+}
+
+partyTechRects(l: ref PartyLayout, n: int): array of Rect
+{
+	if(l == nil || n <= 0)
+		return array[0] of Rect;
+	if(n > 4)
+		n = 4;
+	y := l.ppbar.y + l.ppbar.h + 24;
+	bh := 28;
+	if(y + bh + 22 > l.body.y + l.body.h)
+		return array[0] of Rect;
+	w := l.ppbar.w;
+	g := 6;
+	bw := (w - (n - 1) * g) / n;
+	out := array[n] of Rect;
+	for(i := 0; i < n; i++)
+		out[i] = rect(l.ppbar.x + i * (bw + g), y, bw, bh);
+	return out;
+}
+
+drawPartyTechs(b: ref d9->Batch, l: ref PartyLayout,
+	labels: array of string, usable: array of int, pending: int, msg: string)
+{
+	inits();
+	if(b == nil || l == nil)
+		return;
+	r := partyTechRects(l, len labels);
+	ly := l.ppbar.y + l.ppbar.h + 10;
+	if(len r == 0){
+		if(len labels == 0 && ly + 12 < l.body.y + l.body.h)
+			d9->text(b, l.ppbar.x + 4, ly, 1, DIM,
+				"NO TECHNIQUE TO USE OUTSIDE A FIGHT");
+		return;
+	}
+	d9->text(b, l.ppbar.x + 4, ly, 1, DIM, "USE OUTSIDE A FIGHT");
+	for(i := 0; i < len r; i++){
+		lab := labels[i];
+		if(i == pending)
+			drawButtonHot(b, r[i], "");
+		else
+			drawButton(b, r[i], "");
+		sc := 2;
+		if(d9->textwidth(lab, 2) > r[i].w - 8)
+			sc = 1;
+		maxc := (r[i].w - 8) / (6 * sc);
+		if(maxc > 2 && len lab > maxc)
+			lab = lab[0:maxc - 1] + ".";
+		col := FG;
+		if(i == pending)
+			col = GOLD;
+		else if(usable != nil && i < len usable && !usable[i])
+			col = DIM;
+		tw := d9->textwidth(lab, sc);
+		d9->text(b, r[i].x + (r[i].w - tw) / 2, r[i].y + (r[i].h - 7 * sc) / 2,
+			sc, col, lab);
+	}
+	if(msg != ""){
+		my := r[0].y + r[0].h + 8;
+		maxc := l.ppbar.w / 6;
+		txt := msg;
+		if(maxc > 2 && len txt > maxc)
+			txt = txt[0:maxc - 2] + "..";
+		d9->text(b, l.ppbar.x + 4, my, 1, GOLD, txt);
+	}
+}
+
+tapPartyTech(l: ref PartyLayout, n, x, y: int): int
+{
+	r := partyTechRects(l, n);
+	for(i := 0; i < len r; i++)
+		if(inrect(r[i], x, y))
+			return i;
+	return -1;
 }
 
 reqtext(a: ref Rules->Ability): string
@@ -935,30 +1029,31 @@ tapParty(l: ref PartyLayout, x, y: int): int
 	return -1;
 }
 
-createLayout(w, h, rows: int): ref CreateLayout
+createLayout(w, h: int): ref CreateLayout
 {
 	if(w < 1) w = 1;
 	if(h < 1) h = 1;
-	if(rows < 1) rows = 1;
-	if(rows > 4) rows = 4;
+	NS: con 4;
+	NC: con 5;
 	hh := clamp(h/14, 28, 44);
 	header := rect(0, 0, w, hh);
-	bot := 64;
-	body := rect(10, hh+10, w-20, h-(hh+10)-bot);
-	rh := body.h / rows;
-	rs := array[rows] of Rect;
-	cr := array[rows] of Rect;
-	nr := array[rows] of Rect;
-	for(i := 0; i < rows; i++){
-		rs[i] = rect(body.x, body.y+i*rh, body.w, rh-6);
-		half := rs[i].w/2;
-		cr[i] = rect(rs[i].x+6, rs[i].y+6, half-12, rs[i].h-12);
-		nr[i] = rect(rs[i].x+half+6, rs[i].y+6, half-12, rs[i].h-12);
+	sw := (w - 10*(NS+1)) / NS;
+	sy := hh + 10;
+	sh := clamp(h/8, 60, 76);
+	slots := array[NS] of Rect;
+	name := array[NS] of Rect;
+	for(i := 0; i < NS; i++){
+		slots[i] = rect(10 + i*(sw+10), sy, sw, sh);
+		name[i] = rect(10 + i*(sw+10), sy + sh + 4, sw, 40);
 	}
-	sy := h-bot+8;
-	size := rect(10, sy, w/3, 44);
-	start := rect(w-10-w/3, sy, w/3, 44);
-	return ref CreateLayout(w, h, header, rs, cr, nr, size, start);
+	bot := 72;
+	cy := sy + sh + 4 + 40 + 12;
+	cw := (w - 10*(NC+1)) / NC;
+	cards := array[NC] of Rect;
+	for(i = 0; i < NC; i++)
+		cards[i] = rect(10 + i*(cw+10), cy, cw, h - bot - cy);
+	start := rect(w/4, h - bot + 8, w/2, 56);
+	return ref CreateLayout(w, h, header, slots, name, cards, start);
 }
 
 drawButton(b: ref d9->Batch, r: Rect, label: string)
@@ -988,59 +1083,107 @@ drawButtonHot(b: ref d9->Batch, r: Rect, label: string)
 	d9->text(b, r.x+(r.w-tw)/2, r.y+(r.h-14)/2, 2, GOLD, label);
 }
 
+# What taking a calling means, in a player's words.
+callingpitch(id: string): (string, string)
+{
+	case id {
+	"warden" =>
+		return ("TOUGH", "Hits hard, takes the blows and shields the others.");
+	"wayfarer" =>
+		return ("QUICK", "Strikes first and lands the most critical hits.");
+	"arcwright" =>
+		return ("FIRE", "Burns a whole pack at once.  Runs out of magic.");
+	"cantor" =>
+		return ("MIND", "Frightens foes and drains their life.");
+	"mender" =>
+		return ("HEALER", "Mends wounds and raises the fallen.");
+	}
+	return ("", "");
+}
+
 drawCreate(b: ref d9->Batch, l: ref CreateLayout, cat: ref Data->Catalog,
-	picks, pnames: array of int, rows: int)
+	party: array of int, names: array of string, slot: int)
 {
 	inits();
 	if(b == nil || l == nil || cat == nil)
 		return;
 	d9->rect(b, 0, 0, l.w, l.h, BG);
-	drawHeader(b, l.w, l.header.h, "NEW PARTY");
-	for(i := 0; i < rows && i < len l.rows; i++){
-		r := l.rows[i];
-		d9->rect(b, r.x, r.y, r.w, r.h, CARD);
-		c: ref Data->Calling;
-		if(picks != nil && i < len picks)
-			c = datamod->callingat(cat, picks[i]);
-		nm := "";
-		if(pnames != nil && i < len pnames)
-			nm = datamod->nameat(cat, pnames[i]);
-		if(c != nil){
-			cr := l.callrect[i];
-			cc := classColor(c.name);
-			d9->rect(b, cr.x, cr.y, cr.w, cr.h, CARD2);
-			d9->rect(b, cr.x, cr.y, cr.w, 1, BORDER);
-			d9->rect(b, cr.x, cr.y, 4, cr.h, cc);
-			drawPortrait(b, cr.x + 12, cr.y + 10, 3, c.name);
-			tx := cr.x + 70;
-			d9->text(b, tx, cr.y + 10, 2, GOLD, c.name);
-			nw := d9->textwidth(c.name, 2);
-			d9->text(b, tx + nw + 12, cr.y + 14, 1, cc, classRole(c.name));
-			d9->text(b, tx, cr.y + 32, 1, FG,
-				"PHY "+string c.stats.physical+
-				"  AGI "+string c.stats.agility+
-				"  WIL "+string c.stats.willpower+
-				"  CHA "+string c.stats.charisma+
-				"  INT "+string c.stats.intelligence);
-			d9->text(b, tx, cr.y + 48, 1, DIM, c.text);
-			if(cr.h >= 72)
-				d9->text(b, tx, cr.y + 64, 1, ACCENT,
-					"SKILL: "+c.ability+
-					"   KIT: "+callingkit(c));
-		}
-		d9->rect(b, l.namerect[i].x, l.namerect[i].y,
-			l.namerect[i].w, l.namerect[i].h, CARD);
-		d9->rect(b, l.namerect[i].x, l.namerect[i].y,
-			l.namerect[i].w, 1, BORDER);
-		d9->text(b, l.namerect[i].x+10,
-			l.namerect[i].y+8, 1, DIM, "NAME");
-		d9->text(b, l.namerect[i].x+10,
-			l.namerect[i].y+22, 2, GOLD, nm);
-		d9->text(b, l.namerect[i].x+10,
-			l.namerect[i].y+48, 1, DIM, "TAP TO CYCLE");
+	drawHeader(b, l.w, l.header.h, "NEW PARTY - TAP A PLACE, THEN A CLASS");
+	for(i := 0; i < len l.slots && i < len party && i < len names; i++){
+		r := l.slots[i];
+		c := datamod->callingat(cat, party[i]);
+		if(c == nil)
+			continue;
+		if(i == slot)
+			frame(b, r, 3, GOLD, CARD2);
+		else
+			frame(b, r, 1, BORDER, CARD);
+		drawPortrait(b, r.x + 10, r.y + (r.h - 48)/2, 3, c.name);
+		d9->text(b, r.x + 68, r.y + 14, 2, GOLD, c.name);
+		(head, nil) := callingpitch(c.id);
+		d9->text(b, r.x + 68, r.y + 38, 2, classColor(c.name), head);
+		drawButton(b, l.name[i], names[i]);
 	}
-	drawButton(b, l.size, "PARTY "+string rows);
+	now := -1;
+	if(slot >= 0 && slot < len party)
+		now = party[slot];
+	for(i = 0; i < len l.cards; i++){
+		r := l.cards[i];
+		c := datamod->callingat(cat, i);
+		if(c == nil)
+			continue;
+		cc := classColor(c.name);
+		if(i == now)
+			frame(b, r, 3, GOLD, CARD2);
+		else
+			frame(b, r, 1, cc, CARD);
+		(head, line) := callingpitch(c.id);
+		drawPortrait(b, r.x + (r.w - 60)/2, r.y + 14, 4, c.name);
+		center(b, r, 88, 2, GOLD, c.name);
+		center(b, r, 112, 2, cc, head);
+		drawwrapped(b, r.x + 10, r.y + 142, 2, FG, line, r.w - 20,
+			r.y + r.h - 6);
+	}
 	drawButtonHot(b, l.start, "BEGIN");
+}
+
+frame(b: ref d9->Batch, r: Rect, t, edge, fill: int)
+{
+	d9->rect(b, r.x, r.y, r.w, r.h, edge);
+	d9->rect(b, r.x + t, r.y + t, r.w - 2*t, r.h - 2*t, fill);
+}
+
+center(b: ref d9->Batch, r: Rect, dy, size, col: int, s: string)
+{
+	d9->text(b, r.x + (r.w - d9->textwidth(s, size))/2, r.y + dy, size, col, s);
+}
+
+drawwrapped(b: ref d9->Batch, x, y, size, col: int, s: string, w, bottom: int)
+{
+	line := "";
+	word := "";
+	for(i := 0; i <= len s; i++){
+		if(i < len s && s[i] != ' '){
+			word[len word] = s[i];
+			continue;
+		}
+		if(word == "")
+			continue;
+		next := word;
+		if(line != "")
+			next = line + " " + word;
+		if(line != "" && d9->textwidth(next, size) > w){
+			if(y + 7*size > bottom)
+				return;
+			d9->text(b, x, y, size, col, line);
+			y += 10*size;
+			next = word;
+		}
+		line = next;
+		word = "";
+	}
+	if(line != "" && y + 7*size <= bottom)
+		d9->text(b, x, y, size, col, line);
 }
 
 tapCreate(l: ref CreateLayout, x, y: int): ref CreateAction
@@ -1049,14 +1192,15 @@ tapCreate(l: ref CreateLayout, x, y: int): ref CreateAction
 		return nil;
 	if(inrect(l.start, x, y))
 		return ref CreateAction(C_START, 0);
-	if(inrect(l.size, x, y))
-		return ref CreateAction(C_SIZE, 0);
-	for(i := 0; i < len l.rows; i++){
-		if(inrect(l.callrect[i], x, y))
-			return ref CreateAction(C_CALLING, i);
-		if(inrect(l.namerect[i], x, y))
+	for(i := 0; i < len l.slots; i++){
+		if(inrect(l.slots[i], x, y))
+			return ref CreateAction(C_SLOT, i);
+		if(inrect(l.name[i], x, y))
 			return ref CreateAction(C_NAME, i);
 	}
+	for(i = 0; i < len l.cards; i++)
+		if(inrect(l.cards[i], x, y))
+			return ref CreateAction(C_CARD, i);
 	return nil;
 }
 
@@ -1141,7 +1285,8 @@ levelLayout(w, h: int): ref LevelLayout
 		done);
 }
 
-drawLevel(b: ref d9->Batch, l: ref LevelLayout, c: ref Rules->Character)
+drawLevel(b: ref d9->Batch, l: ref LevelLayout, cat: ref Data->Catalog,
+	c: ref Rules->Character)
 {
 	inits();
 	if(b == nil || l == nil || c == nil)
@@ -1180,7 +1325,7 @@ drawLevel(b: ref d9->Batch, l: ref LevelLayout, c: ref Rules->Character)
 	d9->text(b, tx, by + 32, 1, FG,
 		c.calling + "  (" + classRole(c.calling) + ")");
 	eff := rulesmod->permanentstats(c);
-	vitals := "MAX HP " + string rulesmod->maxhp(eff) +
+	vitals := "MAX HP " + string rulesmod->charmaxhp(c) +
 		"   MAX MP " + string rulesmod->maxmagic(eff) +
 		"   MAX PP " + string rulesmod->maxpsycho(eff);
 	d9->text(b, tx, by + 52, 1, int 16r9AE0B8FF, vitals);
@@ -1239,7 +1384,7 @@ drawLevel(b: ref d9->Batch, l: ref LevelLayout, c: ref Rules->Character)
 			barY := r.y + 10;
 			barH := 10;
 			d9->rect(b, barX, barY, barW, barH, BG);
-			fill := (val * barW) / 45;
+			fill := (val * barW) / Rules->TRAINMAX;
 			if(fill > barW)
 				fill = barW;
 			if(fill < 4)
@@ -1248,6 +1393,12 @@ drawLevel(b: ref d9->Batch, l: ref LevelLayout, c: ref Rules->Character)
 			d9->rect(b, barX, barY, barW, 1, BORDER);
 			d9->rect(b, barX, barY + barH - 1, barW, 1, BORDER);
 			d9->text(b, barX, r.y + 26, 1, DIM, statDesc(i));
+			if(cat != nil){
+				(sk, at) := rulesmod->nextskill(cat.abilities, c, i);
+				if(sk != "")
+					d9->text(b, barX + 190, r.y + 25, 2, GOLD,
+						"NEXT: " + sk + " AT " + string at);
+			}
 		}
 
 		# Highlighted golden '+' button when stat points are available
@@ -1315,7 +1466,7 @@ townLayout(w, h, items: int): ref TownLayout
 	if(w < 1) w = 1;
 	if(h < 1) h = 1;
 	if(items < 1) items = 1;
-	if(items > 16) items = 16;
+	if(items > TOWNROWS) items = TOWNROWS;
 	hh := clamp(h/14, 28, 44);
 	g := 12;
 	header := rect(0, 0, w, hh);
@@ -1338,29 +1489,29 @@ townLayout(w, h, items: int): ref TownLayout
 	for(i := 0; i < items; i++)
 		rows[i] = rect(stock.x, stock.y + i*rh, stock.w, rh - 2);
 	by := h - 50;
-	bw := (w - 2*g - 4*8) / 5;
+	bw := (w - 2*g - 2*8) / 3;
 	if(bw < 12)
 		bw = 12;
 	buy := rect(g, by, bw, 42);
 	sell := rect(buy.x + bw + 8, by, bw, 42);
-	rest := rect(sell.x + bw + 8, by, bw, 42);
-	launch := rect(rest.x + bw + 8, by, bw, 42);
-	retire := rect(launch.x + bw + 8, by, bw, 42);
+	retire := rect(sell.x + bw + 8, by, bw, 42);
 	return ref TownLayout(w, h, header, art, stock, detail, buy, sell,
-		rest, launch, retire, rows);
+		retire, rows);
 }
 
-pricedat(cat: ref Data->Catalog, n: int): ref Rules->Item
+# The first item of the page the selected one is on.
+townpage(items, selected: int): int
 {
-	if(cat == nil || n < 0)
+	if(items <= TOWNROWS || selected < 0)
+		return 0;
+	return selected / (TOWNROWS-1) * (TOWNROWS-1);
+}
+
+itemat(items: array of ref Rules->Item, n: int): ref Rules->Item
+{
+	if(items == nil || n < 0 || n >= len items)
 		return nil;
-	for(l := cat.items; l != nil; l = tl l)
-		if((hd l).price > 0 && (hd l).generated == 0){
-			if(n == 0)
-				return hd l;
-			n--;
-		}
-	return nil;
+	return items[n];
 }
 
 owned(bag: list of (string, int), id: string): int
@@ -1387,6 +1538,37 @@ drawItemIcon(b: ref d9->Batch, x, y, s: int, it: ref Rules->Item)
 	}else if(it.slot == "charm"){
 		d9->rect(b, x + s/3, y + 3, s/3, s/2, col);
 		d9->rect(b, x + s/4, y + s/2, s/2, s/3, col);
+	}else if(it.slot == "helm"){
+		# A dome, its brim and the eye slit.
+		d9->rect(b, x + s/4, y + s/5, s/2, s/2, col);
+		d9->rect(b, x + s/8, y + s*3/5, s*3/4, s/6 + 1, col);
+		d9->rect(b, x + s*3/8, y + s*2/5, s/4, max(1, s/12), BG);
+	}else if(it.slot == "boots"){
+		# Two legs, each with its toe.
+		d9->rect(b, x + s/8, y + s/5, s/5, s*3/5, col);
+		d9->rect(b, x + s/8, y + s*13/20, s*3/8 - 1, s/5, col);
+		d9->rect(b, x + s*9/16, y + s/5, s/5, s*3/5, col);
+		d9->rect(b, x + s*9/16, y + s*13/20, s*3/8 - 1, s/5, col);
+	}else if(it.slot == "gloves"){
+		# A palm, four fingers and the thumb.
+		d9->rect(b, x + s/4, y + s/2, s/2, s*2/5, col);
+		fw := max(1, s/12);
+		for(f := 0; f < 4; f++)
+			d9->rect(b, x + s/4 + f*s/8, y + s/5, fw, s/3, col);
+		d9->rect(b, x + s*3/4, y + s/2, s/8, s/5, col);
+	}else if(it.slot == "ring"){
+		# A band, open in the middle, and its stone.
+		w := max(2, s/8);
+		d9->rect(b, x + s/4, y + s*2/5, s/2, w, col);
+		d9->rect(b, x + s/4, y + s*4/5, s/2, w, col);
+		d9->rect(b, x + s/4, y + s*2/5, w, s*2/5, col);
+		d9->rect(b, x + s*3/4 - w, y + s*2/5, w, s*2/5, col);
+		d9->rect(b, x + s*3/8, y + s/5, s/4, s/5, FG);
+	}else if(it.slot == "amulet"){
+		# A chain down to its pendant.
+		d9->line(b, x + s/5, y + s/8, x + s/2, y + s/2, 1, FG);
+		d9->line(b, x + s*4/5, y + s/8, x + s/2, y + s/2, 1, FG);
+		d9->rect(b, x + s*3/8, y + s/2, s/4 + 1, s*2/5, col);
 	}else{
 		# Flask: neck, body and a bright liquid line.
 		d9->rect(b, x + s/2 - 2, y + 2, 4, s/4, FG);
@@ -1467,14 +1649,18 @@ drawTownArt(b: ref d9->Batch, r: Rect)
 }
 
 
-drawTown(b: ref d9->Batch, l: ref TownLayout, cat: ref Data->Catalog,
-	bag: list of (string, int), gold, selected, complete: int, msg: string)
+drawTown(b: ref d9->Batch, l: ref TownLayout, items: array of ref Rules->Item,
+	left: array of int, bag: list of (string, int),
+	gold, selected, complete, selling: int, msg: string)
 {
 	inits();
-	if(b == nil || l == nil || cat == nil)
+	if(b == nil || l == nil)
 		return;
 	d9->rect(b, 0, 0, l.w, l.h, BG);
-	drawHeader(b, l.w, l.header.h, "THRESHOLD  -  SUPPLY");
+	if(selling)
+		drawHeader(b, l.w, l.header.h, "THRESHOLD  -  SELL");
+	else
+		drawHeader(b, l.w, l.header.h, "THRESHOLD  -  BUY");
 	goldtext := string gold + " GOLD";
 	gw := d9->textwidth(goldtext, 1);
 	d9->text(b, l.w - 16 - gw, (l.header.h - 7)/2, 1, GOLD, goldtext);
@@ -1489,11 +1675,29 @@ drawTown(b: ref d9->Batch, l: ref TownLayout, cat: ref Data->Catalog,
 	}
 	if(msg != "")
 		d9->text(b, l.detail.x + 12, my, 1, DIM, msg);
+	if(items == nil || len items == 0){
+		empty := "THE SHOP HAS NOTHING ON ITS SHELF";
+		if(selling)
+			empty = "YOU CARRY NOTHING THIS SHOP WILL BUY";
+		d9->text(b, l.stock.x + 12, l.stock.y + 12, 1, DIM, empty);
+	}
+	first := townpage(len items, selected);
 	for(i := 0; i < len l.rows; i++){
-		it := pricedat(cat, i);
+		if(len items > TOWNROWS && i == TOWNROWS-1){
+			r := l.rows[i];
+			d9->rect(b, r.x, r.y, r.w, r.h, CARD);
+			d9->text(b, r.x + 28, r.y + (r.h - 14)/2, 2, ACCENT, "MORE");
+			pg := "PAGE " + string (first/(TOWNROWS-1) + 1) + " OF " +
+				string ((len items + TOWNROWS-2)/(TOWNROWS-1));
+			d9->text(b, r.x + r.w - 8 - d9->textwidth(pg, 1),
+				r.y + (r.h - 7)/2, 1, DIM, pg);
+			break;
+		}
+		n := first + i;
+		it := itemat(items, n);
 		if(it == nil)
 			continue;
-		if(i == selected){
+		if(n == selected){
 			d9->rect(b, l.rows[i].x, l.rows[i].y, l.rows[i].w,
 				l.rows[i].h, CARD2);
 			d9->rect(b, l.rows[i].x, l.rows[i].y, 3,
@@ -1510,18 +1714,29 @@ drawTown(b: ref d9->Batch, l: ref TownLayout, cat: ref Data->Catalog,
 		iy := l.rows[i].y + (l.rows[i].h - is)/2;
 		ty := l.rows[i].y + (l.rows[i].h - 14)/2;
 		drawItemIcon(b, l.rows[i].x + 6, iy, is, it);
-		d9->text(b, l.rows[i].x + 28, ty, 2,
-			raritycolor(it.rarity), it.name);
+		gone := !selling && left != nil && n < len left && left[n] <= 0;
+		ncol := raritycolor(it.rarity);
+		if(gone)
+			ncol = DIM;
+		d9->text(b, l.rows[i].x + 28, ty, 2, ncol, it.name);
 		price := string it.price + "G";
+		if(selling)
+			price = string max(1, it.price/2) + "G";
 		pw := d9->textwidth(price, 1);
 		own := "x" + string owned(bag, it.id);
+		if(!selling && left != nil && n < len left){
+			if(left[n] <= 0)
+				own = "SOLD OUT  " + own;
+			else
+				own = string left[n] + " LEFT  " + own;
+		}
 		ow := d9->textwidth(own, 1);
 		d9->text(b, l.rows[i].x + l.rows[i].w - 8 - pw,
 			l.rows[i].y + 4, 1, GOLD, price);
 		d9->text(b, l.rows[i].x + l.rows[i].w - 8 - ow,
 			l.rows[i].y + l.rows[i].h - 11, 1, DIM, own);
 	}
-	it := pricedat(cat, selected);
+	it := itemat(items, selected);
 	if(it != nil){
 		drawItemIcon(b, l.detail.x + 12, l.detail.y + 12, 40, it);
 		d9->text(b, l.detail.x + 60, l.detail.y + 12, 2,
@@ -1535,21 +1750,51 @@ drawTown(b: ref d9->Batch, l: ref TownLayout, cat: ref Data->Catalog,
 			d9->text(b, l.detail.x + 12, l.detail.y + 82, 1, DIM,
 				"WEAPON   POWER " + string it.power +
 				"   SCALE " + string it.scale);
-		else if(it.slot == "armor")
+		else if(it.slot != "")
 			d9->text(b, l.detail.x + 12, l.detail.y + 82, 1, DIM,
-				"ARMOR   DEFENCE " + string it.defense);
-		else if(it.slot == "charm")
-			d9->text(b, l.detail.x + 12, l.detail.y + 82, 1, DIM,
-				"CHARM");
+				worth(it));
+		if(it.requires != nil){
+			need := "NEEDS";
+			for(ql := it.requires; ql != nil; ql = tl ql){
+				(qs, qn) := hd ql;
+				need += "  " + qs + " " + string qn;
+			}
+			d9->text(b, l.detail.x + 12, l.detail.y + 98, 1, GOLD, need);
+		}
 	}
-	drawButtonHot(b, l.buy, "BUY");
-	drawButton(b, l.sell, "SELL");
-	drawButton(b, l.rest, "REST");
-	drawButton(b, l.launch, "SET OUT");
+	# The list in use is the lit button; the other switches lists.
+	if(selling){
+		drawButton(b, l.buy, "BUY");
+		drawButtonHot(b, l.sell, "SELL");
+	}else{
+		drawButtonHot(b, l.buy, "BUY");
+		drawButton(b, l.sell, "SELL");
+	}
 	drawButton(b, l.retire, "LEAVE");
 }
 
-tapTown(l: ref TownLayout, items, x, y: int): ref TownAction
+# What a thing worn is worn as, and what it gives.
+worth(it: ref Rules->Item): string
+{
+	s := it.slot;
+	if(it.defense != 0)
+		s += "   DEFENCE " + string it.defense;
+	s += plus("PHYSICAL", it.physical) + plus("AGILITY", it.agility) +
+		plus("WILLPOWER", it.willpower) + plus("CHARISMA", it.charisma) +
+		plus("INTELLIGENCE", it.intelligence);
+	return s;
+}
+
+plus(name: string, n: int): string
+{
+	if(n == 0)
+		return "";
+	if(n < 0)
+		return "   " + name + " " + string n;
+	return "   " + name + " +" + string n;
+}
+
+tapTown(l: ref TownLayout, items, selected, x, y: int): ref TownAction
 {
 	if(l == nil)
 		return nil;
@@ -1557,22 +1802,22 @@ tapTown(l: ref TownLayout, items, x, y: int): ref TownAction
 		return ref TownAction(T_BUY, 0);
 	if(inrect(l.sell, x, y))
 		return ref TownAction(T_SELL, 0);
-	if(inrect(l.rest, x, y))
-		return ref TownAction(T_REST, 0);
-	if(inrect(l.launch, x, y))
-		return ref TownAction(T_SETOUT, 0);
 	if(inrect(l.retire, x, y))
 		return ref TownAction(T_LEAVE, 0);
-	n := items;
-	if(n > len l.rows)
-		n = len l.rows;
-	for(i := 0; i < n; i++)
-		if(inrect(l.rows[i], x, y))
-			return ref TownAction(T_SELECT, i);
+	first := townpage(items, selected);
+	for(i := 0; i < len l.rows; i++)
+		if(inrect(l.rows[i], x, y)){
+			n := first + i;
+			if(items > TOWNROWS && i == TOWNROWS-1 && n >= items)
+				n = 0;
+			if(n >= items)
+				return nil;
+			return ref TownAction(T_SELECT, n);
+		}
 	return nil;
 }
 
-endLayout(w, h, lines: int): ref EndLayout
+endLayout(w, h, lines, buttons: int): ref EndLayout
 {
 	if(w < 1) w = 1;
 	if(h < 1) h = 1;
@@ -1588,11 +1833,16 @@ endLayout(w, h, lines: int): ref EndLayout
 		rows[i] = rect(body.x + 8, body.y + 8 + i*26,
 			body.w - 16, 24);
 	prompt := rect(w/3, h - 80, w/3, 44);
-	return ref EndLayout(w, h, header, title, body, prompt, rows);
+	other := rect(0, 0, 0, 0);
+	if(buttons > 1){
+		prompt.x = w/2 - prompt.w - 8;
+		other = rect(w/2 + 8, prompt.y, prompt.w, prompt.h);
+	}
+	return ref EndLayout(w, h, header, title, body, prompt, other, rows);
 }
 
 drawEnd(b: ref Draw9->Batch, l: ref EndLayout, title: string,
-	lines: list of string)
+	lines, buttons: list of string)
 {
 	inits();
 	if(b == nil || l == nil)
@@ -1621,14 +1871,24 @@ drawEnd(b: ref Draw9->Batch, l: ref EndLayout, title: string,
 		d9->text(b, l.rows[i].x + 8, l.rows[i].y + 4, 2, FG, txt);
 		i++;
 	}
-	drawButton(b, l.prompt, "TITLE");
+	if(buttons != nil){
+		drawButton(b, l.prompt, hd buttons);
+		if(tl buttons != nil && l.other.w > 0)
+			drawButton(b, l.other, hd tl buttons);
+	}
 }
 
 tapEnd(l: ref EndLayout, x, y: int): int
 {
 	if(l == nil)
 		return 0;
-	return inrect(l.prompt, x, y) || inrect(l.body, x, y);
+	if(inrect(l.prompt, x, y))
+		return 1;
+	if(l.other.w > 0 && inrect(l.other, x, y))
+		return 2;
+	if(inrect(l.body, x, y))
+		return 3;
+	return 0;
 }
 
 callingkit(c: ref Data->Calling): string

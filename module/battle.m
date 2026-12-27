@@ -29,6 +29,7 @@ Battle: module
 		ai, target, loot: string;
 		xp, gmin, gmax, boss: int;
 		shape: string;
+		back: int;		# stands behind the front row
 	};
 
 	Action: adt
@@ -60,6 +61,10 @@ Battle: module
 		bag: ref Bag;
 		gold: int;
 		log: list of ref Event;
+		# The skills heroes have used since a foe last acted, latest
+		# first: who, and which.
+		chain: list of (int, string);
+		combo: string;		# what the last act of a hero set off, or ""
 	};
 
 	newbag:	fn(): ref Bag;
@@ -70,12 +75,32 @@ Battle: module
 	weapontype:	fn(it: ref Rules->Item): string;
 	weaponstatus:	fn(it: ref Rules->Item): (string, int);
 	proficient:	fn(c: ref Rules->Character, it: ref Rules->Item): int;
+	# Whether the weapon a skill is struck with, if it is, is in hand.
+	armed:	fn(st: ref State, c: ref Rules->Character, ab: ref Rules->Ability): int;
 	basicability:	fn(st: ref State, c: ref Rules->Character): ref Rules->Ability;
+	# A monster of the table as it is met at a level, one of so many.
+	grown:	fn(e: ref Data->Enemy, level, count: int): ref Data->Enemy;
+	bothpools:	fn(cat: ref Data->Catalog, ab: ref Rules->Ability): int;
+	# The effect by which a skill hands the fallen its user's own health,
+	# or nil if that is not what it does.
+	gives:	fn(cat: ref Data->Catalog, ab: ref Rules->Ability): ref Rules->Effect;
+	# The chance in a hundred that one unit's act hits another.
+	hitchance:	fn(st: ref State, actor, target: int, ab: ref Rules->Ability): int;
+	# The level of the monsters a party meets on a floor.
+	foelevel:	fn(depth, party: int): int;
 	start:	fn(party: array of ref Member, enemies: array of ref Data->Enemy,
 			cat: ref Data->Catalog, bag: ref Bag,
 			rng: ref Rng->State): ref State;
 	current:	fn(st: ref State): int;
 	side:	fn(st: ref State, i: int): int;
+	# Whether unit i is behind foes who still stand in front of it.
+	covered:	fn(st: ref State, i: int): int;
+	# Whether the actor's ability, or its weapon when that is "",
+	# can be aimed at the target.
+	thrown:	fn(it: ref Rules->Item): int;	# a boomerang, of either weight
+	reaches:	fn(st: ref State, actor: int, ability: string, target: int): int;
+	# What a skill of the actor's would set off, used now.
+	comboof:	fn(st: ref State, actor: int, ability: string): ref Data->Combo;
 	valid:	fn(st: ref State, a: ref Action): string;
 	act:	fn(st: ref State, a: ref Action): list of ref Event;
 	enemyact:	fn(st: ref State): list of ref Event;
