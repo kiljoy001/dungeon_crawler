@@ -196,6 +196,14 @@ Feature: Fights are turn-based and end with a results screen
     # proves: dungeon_crawler/t/battle_test.b :: skip consumes the action
     # proves: dungeon_crawler/t/rules_test.b :: sear dot damage
 
+  Scenario: Heroes are seen in what they wear
+    Given a party whose heroes wear armour, helms, gloves and boots
+    When a fight begins
+    Then each hero stands on the stage in the shapes and colours of those very things, over a suit of their own colour
+    And a thing that was found looks like what it is, edged in the colour of its rarity
+    # proves: dungeon_crawler/t/battle_test.b :: a hero is seen in what they wear
+    # proves: dungeon_crawler/t/battle_test.b :: a found thing looks like what it is, by its rarity
+
   Scenario: Foes mind who hurts them and who heals
     Given a fight in which some heroes have dealt damage or healed
     When a foe chooses whom to go for

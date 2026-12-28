@@ -803,6 +803,41 @@ weapontype(it: ref Rules->Item): string
 	return it.wtype;
 }
 
+worn(cat: ref Data->Catalog, c: ref Rules->Character): string
+{
+	inits();
+	s := "";
+	for(l := c.armor :: c.helm :: c.gloves :: c.boots :: nil; l != nil; l = tl l){
+		s += "/";
+		it := datamod->finditem(cat, hd l);
+		if(it == nil)
+			continue;
+		if(!it.generated){
+			s += it.id;
+			continue;
+		}
+		# A found thing keeps the name of what it is among its others.
+		like: ref Rules->Item;
+		for(il := cat.items; il != nil; il = tl il){
+			b := hd il;
+			if(!b.generated && b.slot == it.slot && within(it.name, b.name) &&
+				(like == nil || len b.name > len like.name))
+				like = b;
+		}
+		if(like != nil)
+			s += like.id + "*" + it.rarity;
+	}
+	return s;
+}
+
+within(s, t: string): int
+{
+	for(i := 0; i + len t <= len s; i++)
+		if(s[i:i + len t] == t)
+			return 1;
+	return 0;
+}
+
 # What a weapon leaves behind, and how often: blades open
 # bleeding, blunt force stuns, axes maim the health cap,
 # and fire weapons burn.  (effect id, percent chance)

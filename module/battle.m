@@ -99,6 +99,9 @@ Battle: module
 	# Whether the actor's ability, or its weapon when that is "",
 	# can be aimed at the target.
 	thrown:	fn(it: ref Rules->Item): int;	# a boomerang, of either weight
+	# The armour, helm, gloves and boots a hero is seen in: each its id in
+	# items.tab after a slash, with its rarity after a star if it was found.
+	worn:	fn(cat: ref Data->Catalog, c: ref Rules->Character): string;
 	# How much of the foes' eye a hero has drawn, in a hundred.
 	minded:	fn(st: ref State, i: int): int;
 	reaches:	fn(st: ref State, actor: int, ability: string, target: int): int;

@@ -23,3 +23,11 @@ Feature: Cloth is cheap in play and staged for the intro
     When the cloth steps
     Then it uses two iterations, stepped every frame
     # proves: Online_Resume/scripts/test_webgpu_modules.mjs :: webgpu3d: cloth has a smooth play tier and a full-solver intro showcase
+
+  Scenario: A hero's cape or skirt is cloth
+    Given a hero on the battle stage who wears a coat with a cape, a tunic or a robe
+    When they stand, step out to strike, or the wind blows
+    Then the cape hangs from their shoulders, or the skirt from their hips, trails behind them and swings as cloth
+    And it is kept off their body and legs, and never stretches
+    And a view that has no solver draws it as it was made
+    # proves: Online_Resume/scripts/test_webgpu_modules.mjs :: capes: a hero's cape is cloth hung from the shoulders and kept off the body

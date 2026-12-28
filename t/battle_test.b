@@ -881,6 +881,7 @@ init(nil: ref Draw->Context, nil: list of string)
 	combinations(t);
 	spellswords(t);
 	threats(t);
+	wearing(t);
 	finish(t);
 }
 
@@ -1121,6 +1122,22 @@ blows(aim: string, threat: array of int, guard: int): array of int
 				hits[(hd evs).target]++;
 	}
 	return hits;
+}
+
+wearing(t: ref T)
+{
+	c := rules->newcharacter("H", "warden", Rules->Stats(60, 20, 20, 20, 20), "cleave");
+	t.assertseq(battle->worn(cat, c), "////", "a hero with nothing on is seen in nothing");
+	c.armor = "scale-coat";
+	c.boots = "hobnail-boots";
+	t.assertseq(battle->worn(cat, c), "/scale-coat///hobnail-boots", "a hero is seen in what they wear");
+	b := data->finditem(cat, "vault-harness");
+	it := ref *b;
+	(it.id, it.name, it.generated, it.rarity) = ("L1", "Stout " + b.name + " of Embers", 1, "epic");
+	cat.items = it :: cat.items;
+	c.armor = "L1";
+	t.assertseq(battle->worn(cat, c), "/vault-harness*epic///hobnail-boots", "a found thing looks like what it is, by its rarity");
+	cat.items = tl cat.items;
 }
 
 threats(t: ref T)

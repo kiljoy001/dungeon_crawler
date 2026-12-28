@@ -4242,8 +4242,9 @@ writebattlescene(g: ref Game->State)
 			prow += m.c.calling;
 			# and what is in their hand
 			held := battlemod->weapontype(data->finditem(g.cat, m.c.weapon));
-			if(held != "")
-				prow += "/" + held;
+			prow += "/" + held;
+			# and what they wear, for the view to dress them in
+			prow += battlemod->worn(g.cat, m.c);
 		}
 	# The whole party's hit points, fallen members counting 0, so
 	# the web view's music can tell how the fight is going.
