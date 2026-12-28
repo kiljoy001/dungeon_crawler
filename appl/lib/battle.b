@@ -210,7 +210,8 @@ start(party: array of ref Member, enemies: array of ref Data->Enemy,
 		if(m == nil || m.c == nil)
 			continue;
 		units[k] = ref Combatant(PARTY, i, rulesmod->charmaxhp(m.c),
-			m.c, m.abilities, "", "", "", 0, 0, 0, 0, "", 0);
+			m.c, m.abilities, "", "", "", 0, 0, 0, 0, "", 0,
+			rulesmod->charmaxhp(m.c) / PRESENCE);
 		k++;
 	}
 	for(i = 0; i < len enemies; i++){
@@ -234,7 +235,7 @@ start(party: array of ref Member, enemies: array of ref Data->Enemy,
 		c.psycho = rulesmod->charmaxpsycho(c);
 		units[k] = ref Combatant(ENEMY, i, hp, c, e.abilities,
 			e.ai, e.target, e.loot, e.xp, e.gmin, e.gmax, e.boss,
-			e.shape, e.back);
+			e.shape, e.back, 0);
 		k++;
 	}
 	if(k != n){
@@ -441,6 +442,9 @@ openfirst(st: ref State, idx: array of int, n: int, initv: array of int)
 # The order is by speed alone, which is by stats alone: no dice.
 newround(st: ref State)
 {
+	for(k := 0; k < len st.units; k++)
+		if(st.units[k] != nil)
+			st.units[k].threat = st.units[k].threat * FADE / 100;
 	n := 0;
 	idx := array[len st.units] of int;
 	initv := array[len st.units] of int;
@@ -672,6 +676,63 @@ sameside(st: ref State, actor: int, alive: int): array of int
 			out = appendint(out, i);
 	}
 	return out;
+}
+
+# Foes mind who hurts them and who heals: a hero's threat is the damage it has
+# dealt and half the healing it has done, fading every round, and counts for
+# more the sturdier the hero is.  A foe goes by its own habit HABIT times in a
+# hundred and by threat the rest.  The sturdiest hero standing, on guard,
+# steps in front of the others and draws DRAW blows in a hundred.
+# Every hero walks in with a PRESENCE-th of its full health as threat, so the
+# first to strike is not the only one minded.
+HABIT: con 50;
+DRAW: con 60;
+FADE: con 75;
+PRESENCE: con 4;
+
+mind(u: ref Combatant): int
+{
+	p := effstats(u.c).physical;
+	return u.threat * p * p;
+}
+
+minded(st: ref State, i: int): int
+{
+	inits();
+	if(!unitok(st, i) || st.units[i].side != PARTY || st.units[i].c.hp <= 0)
+		return 0;
+	total := 0;
+	for(who := sameside(st, i, 1); len who > 0; who = who[1:])
+		total += mind(st.units[who[0]]) / 100;
+	if(total <= 0)
+		return 0;
+	return mind(st.units[i]) / total;
+}
+
+# Whom a foe goes for.
+choosehero(st: ref State, actor: int, rule: string): int
+{
+	cands := opposing(st, actor, 1);
+	if(len cands == 0)
+		return -1;
+	stout := cands[0];
+	total := 0;
+	for(i := 0; i < len cands; i++){
+		if(effstats(st.units[cands[i]].c).physical > effstats(st.units[stout].c).physical)
+			stout = cands[i];
+		total += mind(st.units[cands[i]]);
+	}
+	if(st.units[stout].c.guarding && rngmod->range(st.rng, 100) < DRAW)
+		return stout;
+	if(total > 0 && rngmod->range(st.rng, 100) >= HABIT){
+		r := rngmod->range(st.rng, total);
+		for(i = 0; i < len cands; i++){
+			r -= mind(st.units[cands[i]]);
+			if(r < 0)
+				return cands[i];
+		}
+	}
+	return chooseopp(st, actor, rule);
 }
 
 chooseopp(st: ref State, actor: int, rule: string): int
@@ -1080,6 +1141,7 @@ damagetop(st: ref State, actor: int, target: int, ab: ref Rules->Ability,
 				t.c.hp = mhp;
 			gained := t.c.hp - before;
 			if(gained > 0){
+				a.threat += gained / 2;
 				evh := ev(EVHEAL, actor, target, gained, t.c.name + " +" + string gained + " HP");
 				logev(st, evh);
 				out = appendel(out, evh :: nil);
@@ -1110,6 +1172,7 @@ damagetop(st: ref State, actor: int, target: int, ab: ref Rules->Ability,
 	if(permille != 1000)
 		dmg = max(1, dmg * permille / 1000);
 	t.c.hp = max(0, t.c.hp - dmg);
+	a.threat += dmg;
 	e := ev(EVDAMAGE, actor, target, dmg, ab.name);
 	logev(st, e);
 	out = appendel(out, e :: nil);
@@ -1650,7 +1713,7 @@ haseffectid(c: ref Rules->Character, id: string): int
 # An enemy fights with its whole set, not its first usable
 # attack: open with an effect the target is not already
 # carrying, ward yourself when hurt, and otherwise vary.
-chooseability(st: ref State, actor: int): ref Rules->Ability
+chooseability(st: ref State, actor, opp: int): ref Rules->Ability
 {
 	u := st.units[actor];
 	usable: list of ref Rules->Ability;
@@ -1680,7 +1743,6 @@ chooseability(st: ref State, actor: int): ref Rules->Ability
 		}
 	}
 	# Prefer an effect the target does not already carry.
-	opp := chooseopp(st, actor, u.target);
 	if(opp >= 0 && rngmod->range(st.rng, 100) < 70){
 		fresh: list of ref Rules->Ability;
 		for(l3 := usable; l3 != nil; l3 = tl l3){
@@ -1729,7 +1791,8 @@ aichoose(st: ref State, actor: int): ref Action
 {
 	u := st.units[actor];
 	r := rngmod->range(st.rng, 100);
-	ab := chooseability(st, actor);
+	mark := choosehero(st, actor, u.target);
+	ab := chooseability(st, actor, mark);
 	kind := ATTACK;
 	if(u.ai == "caster"){
 		if(r < 60 && ab != nil)
@@ -1755,7 +1818,7 @@ aichoose(st: ref State, actor: int): ref Action
 	target := -1;
 	abil := "";
 	if(kind == ATTACK){
-		target = chooseopp(st, actor, u.target);
+		target = mark;
 		# A chosen physical ability (bite, cleave) is the attack;
 		# otherwise the basic weapon/fist attack runs.
 		if(ab != nil && ab.class == "physical")
@@ -1766,7 +1829,7 @@ aichoose(st: ref State, actor: int): ref Action
 		"ally" =>	target = chooseally(st, actor);
 		"all-allies" =>	target = actor;
 		"all-enemies" =>	target = actor;
-		* =>	target = chooseopp(st, actor, u.target);
+		* =>	target = mark;
 		}
 		abil = ab.id;
 	}

@@ -30,6 +30,7 @@ Battle: module
 		xp, gmin, gmax, boss: int;
 		shape: string;
 		back: int;		# stands behind the front row
+		threat: int;		# what a hero has done that foes mind
 	};
 
 	Action: adt
@@ -98,6 +99,8 @@ Battle: module
 	# Whether the actor's ability, or its weapon when that is "",
 	# can be aimed at the target.
 	thrown:	fn(it: ref Rules->Item): int;	# a boomerang, of either weight
+	# How much of the foes' eye a hero has drawn, in a hundred.
+	minded:	fn(st: ref State, i: int): int;
 	reaches:	fn(st: ref State, actor: int, ability: string, target: int): int;
 	# What a skill of the actor's would set off, used now.
 	comboof:	fn(st: ref State, actor: int, ability: string): ref Data->Combo;

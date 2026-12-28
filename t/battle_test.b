@@ -809,9 +809,9 @@ init(nil: ref Draw->Context, nil: list of string)
 	(hp1, res1, n1) := h1;
 	(hp2, res2, n2) := h2;
 	t.asserteq(hp1, hp2, "deterministic hp");
-	t.asserteq(hp1, 46, "golden seed 21 hp");
+	t.asserteq(hp1, 48, "golden seed 21 hp");
 	t.asserteq(res1, VICTORY, "golden seed 21 result");
-	t.asserteq(n1, 12, "golden seed 21 log length");
+	t.asserteq(n1, 11, "golden seed 21 log length");
 	t.asserteq(res1, res2, "deterministic result");
 	t.asserteq(n1, n2, "deterministic log length");
 	h3 := runscript(big 22);
@@ -880,6 +880,7 @@ init(nil: ref Draw->Context, nil: list of string)
 	boomerangs(t);
 	combinations(t);
 	spellswords(t);
+	threats(t);
 	finish(t);
 }
 
@@ -1087,6 +1088,98 @@ throws(t: ref T, calling, weapon: string, target: int): (int, int, int)
 	}
 	t.assert(blows > 0, weapon + " lands");
 	return (blows, crits, hurt);
+}
+
+# Whom a foe goes for in 400 tries, by slot: the fight set as set() left it
+# before each.
+blows(aim: string, threat: array of int, guard: int): array of int
+{
+	phys := array[] of { 40, 20, 20, 20 };
+	hits := array[4] of { * => 0 };
+	for(n := 0; n < 400; n++){
+		hw := array[4] of ref Battle->Member;
+		for(i := 0; i < 4; i++)
+			hw[i] = ref Battle->Member(rules->newcharacter("H" + string i,
+				"warden", Rules->Stats(phys[i], 60, 20, 60, 14), "cleave"), nil);
+		e := battle->grown(data->findenemy(cat, "iron-reaver"), 1, 1);
+		if(e == nil)
+			return hits;
+		e.target = aim;
+		e.ai = "brute";
+		e.abilities = nil;
+		st := battle->start(hw, array[1] of { e }, cat, bag(0), rng->new(big (900 + n)));
+		for(i = 0; i < 4; i++){
+			hw[i].c.hp = 900 - 100 * i;
+			st.units[i].threat = threat[i];
+		}
+		while(battle->side(st, battle->current(st)) == PARTY)
+			st.turn++;
+		hw[guard & 3].c.guarding = guard >= 0;
+		for(evs := battle->enemyact(st); evs != nil; evs = tl evs)
+			if(((hd evs).kind == Battle->EVDAMAGE || (hd evs).kind == Battle->EVMISS) &&
+				(hd evs).target >= 0 && (hd evs).target < 4)
+				hits[(hd evs).target]++;
+	}
+	return hits;
+}
+
+threats(t: ref T)
+{
+	none := array[4] of { * => 0 };
+	h := blows("weakest", none, -1);
+	t.assert(h[3] > 300 && h[0] + h[1] + h[2] == 0, "a foe no one has troubled goes by its habit");
+	h = blows("weakest", array[] of { 0, 100, 0, 0 }, -1);
+	t.assert(h[1] > 120 && h[3] > 120 && h[0] + h[2] == 0,
+		"half the time a foe goes for who has hurt it");
+	h = blows("random", array[] of { 100, 100, 0, 0 }, -1);
+	t.assert(h[0] > 2 * h[1], "the sturdier hero is minded more for the same");
+	h = blows("weakest", none, 0);
+	t.assert(h[0] > 180 && h[3] > 90, "the sturdiest hero, guarding, draws most of the blows");
+	h = blows("weakest", none, 1);
+	t.assert(h[1] == 0, "a lesser one guards only itself");
+
+	# What makes a hero minded, and how it fades.
+	hw := array[2] of ref Battle->Member;
+	for(i := 0; i < 2; i++)
+		hw[i] = ref Battle->Member(rules->newcharacter("H" + string i,
+			"mender", Rules->Stats(20, 60, 20, 60, 14), "mend"), "mend" :: nil);
+	e := battle->grown(data->findenemy(cat, "iron-reaver"), 30, 1);
+	hurt := healed := who := began := 0;
+	st: ref State;
+	evs: list of ref Event;
+	for(seed := 4; seed < 40 && hurt == 0; seed++){
+		st = battle->start(hw, array[1] of { e }, cat, bag(0), rng->new(big seed));
+		t.assert(battle->minded(st, 0) >= 49 && battle->minded(st, 1) >= 49,
+			"heroes alike are minded alike as a fight begins");
+		began = st.units[0].threat;
+		who = battle->current(st);
+		if(battle->side(st, who) != PARTY)
+			continue;
+		for(evs = battle->act(st, ref Battle->Action(Battle->ATTACK, "", "", 2)); evs != nil; evs = tl evs)
+			if((hd evs).kind == Battle->EVDAMAGE)
+				hurt += (hd evs).amount;
+	}
+	t.assert(hurt > 0 && st.units[who].threat == began + hurt && battle->minded(st, who) > 50,
+		"damage dealt is threat: " + string hurt + " " + string st.units[who].threat + " " + string battle->minded(st, who));
+	hw[who].c.hp = 1;
+	next := battle->current(st);
+	hw[next].c.magic = 90;
+	for(evs = battle->act(st, ref Battle->Action(Battle->MAGIC, "mend", "", who)); evs != nil; evs = tl evs)
+		if((hd evs).kind == Battle->EVHEAL)
+			healed += (hd evs).amount;
+	now := began + healed / 2;
+	if(st.round > 1)
+		now = now * 3 / 4;
+	t.assert(healed > 1 && next != who && st.units[next].threat == now, "half of what is healed is threat");
+	was := st.units[who].threat;
+	r := st.round;
+	while(st.round == r && battle->result(st) == ONGOING){
+		if(battle->side(st, battle->current(st)) == PARTY)
+			battle->act(st, ref Battle->Action(Battle->GUARD, "", "", battle->current(st)));
+		else
+			battle->enemyact(st);
+	}
+	t.asserteq(st.units[who].threat, was * 3 / 4, "threat fades by a quarter each round");
 }
 
 boomerangs(t: ref T)

@@ -196,6 +196,23 @@ Feature: Fights are turn-based and end with a results screen
     # proves: dungeon_crawler/t/battle_test.b :: skip consumes the action
     # proves: dungeon_crawler/t/rules_test.b :: sear dot damage
 
+  Scenario: Foes mind who hurts them and who heals
+    Given a fight in which some heroes have dealt damage or healed
+    When a foe chooses whom to go for
+    Then half the time it goes by the habit of its kind: the weakest, the strongest or anyone
+    And otherwise it goes for a hero by the threat they have made, a sturdier hero counting for more
+    And every hero begins with threat by their health, so the first to strike is not the only one minded
+    And threat fades by a quarter each round, and red marks on a portrait tell how much of the foes' eye is on it
+    And the sturdiest hero standing draws most of the blows while on guard
+    # proves: dungeon_crawler/t/battle_test.b :: a foe no one has troubled goes by its habit
+    # proves: dungeon_crawler/t/battle_test.b :: half the time a foe goes for who has hurt it
+    # proves: dungeon_crawler/t/battle_test.b :: the sturdier hero is minded more for the same
+    # proves: dungeon_crawler/t/battle_test.b :: heroes alike are minded alike as a fight begins
+    # proves: dungeon_crawler/t/battle_test.b :: threat fades by a quarter each round
+    # proves: dungeon_crawler/t/battle_test.b :: half of what is healed is threat
+    # proves: dungeon_crawler/t/battle_test.b :: the sturdiest hero, guarding, draws most of the blows
+    # proves: dungeon_crawler/t/battle_test.b :: a lesser one guards only itself
+
   Scenario: Guarding rests the pools, and care gets allies back up
     Given a hero in a fight with low magic and mind
     When the hero guards instead of attacking

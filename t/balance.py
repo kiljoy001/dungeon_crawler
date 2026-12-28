@@ -56,6 +56,7 @@ def constant(file, name):
 MIGHT, MIGHTGROW, LIFE, LIFEGROW, BOSSLIFE, BOSSGROW, DOTSHARE, AMBUSH, DODGEMOST = (
     constant("battle", n) for n in
     ("MIGHT", "MIGHTGROW", "LIFE", "LIFEGROW", "BOSSLIFE", "BOSSGROW", "DOTSHARE", "AMBUSH", "DODGEMOST"))
+HABIT, DRAW, FADE, PRESENCE = (constant("battle", n) for n in ("HABIT", "DRAW", "FADE", "PRESENCE"))
 HEXMIN, HEXMAX = constant("rules", "BACKLASHMIN"), constant("rules", "BACKLASHMAX")
 PACK = [int(x) for x in re.search(r"packlife := array\[\] of \{([^}]*)\}",
         open(f"{ROOT}/appl/lib/battle.b").read())[1].split(",")]
@@ -432,8 +433,9 @@ class Fight:
             for k, f in enumerate(foes):
                 f.back = int(len(foes) >= 3 and k >= (len(foes) + 1)//2)
         for u in party + foes:
-            u.acts, u.guard = 0, 0
+            u.acts, u.guard, u.threat = 0, 0, 0
             u.full = u.full if not u.hero else u.cap()
+            u.threat = u.full//PRESENCE if u.hero else 0
 
     def d100(self):
         return int(self.rng.random() * 100)
@@ -459,6 +461,8 @@ class Fight:
                     order.remove(h)
                     order.insert(0, h)
             self.round += 1
+            for u in self.party:
+                u.threat = u.threat*FADE//100
             for u in order:
                 if u.hp <= 0:
                     continue
@@ -553,7 +557,10 @@ class Fight:
                     crit = min(50, 3 + (side*15 + u.s[a.stat]*35)//100 + (8 if u.calling == "mender" else 0))
                     if self.d100() < crit:
                         n = n*3//2
+                was = t.hp
                 t.hp = min(t.cap(), t.hp + n)
+                if u.hero:
+                    u.threat += (t.hp - was)//2
             self.lay(u, t, a)
             return
         if self.d100() >= hitchance(u, t, a):
@@ -566,6 +573,8 @@ class Fight:
         if share != 1000:
             d = max(1, d*share//1000)
         t.hp -= d
+        if u.hero:
+            u.threat += d
         if a.effect and EFFECT[a.effect][0] == "drain":
             u.hp = min(max(u.hp, u.cap()), u.hp + d)
         if t.hp <= 0:
@@ -601,11 +610,21 @@ class Fight:
     # -- monsters: aichoose and chooseability of battle.b --
     def pick(self, u):
         up = self.alive(self.party)
+        big = max(up, key=lambda t: t.s[PHY])
+        if big.guard and self.d100() < DRAW:
+            return big
+        total = sum(t.threat*t.s[PHY]**2 for t in up)
+        if total > 0 and self.d100() >= HABIT:
+            r = int(self.rng.random()*total)
+            for t in up:
+                r -= t.threat*t.s[PHY]**2
+                if r < 0:
+                    return t
         if u.aim == "random":
             return self.rng.choice(up)
         return (max if u.aim == "strongest" else min)(up, key=lambda t: t.hp)
 
-    def choice(self, u):
+    def choice(self, u, t):
         can = [a for a in u.moves if not (a.cls == "magic" and u.mp < a.cost or
                a.cls == "psycho" and u.pp < a.cost or a.cls == "physical" and a.cost)]
         if not can:
@@ -614,7 +633,6 @@ class Fight:
             for a in reversed(can):
                 if a.target in ("ally", "self") and a.effect and a.effect not in u.eff:
                     return a
-        t = self.pick(u)
         own = ("ally", "self", "all-allies")
         if self.d100() < 70:
             new = [a for a in can if a.effect and a.target not in own and a.effect not in t.eff]
@@ -623,7 +641,8 @@ class Fight:
         return self.rng.choice([a for a in can if a.target not in own] or can)
 
     def prowl(self, u):
-        r, a = self.d100(), self.choice(u)
+        mark = self.pick(u)
+        r, a = self.d100(), self.choice(u, mark)
         kind = "attack"
         cast = a and a.cls != "physical"
         if u.ai == "caster":
@@ -640,13 +659,13 @@ class Fight:
         if kind == "guard":
             return self.guard(u)
         if kind == "attack":
-            self.use(u, a if a and a.cls == "physical" else swing("physical", PHY, 1, 40, 90), self.pick(u))
+            self.use(u, a if a and a.cls == "physical" else swing("physical", PHY, 1, 40, 90), mark)
         else:
             t = u
             if a.target == "ally":
                 t = min(self.alive(self.foes), key=lambda f: f.hp)
             elif a.target not in ("self", "all-allies", "all-enemies"):
-                t = self.pick(u)
+                t = mark
             self.use(u, a, t)
 
     def guard(self, u):
@@ -740,6 +759,11 @@ class Fight:
                 return hexes[0], weak
             self.guard(u)
             return None, None
+        if self.policy == "shield":
+            up = self.alive(self.party)
+            if u is max(up, key=lambda t: t.s[PHY]) and any(p.hp*5 < p.full*2 for p in up if p is not u):
+                self.guard(u)
+                return None, None
         if self.policy == "plain":
             return u.swing, weak
         skills = [a for a in u.skills if self.usable(u, a)]
@@ -876,7 +900,7 @@ def check(o, pool):
     labels, jobs = [], []
     for kind in ("mixed", "boss"):
         for level in (1, 10, 20, 35):
-            for policy in ("plain", "damage", "hex"):
+            for policy in ("plain", "damage", "hex", "shield"):
                 labels.append(f"{kind:5} level {level:2} {policy:6}")
                 jobs.append((USUAL, level, level, kind, policy, None, False, o.n, o.s))
     show(pool, labels, jobs)

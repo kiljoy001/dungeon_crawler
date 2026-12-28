@@ -477,6 +477,18 @@ drawAilments(b: ref Draw9->Batch, c: ref Rules->Character, x1, y, room: int): in
 
 # The selected monster's, large along the foot of the box at the upper left,
 # with their names: the same icons the heroes have.
+# One red mark to three, on a hero's portrait: how much of the foes' eye
+# is on it.
+EYECOL: con int 16rFF4838FF;
+drawEyes(b: ref Draw9->Batch, x, y, share: int)
+{
+	n := (share >= 25) + (share >= 40) + (share >= 60);
+	for(i := 0; i < n; i++){
+		d9->rect(b, x + i*8, y, 7, 7, SHADOW);
+		d9->rect(b, x + i*8 + 1, y + 1, 5, 5, EYECOL);
+	}
+}
+
 drawMarks(b: ref Draw9->Batch, cat: ref Data->Catalog, c: ref Rules->Character, r: Rect)
 {
 	l := ailments(c);
@@ -597,6 +609,7 @@ drawcommon(b: ref Draw9->Batch, l: ref Layout, g: ref Game->State, ms, use3d: in
 				col = GOLD;
 			}
 			icons->portrait(b, r.x + 2, r.y + 2, 32, u.c.calling);
+			drawEyes(b, r.x + 3, r.y + 3, battlemod->minded(st, i));
 			tx := r.x + 40;
 			bw := r.w - 48;
 			if(bw < 24) bw = 24;
