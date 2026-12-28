@@ -2,9 +2,12 @@ implement Ui;
 
 include "input.m";
 include "view.m";
+include "icons.m";
+
 include "ui.m";
 
 d9: Draw9;
+icons: Icons;
 view: View;
 prevPrompt: string;
 prevBanner: string;
@@ -33,6 +36,7 @@ inits()
 {
 	if(d9 == nil)
 		d9 = load Draw9 Draw9->PATH;
+		icons = load Icons Icons->PATH;
 	if(view == nil)
 		view = load View View->PATH;
 }
@@ -603,11 +607,11 @@ drawTitle(b: ref d9->Batch, t: ref Title)
 	# 7. Four Heroic Class Portrait Medallions flanking the menu on widescreen
 	if(t.w >= 820){
 		py := t.rows[0].y + 8;
-		portrait(b, t.rows[0].x - 128, py, 3, "Warden");
-		portrait(b, t.rows[0].x - 66, py + 58, 3, "Wayfarer");
+		icons->portrait(b, t.rows[0].x - 128, py, 48, "Warden");
+		icons->portrait(b, t.rows[0].x - 66, py + 58, 48, "Wayfarer");
 		rx0 := t.rows[0].x + t.rows[0].w + 18;
-		portrait(b, rx0, py, 3, "Arcwright");
-		portrait(b, rx0 + 62, py + 58, 3, "Cantor");
+		icons->portrait(b, rx0, py, 48, "Arcwright");
+		icons->portrait(b, rx0 + 62, py + 58, 48, "Cantor");
 	}
 
 	# 8. Sleek 80s OVA Menu Buttons & Outer Cinema Frame
@@ -681,6 +685,9 @@ contextInfo(w: ref Explore->Walk): (string, string, string)
 		# inspects) and the hint names the action.
 		if(cur == 'P')
 			return ("", "", "DEEP PORTAL - TAP LOOK OR PRESS E TO DROP");
+		# The relief stall's door is a shrine's letter: a door only in town.
+		if(cur == 'W' || cur == 'A' && w.f.id == "town")
+			cur = 'S';
 		if(aheadwall){
 			case cur {
 			'S' => return ("SHOP", "SHOP DOOR - CLICK SHOP OR PRESS W", "ENTER SHOP");
@@ -707,6 +714,8 @@ contextInfo(w: ref Explore->Walk): (string, string, string)
 				return ("OPEN", "DOOR AHEAD - CLICK OPEN OR PRESS W", "OPEN DOOR");
 			return ("", "", "IRON GATE - FIND ITS WHEEL BELOW");
 		}
+		if(ac == 'K')
+			return ("READ", "THE TOWN BOARD - WALK UP TO READ IT", "READ BOARD");
 		if(ac >= '1' && ac <= '4'){
 			if(ac - '1' == w.facing)
 				return ("OPEN", "DOOR AHEAD - CLICK OPEN OR PRESS W", "OPEN DOOR");
@@ -716,7 +725,7 @@ contextInfo(w: ref Explore->Walk): (string, string, string)
 			return ("TURN", "CHAIN WHEEL AHEAD - STEP FORWARD", "TURN WHEEL");
 		if((ac == 'C' || ac == 'T' || ac == 'Q') && !isopened(w, idx))
 			return ("OPEN", "CHEST AHEAD - CLICK OPEN OR PRESS W", "OPEN CHEST");
-		if(ac == 'A' && !isopened(w, idx))
+		if(ac == 'A' && w.f.id != "town" && !isopened(w, idx))
 			return ("PRAY", "ANCIENT SHRINE AHEAD - STEP FORWARD", "USE SHRINE");
 		if(ac == 'F' && !isopened(w, idx))
 			return ("DRINK", "FOUNTAIN AHEAD - BLESSING OR CURSE?", "DRINK");
@@ -741,6 +750,62 @@ calloutRect(l: ref Layout): Rect
 	px := l.view.x + (l.view.w - pw) / 2;
 	py := l.view.y + l.view.h - 46;
 	return rect(px, py, pw, 32);
+}
+
+# What the party is after here, and which way it lies from how they face: the
+# gate in town, the Vault's stair on the trail, the town coming home, and below, the stair down once seen.
+guide(w: ref Explore->Walk): (string, string)
+{
+	if(w == nil || w.f == nil || w.rows == nil || w.state == nil)
+		return ("EXPLORE", "");
+	goal := '>';
+	what := "THE STAIR DOWN";
+	rows := w.state.seen;
+	if(w.f.id == "town"){
+		goal = 'G';
+		what = "THE TOWN GATE";
+		rows = w.rows;
+	}else if(w.f.id == "trail"){
+		what = "THE VAULT STAIR";
+		rows = w.rows;
+	}else if(w.f.id == "trail-return"){
+		goal = 'H';
+		what = "THE TOWN";
+		rows = w.rows;
+	}else if(len w.f.id > 5 && w.f.id[0:5] == "shop-")
+		return ("EXPLORE", "");
+	for(y := 0; y < len rows; y++)
+		for(x := 0; x < len rows[y]; x++){
+			if(rows[y][x] != goal)
+				continue;
+			dx := x - w.x;
+			dy := y - w.y;
+			ahead, right: int;
+			case w.facing {
+			Explore->NORTH =>	(ahead, right) = (-dy, dx);
+			Explore->EAST =>	(ahead, right) = (dx, dy);
+			Explore->SOUTH =>	(ahead, right) = (dy, -dx);
+			* =>	(ahead, right) = (-dx, -dy);
+			}
+			way := "HERE";
+			n := ahead;
+			if(n < 0)
+				n = -n;
+			m := right;
+			if(m < 0)
+				m = -m;
+			if(m > n){
+				way = "RIGHT";
+				if(right < 0)
+					way = "LEFT";
+			}else if(n > 0){
+				way = "AHEAD";
+				if(ahead < 0)
+					way = "BEHIND";
+			}
+			return (what, way);
+		}
+	return ("FIND THE WAY", "DOWN");
 }
 
 drawContextHint(b: ref d9->Batch, l: ref Layout, w: ref Explore->Walk)
@@ -856,8 +921,9 @@ drawExploreStatus(b: ref d9->Batch, l: ref Layout, w: ref Explore->Walk,
 			d9->text(b, ax + 8, ay + 21, 1, GOLD, sub);
 			d9->text(b, ax + 8, ay + 35, 1, DIM, "TURN A / D");
 		}else{
-			d9->text(b, ax + 8, ay + 21, 1, FG, "EXPLORE");
-			d9->text(b, ax + 8, ay + 35, 1, DIM, "WASD / D-PAD");
+			(what, way) := guide(w);
+			d9->text(b, ax + 8, ay + 21, 1, FG, what);
+			d9->text(b, ax + 8, ay + 35, 1, GOLD, way);
 		}
 		dy := ay + 52;
 		d9->rect(b, ax + 6, dy, aw - 12, 1, BORDER);
@@ -1037,7 +1103,7 @@ drawExploreMode(b: ref d9->Batch, l: ref Layout, w: ref Explore->Walk,
 			y := y0 + i*40;
 			if(y + 38 > l.panel.y + l.panel.h - 54)
 				break;
-			portrait(b, l.panel.x + 10, y + 3, 2, m.calling);
+			icons->portrait(b, l.panel.x + 10, y + 3, 32, m.calling);
 			tx := l.panel.x + 48;
 			d9->text(b, tx, y + 1, 2, FG, m.name);
 			nw := d9->textwidth(m.name, 2);
@@ -1092,129 +1158,6 @@ classShort(calling: string): string
 px(b: ref d9->Batch, ox, oy, s, x, y, w, h, col: int)
 {
 	d9->rect(b, ox + x*s, oy + y*s, w*s, h*s, col);
-}
-
-# 16x16 scalable pixel-art class portrait with distinct iconic silhouette
-portrait(b: ref d9->Batch, x, y, s: int, calling: string)
-{
-	sz := 16 * s;
-	ac := classColor(calling);
-	bg := int 16r141114FF;
-	case calling {
-	"Warden" or "warden" =>		bg = int 16r19202AFF;
-	"Wayfarer" or "wayfarer" =>	bg = int 16r112218FF;
-	"Arcwright" or "arcwright" => bg = int 16r28130CFF;
-	"Cantor" or "cantor" =>	bg = int 16r1E122AFF;
-	"Mender" or "mender" =>		bg = int 16r0C201AFF;
-	}
-	d9->rect(b, x + 1, y + 1, sz, sz, SHADOW);
-	d9->rect(b, x, y, sz, sz, bg);
-
-	case calling {
-	"Warden" or "warden" =>
-		# Crimson plume + vaulted steel greathelm + amber visor + shield
-		px(b, x, y, s, 6, 1, 4, 2, int 16rC83832FF);
-		px(b, x, y, s, 7, 0, 2, 1, int 16rE85848FF);
-		px(b, x, y, s, 4, 3, 8, 6, int 16r707E8EFF);
-		px(b, x, y, s, 5, 3, 2, 5, int 16rA8B8C8FF);
-		px(b, x, y, s, 4, 5, 8, 2, int 16r141820FF);
-		px(b, x, y, s, 7, 5, 2, 4, int 16r141820FF);
-		px(b, x, y, s, 5, 5, 2, 1, int 16rF5C850FF);
-		px(b, x, y, s, 9, 5, 2, 1, int 16rF5C850FF);
-		px(b, x, y, s, 2, 9, 12, 6, int 16r485260FF);
-		px(b, x, y, s, 2, 9, 3, 3, int 16r8A9AAAFF);
-		px(b, x, y, s, 11, 9, 3, 3, int 16r8A9AAAFF);
-		px(b, x, y, s, 3, 10, 10, 1, int 16rD49B4BFF);
-		# Kite shield on right
-		px(b, x, y, s, 11, 8, 4, 6, int 16r9AA8B8FF);
-		px(b, x, y, s, 12, 9, 2, 4, int 16r384658FF);
-		px(b, x, y, s, 12, 10, 2, 1, int 16rE8C060FF);
-	"Wayfarer" or "wayfarer" =>
-		# Emerald pointed ranger hood + glowing eyes + scarf + silver dagger
-		px(b, x, y, s, 6, 1, 4, 2, int 16r225838FF);
-		px(b, x, y, s, 4, 2, 8, 7, int 16r2C6E46FF);
-		px(b, x, y, s, 5, 2, 2, 4, int 16r48A068FF);
-		px(b, x, y, s, 5, 4, 6, 4, int 16r141816FF);
-		px(b, x, y, s, 6, 5, 1, 1, int 16r88F098FF);
-		px(b, x, y, s, 9, 5, 1, 1, int 16r88F098FF);
-		# Leather scarf & cloak
-		px(b, x, y, s, 4, 8, 8, 2, int 16r8C5A34FF);
-		px(b, x, y, s, 2, 10, 12, 5, int 16r224E34FF);
-		px(b, x, y, s, 5, 10, 2, 5, int 16r6E4428FF);
-		px(b, x, y, s, 10, 8, 2, 4, int 16rA67042FF);
-		# Silver dagger rising at right shoulder
-		px(b, x, y, s, 13, 3, 1, 7, int 16rDCE6F0FF);
-		px(b, x, y, s, 12, 9, 3, 1, int 16rE8C060FF);
-		px(b, x, y, s, 13, 10, 1, 3, int 16r5C3820FF);
-	"Arcwright" or "arcwright" =>
-		# Peaked pyromancer cowl + brow coal + glowing eyes + rising flames
-		px(b, x, y, s, 7, 0, 2, 2, int 16r5C1E18FF);
-		px(b, x, y, s, 5, 2, 6, 2, int 16r7A261CFF);
-		px(b, x, y, s, 4, 4, 8, 5, int 16r3A1816FF);
-		px(b, x, y, s, 7, 3, 2, 2, int 16rFFAE30FF);
-		px(b, x, y, s, 5, 5, 6, 3, int 16r1A0E0CFF);
-		px(b, x, y, s, 6, 6, 1, 1, int 16rFF9020FF);
-		px(b, x, y, s, 9, 6, 1, 1, int 16rFF9020FF);
-		# High crimson-gold mantle
-		px(b, x, y, s, 2, 9, 12, 6, int 16r6E2018FF);
-		px(b, x, y, s, 4, 9, 8, 1, int 16rF09030FF);
-		px(b, x, y, s, 7, 10, 2, 5, int 16rE8A038FF);
-		# Floating flame wisps on left & right
-		px(b, x, y, s, 1, 6, 2, 3, int 16rF05818FF);
-		px(b, x, y, s, 1, 5, 1, 2, int 16rFFD850FF);
-		px(b, x, y, s, 13, 5, 2, 4, int 16rF05818FF);
-		px(b, x, y, s, 14, 4, 1, 2, int 16rFFE060FF);
-	"Cantor" or "cantor" =>
-		# Tall violet mitre + pale half-mask + glowing violet eyes
-		px(b, x, y, s, 6, 0, 4, 2, int 16r542A78FF);
-		px(b, x, y, s, 5, 2, 6, 2, int 16r6C3898FF);
-		px(b, x, y, s, 5, 3, 6, 1, int 16rE8C060FF);
-		px(b, x, y, s, 4, 4, 8, 5, int 16r3C1E58FF);
-		px(b, x, y, s, 5, 5, 6, 3, int 16rE6DECFFF);
-		px(b, x, y, s, 6, 6, 1, 1, int 16rB860FFFF);
-		px(b, x, y, s, 9, 6, 1, 1, int 16rB860FFFF);
-		# Ceremonial stole & robes
-		px(b, x, y, s, 2, 9, 11, 6, int 16r462266FF);
-		px(b, x, y, s, 5, 9, 1, 6, int 16rE8C060FF);
-		px(b, x, y, s, 9, 9, 1, 6, int 16rE8C060FF);
-		# Carried brass horn + dread resonance aura
-		px(b, x, y, s, 12, 6, 3, 4, int 16rE8B848FF);
-		px(b, x, y, s, 13, 5, 1, 1, int 16rF8D878FF);
-		px(b, x, y, s, 11, 9, 4, 1, int 16rC89030FF);
-		px(b, x, y, s, 13, 7, 1, 2, int 16r2A123CFF);
-		px(b, x, y, s, 12, 4, 3, 1, int 16rB072F0FF);
-	"Mender" or "mender" =>
-		# Ivory hood + gold brow band + warm face + emerald eyes
-		px(b, x, y, s, 7, 0, 2, 1, int 16rE6DFC8FF);
-		px(b, x, y, s, 5, 1, 6, 2, int 16rE6DFC8FF);
-		px(b, x, y, s, 4, 3, 8, 6, int 16rE6DFC8FF);
-		px(b, x, y, s, 4, 3, 2, 6, int 16rA9B894FF);
-		px(b, x, y, s, 5, 3, 6, 1, int 16rE8C060FF);
-		px(b, x, y, s, 5, 4, 6, 4, int 16rC98F66FF);
-		px(b, x, y, s, 6, 6, 1, 1, int 16r35D2A0FF);
-		px(b, x, y, s, 9, 6, 1, 1, int 16r35D2A0FF);
-		# Pale robe & emerald stole, satchel strap across
-		px(b, x, y, s, 2, 9, 12, 6, int 16rD9DCD0FF);
-		px(b, x, y, s, 3, 10, 2, 1, int 16r8C5A34FF);
-		px(b, x, y, s, 5, 12, 2, 1, int 16r8C5A34FF);
-		px(b, x, y, s, 7, 9, 2, 6, int 16r17754CFF);
-		px(b, x, y, s, 7, 10, 2, 1, int 16rE8C060FF);
-		# Salve jar at right, green glow inside
-		px(b, x, y, s, 12, 8, 3, 1, int 16r6E4428FF);
-		px(b, x, y, s, 12, 9, 3, 4, int 16r9FD0BEFF);
-		px(b, x, y, s, 13, 10, 1, 2, int 16r35D2A0FF);
-		# Gold spark of grace at left
-		px(b, x, y, s, 2, 4, 1, 3, int 16rE8C060FF);
-		px(b, x, y, s, 1, 5, 3, 1, int 16rE8C060FF);
-	* =>
-		px(b, x, y, s, 5, 3, 6, 5, int 16rC0A080FF);
-		px(b, x, y, s, 3, 9, 10, 6, int 16r5A4A3AFF);
-	}
-	# Class-colored frame border
-	d9->rect(b, x, y, sz, 1, ac);
-	d9->rect(b, x, y + sz - 1, sz, 1, ac);
-	d9->rect(b, x, y, 1, sz, ac);
-	d9->rect(b, x + sz - 1, y, 1, sz, ac);
 }
 
 drawStripBar(b: ref d9->Batch, r: Rect, cur, maxv, col: int)

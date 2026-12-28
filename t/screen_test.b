@@ -101,15 +101,14 @@ init(nil: ref Draw->Context, nil: list of string)
 	t.assert(len draw9->bytes(b) > 0, "party draws");
 
 	# The Mender has her own portrait, not the blank default:
-	# her ivory hood colour must reach the draw stream.
+	# a colour of her face must reach the draw stream.
 	mdparty := array[1] of ref PartyMember;
 	mdparty[0] = ref PartyMember(rules->newcharacter("Sella", "mender",
 		Rules->Stats(14, 16, 28, 20, 18), "mend"), "mend" :: nil);
 	b = draw9->new(1024, 600);
 	screen->drawParty(b, screen->partyLayout(1024, 600, 1), mdparty, 0, cat);
 	mb := draw9->bytes(b);
-	t.assert(hascolor(mb, 255, 200, 223, 230), "mender portrait hood drawn");
-	t.assert(hascolor(mb, 255, 160, 210, 53), "mender portrait salve glow drawn");
+	t.assert(hascolor(mb, 225, 237, 141, 255), "the mender's face is drawn");
 
 	# Bars sit with the member details, not pinned to the
 	# bottom of the panel with a dead gap under the gear.
@@ -325,11 +324,11 @@ init(nil: ref Draw->Context, nil: list of string)
 		stock := array[1] of ref Rules->Item;
 		stock[0] = data->finditem(cat, "salve");
 		screen->drawTown(b, twn, stock, nil, ("salve", 2) :: nil, 40, 0, 0, 0,
-			"choose");
+			"choose", "smith", "Hedda", "Which one?");
 		t.assert(len draw9->bytes(b) > 0, "town draws");
 		b = draw9->new(1024, 600);
 		screen->drawTown(b, twn, stock, nil, ("salve", 2) :: nil, 40, 0, 0, 1,
-			"sell");
+			"sell", "smith", "Hedda", "Which one?");
 		t.assert(len draw9->bytes(b) > 0, "town draws its sell list");
 		# The rows are the list given, not the whole catalog.
 		first: ref Rules->Item;
@@ -343,11 +342,11 @@ init(nil: ref Draw->Context, nil: list of string)
 		# A sold-out row says so; one with stock says how much is left.
 		lefts := array[] of {0, 3};
 		b = draw9->new(1024, 600);
-		screen->drawTown(b, twn, two, lefts, nil, 40, 0, 0, 0, "");
+		screen->drawTown(b, twn, two, lefts, nil, 40, 0, 0, 0, "", "smith", "Hedda", "Which one?");
 		t.assert(drew(draw9->bytes(b), "SOLD OUT  x0"), "a sold-out row says so");
 		t.assert(drew(draw9->bytes(b), "3 LEFT  x0"), "a row with stock says how many are left");
 		b = draw9->new(1024, 600);
-		screen->drawTown(b, twn, two, nil, nil, 40, 0, 0, 0, "");
+		screen->drawTown(b, twn, two, nil, nil, 40, 0, 0, 0, "", "smith", "Hedda", "Which one?");
 		by := draw9->bytes(b);
 		t.assert(drew(by, two[0].name) && two[1] != nil && drew(by, two[1].name),
 			"a shop's rows show the items it sells, one a row");
@@ -380,7 +379,7 @@ init(nil: ref Draw->Context, nil: list of string)
 	seen := 0;
 	for(pg := 0; pg < 3; pg++){
 		b = draw9->new(1024, 600);
-		screen->drawTown(b, tl12, many, nil, nil, 40, sel, 0, 0, "");
+		screen->drawTown(b, tl12, many, nil, nil, 40, sel, 0, 0, "", "smith", "Hedda", "Which one?");
 		pby := draw9->bytes(b);
 		for(k := sel; k < sel + Screen->TOWNROWS-1 && k < len many; k++){
 			r := tl12.rows[k - sel];
@@ -398,7 +397,7 @@ init(nil: ref Draw->Context, nil: list of string)
 	t.asserteq(sel, 0, "the last page's MORE goes back to the first");
 	b = draw9->new(1024, 600);
 	screen->drawTown(b, tl12, array[1] of { * => data->finditem(cat, "shod-boots") },
-		nil, nil, 40, 0, 0, 0, "");
+		nil, nil, 40, 0, 0, 0, "", "smith", "Hedda", "Which one?");
 	t.assert(drew(draw9->bytes(b), "boots   DEFENCE 2   PHYSICAL +2") &&
 		drew(draw9->bytes(b), "NEEDS  physical 36"), "a shop says what a thing worn gives");
 

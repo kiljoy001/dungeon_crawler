@@ -59,6 +59,14 @@ Game: module
 	leaveinterior:	fn(g: ref State): string;
 	enterpens:	fn(g: ref State): string;
 	ismaze:	fn(f: ref Explore->Floor): int;
+	# The town board's work: what it offers now, taking one (its name
+	# from the caller, who has the words), what is here on this floor,
+	# finding it, and being paid at the board for all that is done.
+	offers:	fn(g: ref State): list of ref Save->Quest;
+	takequest:	fn(g: ref State, q: ref Save->Quest);
+	questhere:	fn(g: ref State): list of ref Save->Quest;
+	questfound:	fn(g: ref State, index: int): ref Save->Quest;
+	payquests:	fn(g: ref State): list of (ref Save->Quest, string);
 	mazemap:	fn(w, h, depth, seed: int): string;
 	pensfloor:	fn(cat: ref Data->Catalog, outer: ref Explore->Floor): ref Explore->Floor;
 	dungeonfloor:	fn(cat: ref Data->Catalog, id: string, trailseed, plv, ow, oh: int): ref Explore->Floor;

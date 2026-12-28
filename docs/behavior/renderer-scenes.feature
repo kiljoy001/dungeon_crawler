@@ -58,6 +58,18 @@ Feature: The renderer shows the right place, from the right seat
     # proves: Online_Resume/scripts/test_webgpu_modules.mjs :: walk-cycle: patrols move at walking speed, not a sprint
     # proves: Online_Resume/scripts/test_webgpu_modules.mjs :: webgpu3d: patrols walk at a constant speed and never collapse to bind pose
 
+  Scenario: Walkers make way for the party
+    Given someone walking a street the party is in
+    When the two meet
+    Then they move over to one side, pass with room between, and go back to their line
+    # proves: Online_Resume/scripts/test_webgpu_modules.mjs :: town: a walker and the party do not go through each other
+
+  Scenario: A door in town is a door
+    Given the town's houses, shops and inn
+    When they are drawn
+    Then only a door the party can go in at is drawn as one, lit, painted, and broader than the windows beside it
+    # proves: Online_Resume/scripts/test_webgpu_modules.mjs :: town: only a door that opens is drawn as a door
+
   Scenario: Walking feet plant, lift, and stay in their own lane
     Given a person or creature model walking on screen
     When each step lands
@@ -206,7 +218,7 @@ Feature: The renderer shows the right place, from the right seat
     Given a town the game generated
     When the town is built for the screen
     Then each block of houses is split into houses of one to three cells, and every house cell belongs to one
-    And each house has its own kind, its height of one, two or three storeys, its roof, hipped, ridged or steep, its tint and its shutters, and some a chimney or a door of their own
+    And each house has its own kind, its height of one, two or three storeys, its roof, hipped, ridged or steep, its tint and its shutters, and some a chimney
     And a house with a shop's, the inn's or the gate's door on it stands two storeys at least
     And next-door houses mostly differ, and where one stands over another its side wall rises above the lower roof
     # proves: Online_Resume/scripts/test_webgpu_modules.mjs :: town: its blocks are many houses, and no two neighbours need look alike
@@ -243,3 +255,14 @@ Feature: The renderer shows the right place, from the right seat
     And the pens' walls are a veined skin over the old alloy, with the grates of empty pens and vats lit from within
     And the vats' amber lights the pens and the fights in them, each lamp by its wall, and no torch burns there
     # proves: Online_Resume/scripts/test_webgpu_modules.mjs :: scene-mesh: the lower pens are skin over alloy, lit by their vats, behind a sealed door
+
+  Scenario: A hero strikes with what they hold, and the blow lands when the swing does
+    Given a battle whose heroes each have a weapon equipped
+    When one of them attacks
+    Then the weapon is in their hand, of its own shape, and stays in it unless it is thrown
+    And they step out whole toward the one they strike, draw back, and swing, thrust, shoot or cast as the weapon asks
+    And the effect, the number and the shake come when the swing arrives and not before
+    And a hero a monster strikes shows what it cost them, and flinches
+    # proves: Online_Resume/scripts/test_webgpu_modules.mjs :: attacks: a hero's limbs keep their length and the blow goes forward as it lands
+    # proves: Online_Resume/scripts/test_webgpu_modules.mjs :: attacks: who steps out to strike goes whole, and the blow waits for the swing
+    # proves: Online_Resume/scripts/test_webgpu_modules.mjs :: attacks: a hero holds what they have equipped

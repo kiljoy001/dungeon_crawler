@@ -77,4 +77,5 @@ Ui: module
 			ev: ref Input->Event): ref Action;
 	# The context verb, banner and hint for the party's cell.
 	contextInfo:	fn(w: ref Explore->Walk): (string, string, string);
+	guide:	fn(w: ref Explore->Walk): (string, string);
 };

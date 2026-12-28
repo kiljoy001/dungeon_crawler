@@ -13,6 +13,9 @@ include "game.m";
 
 include "draw9.m";
 
+include "icons.m";
+	icons: Icons;
+
 include "battleui.m";
 	bui: BattleUI;
 	Layout: import bui;
@@ -45,6 +48,7 @@ init(nil: ref Draw->Context, nil: list of string)
 	rules = load Rules Rules->PATH;
 	rng = load Rng Rng->PATH;
 	draw9 = load Draw9 Draw9->PATH;
+	icons = load Icons Icons->PATH;
 	if(testing == nil || bui == nil || game == nil || battle == nil ||
 		flow == nil || data == nil || rules == nil || rng == nil ||
 		draw9 == nil){
@@ -242,14 +246,47 @@ init(nil: ref Draw->Context, nil: list of string)
 	t.asserteq(flow->modeof(g.flow), Flow->TARGET, "switched to target mode");
 
 	# The Mender's portrait shows in the battle party card, not
-	# the blank default: her ivory hood reaches the draw stream.
+	# the blank default: her face reaches the draw stream.
 	g = mkstate("mender", "mend");
 	l = bui->layout(1024, 600, g.battle);
 	b = draw9->new(1024, 600);
 	bui->draw(b, l, g, 0);
 	bb := draw9->bytes(b);
-	t.assert(hascolor(bb, 255, 200, 223, 230), "mender battle portrait hood");
-	t.assert(hascolor(bb, 255, 160, 210, 53), "mender battle salve glow");
+	t.assert(hascolor(bb, 16, 23, 39, 255), "the mender's face in battle");
+	n0 := len bb;
+	draw9->reset(b);
+	bui->draw(b, l, g, 0);
+	t.assert(len draw9->bytes(b) < n0 - 32*32*4, "a face is sent to the draw server once");
+
+	# What is on a hero is an icon by the bars; the same icon, large, is in
+	# the upper left box for the monster selected, and for none that is not.
+	(gl, ink) := icons->glyph(ref Rules->Applied("poison", Rules->DOT, -1, 0, 2, 4));
+	t.assert(len gl == 12 && len gl[0] == 12, "an icon is drawn");
+	(wgl, wink) := icons->glyph(ref Rules->Applied("no-such", Rules->WARD, -1, 0, 2, 4));
+	t.assert(wgl != nil && wink != ink, "one with no icon of its own has its kind's");
+	pr := (ink >> 24) & 255;
+	pg := (ink >> 16) & 255;
+	pb := (ink >> 8) & 255;
+	ill := g.battle.units[0].c;
+	sick := g.battle.units[1].c;
+	b = draw9->new(1024, 600);
+	bui->draw(b, l, g, 0);
+	t.assert(!hascolor(draw9->bytes(b), 255, pb, pg, pr), "no icon with nothing the matter");
+	ill.effects = ref Rules->Applied("poison", Rules->DOT, -1, 0, 2, 4) :: nil;
+	b = draw9->new(1024, 600);
+	bui->draw(b, l, g, 0);
+	t.assert(hascolor(draw9->bytes(b), 255, pb, pg, pr), "a poisoned hero has the icon");
+	sick.effects = ill.effects;
+	ill.effects = nil;
+	b = draw9->new(1024, 600);
+	bui->draw(b, l, g, 0);
+	t.assert(!hascolor(draw9->bytes(b), 255, pb, pg, pr), "a monster's ills are not told until it is selected");
+	bui->tap(l, g, l.commands[0].x + 2, l.commands[0].y + 2);
+	b = draw9->new(1024, 600);
+	bui->draw(b, l, g, 0);
+	t.assert(hascolor(draw9->bytes(b), 255, pb, pg, pr), "and then they are, by the same icon");
+	bui->tap(l, g, l.commands[0].x + 2, l.commands[0].y + 2);
+	sick.effects = nil;
 
 	# Four enemies share the stage: each name keeps to its own plate.
 	(pn, ps) := bui->plate("Grout Rat", 120);

@@ -282,6 +282,20 @@ encode(r: ref Run): string
 		tab.entries = appendentry(tab.entries, e);
 	}
 
+	for(qul := r.quests; qul != nil; qul = tl qul){
+		q := hd qul;
+		e := newentry();
+		put(e, "kind", "quest");
+		put(e, "id", string q.seed);
+		put(e, "qkind", string q.kind);
+		put(e, "depth", string q.depth);
+		put(e, "gold", string q.gold);
+		put(e, "state", string q.state);
+		put(e, "trail", string q.trail);
+		put(e, "name", q.name);
+		tab.entries = appendentry(tab.entries, e);
+	}
+
 	for(fl := r.floors; fl != nil; fl = tl fl){
 		f := hd fl;
 		e := newentry();
@@ -531,6 +545,24 @@ decode(text: string): (ref Run, string)
 			return (nil, "save: bad sold count");
 		sold = (vtab->get(e, "id"), sn) :: sold;
 	}
+	# Saves before the board gave work have no quest entries.
+	back: list of ref Quest;
+	for(l = tab.entries; l != nil; l = tl l){
+		e := hd l;
+		if(vtab->get(e, "kind") != "quest")
+			continue;
+		q := ref Quest(atoi(vtab->get(e, "qkind")), atoi(vtab->get(e, "id")),
+			atoi(vtab->get(e, "depth")), atoi(vtab->get(e, "gold")),
+			atoi(vtab->get(e, "state")), atoi(vtab->get(e, "trail")),
+			vtab->get(e, "name"));
+		if(q.kind < QHUNT || q.kind > QFIND || q.state < QTAKEN || q.state > QPAID ||
+			q.depth < 1 || q.gold < 0 || q.name == "")
+			return (nil, "save: bad quest");
+		back = q :: back;
+	}
+	quests: list of ref Quest;
+	for(; back != nil; back = tl back)
+		quests = hd back :: quests;
 	floor := vtab->get(meta, "floor");
 	if(floor == "")
 		return (nil, "save: no current floor");
@@ -557,7 +589,7 @@ decode(text: string): (ref Run, string)
 		atoi(vtab->get(meta, "complete")),
 		trailseed, trailmode,
 		big vtab->get(meta, "playtime"),
-		party, bag, floors, loot, rumors, sold), nil);
+		party, bag, floors, loot, rumors, sold, quests), nil);
 }
 
 # ---- files --------------------------------------------------------

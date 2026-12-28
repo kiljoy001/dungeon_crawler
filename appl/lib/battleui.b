@@ -4,9 +4,12 @@ include "game.m";
 
 include "creature.m";
 
+include "icons.m";
+
 include "battleui.m";
 
 d9: Draw9;
+icons: Icons;
 creaturemod: Creature;
 flowmod: Flow;
 datamod: Data;
@@ -22,7 +25,6 @@ ACCENT:	con int 16rD49B4BFF;
 BORDER:	con int 16r524436FF;
 CARD2:	con int 16r2D251EFF;
 GOLD:	con int 16rF5D28BFF;
-WARDCOL:	con int 16r7FD0F0FF;
 SHADOW:	con int 16r060504FF;
 HILITE:	con int 16r6E5B48FF;
 HPCOL:	con int 16rC43A3AFF;
@@ -35,6 +37,7 @@ inits()
 {
 	if(d9 == nil)
 		d9 = load Draw9 Draw9->PATH;
+		icons = load Icons Icons->PATH;
 	if(flowmod == nil)
 		flowmod = load Flow Flow->PATH;
 	if(datamod == nil)
@@ -437,142 +440,66 @@ px(b: ref d9->Batch, ox, oy, s, x, y, w, h, col: int)
 	d9->rect(b, ox + x*s, oy + y*s, w*s, h*s, col);
 }
 
-drawPortrait(b: ref d9->Batch, x, y, s: int, calling: string)
+# What is on a fighter: what helps first, then what harms.
+ailments(c: ref Rules->Character): list of ref Rules->Applied
 {
-	sz := 16 * s;
-	ac := classColor(calling);
-	bg := int 16r141114FF;
-	case calling {
-	"Warden" or "warden" =>		bg = int 16r19202AFF;
-	"Wayfarer" or "wayfarer" =>	bg = int 16r112218FF;
-	"Arcwright" or "arcwright" => bg = int 16r28130CFF;
-	"Cantor" or "cantor" =>	bg = int 16r1E122AFF;
-	"Mender" or "mender" =>		bg = int 16r0C201AFF;
-	}
-	d9->rect(b, x + 1, y + 1, sz, sz, SHADOW);
-	d9->rect(b, x, y, sz, sz, bg);
-	case calling {
-	"Warden" or "warden" =>
-		px(b, x, y, s, 6, 1, 4, 2, int 16rC83832FF);
-		px(b, x, y, s, 7, 0, 2, 1, int 16rE85848FF);
-		px(b, x, y, s, 4, 3, 8, 6, int 16r707E8EFF);
-		px(b, x, y, s, 5, 3, 2, 5, int 16rA8B8C8FF);
-		px(b, x, y, s, 4, 5, 8, 2, int 16r141820FF);
-		px(b, x, y, s, 7, 5, 2, 4, int 16r141820FF);
-		px(b, x, y, s, 5, 5, 2, 1, int 16rF5C850FF);
-		px(b, x, y, s, 9, 5, 2, 1, int 16rF5C850FF);
-		px(b, x, y, s, 2, 9, 12, 6, int 16r485260FF);
-		px(b, x, y, s, 2, 9, 3, 3, int 16r8A9AAAFF);
-		px(b, x, y, s, 11, 9, 3, 3, int 16r8A9AAAFF);
-		px(b, x, y, s, 3, 10, 10, 1, int 16rD49B4BFF);
-		px(b, x, y, s, 11, 8, 4, 6, int 16r9AA8B8FF);
-		px(b, x, y, s, 12, 9, 2, 4, int 16r384658FF);
-		px(b, x, y, s, 12, 10, 2, 1, int 16rE8C060FF);
-	"Wayfarer" or "wayfarer" =>
-		px(b, x, y, s, 6, 1, 4, 2, int 16r225838FF);
-		px(b, x, y, s, 4, 2, 8, 7, int 16r2C6E46FF);
-		px(b, x, y, s, 5, 2, 2, 4, int 16r48A068FF);
-		px(b, x, y, s, 5, 4, 6, 4, int 16r141816FF);
-		px(b, x, y, s, 6, 5, 1, 1, int 16r88F098FF);
-		px(b, x, y, s, 9, 5, 1, 1, int 16r88F098FF);
-		px(b, x, y, s, 4, 8, 8, 2, int 16r8C5A34FF);
-		px(b, x, y, s, 2, 10, 12, 5, int 16r224E34FF);
-		px(b, x, y, s, 5, 10, 2, 5, int 16r6E4428FF);
-		px(b, x, y, s, 10, 8, 2, 4, int 16rA67042FF);
-		px(b, x, y, s, 13, 3, 1, 7, int 16rDCE6F0FF);
-		px(b, x, y, s, 12, 9, 3, 1, int 16rE8C060FF);
-		px(b, x, y, s, 13, 10, 1, 3, int 16r5C3820FF);
-	"Arcwright" or "arcwright" =>
-		px(b, x, y, s, 7, 0, 2, 2, int 16r5C1E18FF);
-		px(b, x, y, s, 5, 2, 6, 2, int 16r7A261CFF);
-		px(b, x, y, s, 4, 4, 8, 5, int 16r3A1816FF);
-		px(b, x, y, s, 7, 3, 2, 2, int 16rFFAE30FF);
-		px(b, x, y, s, 5, 5, 6, 3, int 16r1A0E0CFF);
-		px(b, x, y, s, 6, 6, 1, 1, int 16rFF9020FF);
-		px(b, x, y, s, 9, 6, 1, 1, int 16rFF9020FF);
-		px(b, x, y, s, 2, 9, 12, 6, int 16r6E2018FF);
-		px(b, x, y, s, 4, 9, 8, 1, int 16rF09030FF);
-		px(b, x, y, s, 7, 10, 2, 5, int 16rE8A038FF);
-		px(b, x, y, s, 1, 6, 2, 3, int 16rF05818FF);
-		px(b, x, y, s, 1, 5, 1, 2, int 16rFFD850FF);
-		px(b, x, y, s, 13, 5, 2, 4, int 16rF05818FF);
-		px(b, x, y, s, 14, 4, 1, 2, int 16rFFE060FF);
-	"Cantor" or "cantor" =>
-		px(b, x, y, s, 6, 0, 4, 2, int 16r542A78FF);
-		px(b, x, y, s, 5, 2, 6, 2, int 16r6C3898FF);
-		px(b, x, y, s, 5, 3, 6, 1, int 16rE8C060FF);
-		px(b, x, y, s, 4, 4, 8, 5, int 16r3C1E58FF);
-		px(b, x, y, s, 5, 5, 6, 3, int 16rE6DECFFF);
-		px(b, x, y, s, 6, 6, 1, 1, int 16rB860FFFF);
-		px(b, x, y, s, 9, 6, 1, 1, int 16rB860FFFF);
-		px(b, x, y, s, 2, 9, 11, 6, int 16r462266FF);
-		px(b, x, y, s, 5, 9, 1, 6, int 16rE8C060FF);
-		px(b, x, y, s, 9, 9, 1, 6, int 16rE8C060FF);
-		px(b, x, y, s, 12, 6, 3, 4, int 16rE8B848FF);
-		px(b, x, y, s, 13, 5, 1, 1, int 16rF8D878FF);
-		px(b, x, y, s, 11, 9, 4, 1, int 16rC89030FF);
-		px(b, x, y, s, 13, 7, 1, 2, int 16r2A123CFF);
-		px(b, x, y, s, 12, 4, 3, 1, int 16rB072F0FF);
-	"Mender" or "mender" =>
-		# Ivory hood + gold brow band + warm face + emerald eyes
-		px(b, x, y, s, 7, 0, 2, 1, int 16rE6DFC8FF);
-		px(b, x, y, s, 5, 1, 6, 2, int 16rE6DFC8FF);
-		px(b, x, y, s, 4, 3, 8, 6, int 16rE6DFC8FF);
-		px(b, x, y, s, 4, 3, 2, 6, int 16rA9B894FF);
-		px(b, x, y, s, 5, 3, 6, 1, int 16rE8C060FF);
-		px(b, x, y, s, 5, 4, 6, 4, int 16rC98F66FF);
-		px(b, x, y, s, 6, 6, 1, 1, int 16r35D2A0FF);
-		px(b, x, y, s, 9, 6, 1, 1, int 16r35D2A0FF);
-		# Pale robe & emerald stole, satchel strap across
-		px(b, x, y, s, 2, 9, 12, 6, int 16rD9DCD0FF);
-		px(b, x, y, s, 3, 10, 2, 1, int 16r8C5A34FF);
-		px(b, x, y, s, 5, 12, 2, 1, int 16r8C5A34FF);
-		px(b, x, y, s, 7, 9, 2, 6, int 16r17754CFF);
-		px(b, x, y, s, 7, 10, 2, 1, int 16rE8C060FF);
-		# Salve jar at right, green glow inside
-		px(b, x, y, s, 12, 8, 3, 1, int 16r6E4428FF);
-		px(b, x, y, s, 12, 9, 3, 4, int 16r9FD0BEFF);
-		px(b, x, y, s, 13, 10, 1, 2, int 16r35D2A0FF);
-		# Gold spark of grace at left
-		px(b, x, y, s, 2, 4, 1, 3, int 16rE8C060FF);
-		px(b, x, y, s, 1, 5, 3, 1, int 16rE8C060FF);
-	* =>
-		px(b, x, y, s, 5, 3, 6, 5, int 16rC0A080FF);
-		px(b, x, y, s, 3, 9, 10, 6, int 16r5A4A3AFF);
-	}
-	d9->rect(b, x, y, sz, 1, ac);
-	d9->rect(b, x, y + sz - 1, sz, 1, ac);
-	d9->rect(b, x, y, 1, sz, ac);
-	d9->rect(b, x + sz - 1, y, 1, sz, ac);
+	out: list of ref Rules->Applied;
+	for(help := 0; help <= 1; help++)
+		for(l := c.effects; l != nil; l = tl l)
+			if(((hd l).kind == Rules->WARD) == help)
+				out = hd l :: out;
+	return out;
 }
 
-# What is on a hero and for how many turns more, from x0 to as near x1 as
-# there is room for: a ward first, in a colour of its own.
-drawAilments(b: ref Draw9->Batch, cat: ref Data->Catalog, c: ref Rules->Character,
-	x0, x1, y: int)
+# A hero's, small, ending at x1: each icon with the turns it has left, or the
+# icons alone where that is all there is room for.  Its width.
+drawAilments(b: ref Draw9->Batch, c: ref Rules->Character, x1, y, room: int): int
 {
-	for(help := 1; help >= 0; help--)
-		for(l := c.effects; l != nil; l = tl l){
-			a := hd l;
-			if((a.kind == Rules->WARD) != help)
-				continue;
-			name := a.id;
-			e := datamod->findeffect(cat, a.id);
-			if(e != nil)
-				name = e.name;
-			tag := name + " " + string a.turns;
-			size := 2;
-			if(x0 + d9->textwidth(tag, 2) > x1)
-				size = 1;
-			w := d9->textwidth(tag, size);
-			if(x0 + w > x1)
-				return;
-			col := WARDCOL;
-			if(!help)
-				col = ACCENT;
-			d9->text(b, x0, y - (size - 1), size, col, tag);
-			x0 += w + 8;
-		}
+	l := ailments(c);
+	n := len l;
+	if(n == 0)
+		return 0;
+	step := Icons->SMALL + 9;
+	if(n * step > room)
+		step = Icons->SMALL + 1;
+	while(n * step > room)
+		n--;
+	x := x1 - n * step;
+	for(i := 0; i < n; i++){
+		icons->status(b, x, y, 1, hd l);
+		if(step > Icons->SMALL + 1)
+			d9->text(b, x + Icons->SMALL + 2, y + 4, 1, FG, string (hd l).turns);
+		x += step;
+		l = tl l;
+	}
+	return n * step + 6;
+}
+
+# The selected monster's, large along the foot of the box at the upper left,
+# with their names: the same icons the heroes have.
+drawMarks(b: ref Draw9->Batch, cat: ref Data->Catalog, c: ref Rules->Character, r: Rect)
+{
+	l := ailments(c);
+	if(l == nil)
+		return;
+	side := 2 * Icons->SMALL;
+	each := (r.w - 16) / ((r.w - 16) / 60);
+	x := r.x + 10;
+	y := r.y + r.h - side - 20;
+	d9->rect(b, r.x + 8, y - 8, r.w - 16, 1, BORDER);
+	for(; l != nil && x + side + 14 <= r.x + r.w; l = tl l){
+		a := hd l;
+		icons->status(b, x, y, 2, a);
+		d9->text(b, x + side + 4, y + 7, 2, FG, string a.turns);
+		name := a.id;
+		e := datamod->findeffect(cat, a.id);
+		if(e != nil)
+			name = e.name;
+		if(len name > each / 6 - 1)
+			name = name[0:each / 6 - 1];
+		d9->text(b, x, y + side + 4, 1, DIM, name);
+		x += each;
+	}
 }
 
 drawcommon(b: ref Draw9->Batch, l: ref Layout, g: ref Game->State, ms, use3d: int)
@@ -583,7 +510,8 @@ drawcommon(b: ref Draw9->Batch, l: ref Layout, g: ref Game->State, ms, use3d: in
 	st := g.battle;
 	f := g.flow;
 	d9->rect(b, 0, 0, l.w, l.h, BG);
-	drawHeader(b, l.w, "BATTLE  -  ROUND " + string st.round);
+	round := "ROUND " + string st.round;
+	drawHeader(b, l.w, round);
 	drawPanel(b, l.enemy);
 	drawPanel(b, l.party);
 	d9->text(b, l.party.x + 10, l.party.y + 6, 1, DIM, "PARTY");
@@ -612,7 +540,7 @@ drawcommon(b: ref Draw9->Batch, l: ref Layout, g: ref Game->State, ms, use3d: in
 		else
 			tlabel = "TURN: ENEMY";
 		tw := d9->textwidth(tlabel, 1) + 18;
-		tx0 := 112;
+		tx0 := 38 + d9->textwidth(round, 2);
 		if(tx0 + tw < l.w / 2 - 8){
 			d9->rect(b, tx0, 8, tw, 22, int 16r423012FF);
 			d9->rect(b, tx0, 8, tw, 1, GOLD);
@@ -668,7 +596,7 @@ drawcommon(b: ref Draw9->Batch, l: ref Layout, g: ref Game->State, ms, use3d: in
 				d9->rect(b, r.x + r.w + 4, r.y - 3, 1, r.h + 4, GOLD);
 				col = GOLD;
 			}
-			drawPortrait(b, r.x + 2, r.y + 2, 2, u.c.calling);
+			icons->portrait(b, r.x + 2, r.y + 2, 32, u.c.calling);
 			tx := r.x + 40;
 			bw := r.w - 48;
 			if(bw < 24) bw = 24;
@@ -680,8 +608,7 @@ drawcommon(b: ref Draw9->Batch, l: ref Layout, g: ref Game->State, ms, use3d: in
 			hv := string u.c.hp + "/" + string mhp;
 			vw := d9->textwidth(hv, 1);
 			d9->text(b, r.x + r.w - vw, r.y + 1, 1, DIM, hv);
-			drawAilments(b, g.cat, u.c, tx + d9->textwidth(nm, 2) + 8,
-				r.x + r.w - vw - 8, r.y + 1);
+			bw -= drawAilments(b, u.c, r.x + r.w - 2, r.y + 20, bw - 40);
 			drawBar(b, rect(tx, r.y+18, bw, 6), u.c.hp,
 				mhp, HPCOL);
 			drawBar(b, rect(tx, r.y+26, bw, 4), u.c.magic,
@@ -699,6 +626,9 @@ drawcommon(b: ref Draw9->Batch, l: ref Layout, g: ref Game->State, ms, use3d: in
 		st.units[actIdx].side == Battle->PARTY)
 		who = st.units[actIdx].c.name;
 	drawMessage(b, l.enemy, f, mode, who);
+	if(mode == Flow->TARGET && f.target >= 0 && f.target < len st.units &&
+		st.units[f.target].side == Battle->ENEMY)
+		drawMarks(b, g.cat, st.units[f.target].c, l.enemy);
 
 	# Large Phantasy Star-style enemies centered on the right-hand battle stage.
 	for(i = 0; i < len st.units; i++){

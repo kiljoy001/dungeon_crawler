@@ -23,6 +23,9 @@ include "input.m";
 include "ui.m";
 
 include "screen.m";
+include "icons.m";
+	icons: Icons;
+include "keepers.m";
 
 include "battleui.m";
 
@@ -38,7 +41,9 @@ Vaultfall: module {
 	createTest: fn(): ref Game->State;
 	sceneRow: fn(w: ref Explore->Walk, y: int): string;
 	sceneText: fn(g: ref Game->State, w: ref Explore->Walk): string;
+	offersTest:	fn(g: ref Game->State, yes: int): int;
 	stepTest: fn(g: ref Game->State, step: ref Explore->Step): string;
+	lookTest: fn(g: ref Game->State): string;
 	messageTest: fn(g: ref Game->State, step: ref Explore->Step): string;
 	partyTechTest: fn(g: ref Game->State, w, h, caster, k, target: int): string;
 	shopTest: fn(g: ref Game->State, trade: string, w, h: int, taps: list of string): string;
@@ -88,6 +93,9 @@ fxenemies: int;
 fxdmg: int;
 fxparty: int;
 fxstruck: int;	# the monsters the turn reached, by place, a bit each
+fxfell: int;	# those of them it beat, a bit each
+fxhurts: string;	# what each place on the stage lost, with commas between
+fxheroes: string;	# and what a foe's turn cost each hero still standing
 fxaim: int;	# the place of the one it was aimed at, or -1
 turnat: int;	# when the next foe takes its turn, by animms
 heldrow, heldranks: string;	# the monsters as they stood before the turn
@@ -109,6 +117,7 @@ scenedrop: string;
 sceneburden: string;
 burdenfloor: string;	# the floor sceneburden was found for
 scenetown: string;	# the town's trouble, on the town's scene (history problemslug)
+offer: list of ref Save->Quest;	# the board's work still to be answered
 boardread := 0;	# town board notices read this visit, in turn
 mode: int;
 screens: list of int;
@@ -133,6 +142,8 @@ endlines: list of string;
 townsel: int;
 towntrade: string;	# which shop's shelf the town screen shows
 townmsg: string;
+keepersays: string;	# what the shop's keeper is saying
+keepers: Keepers;
 lastnotice: string;
 # Dungeon text waiting to be read in the message window, first first.
 says: list of string;
@@ -162,7 +173,7 @@ history: History;
 	ITEM, FEATURE: import rumor;
 
 EXPLORE, BAG, LOG, BATTLE, DIALOG, PARTY, CREATE, TITLE, MENU, CONFIRM, LEVELUP, RUNEND, TOWN, RESULTS, MESSAGE: con iota;
-CA_SAVE, CA_LOAD, CA_DESCEND, CA_DEEPDROP: con iota;
+CA_SAVE, CA_LOAD, CA_DESCEND, CA_DEEPDROP, CA_QUEST: con iota;
 
 BG:	con int 16r0B0E14FF;
 CARD:	con int 16r1A2230FF;
@@ -244,6 +255,8 @@ init(nil: ref Draw->Context, args: list of string)
 	bui = load BattleUI BattleUI->PATH;
 	uimod = load Ui Ui->PATH;
 	screenmod = load Screen Screen->PATH;
+	icons = load Icons Icons->PATH;
+	keepers = load Keepers Keepers->PATH;
 	rumor = load Rumor Rumor->PATH;
 	history = load History History->PATH;
 	spice = load Spice Spice->PATH;
@@ -378,7 +391,8 @@ stillmode()
 			screenmod->drawTown(b,
 				screenmod->townLayout(1024, 600,
 					towncount(g)), townlist(g), townleft(g), g.run.bag,
-				g.run.gold, 0, 0, 0, "Choose supplies.");
+				g.run.gold, 0, 0, 0, "Choose supplies.", "goods", "Old Tobin",
+				"Come in, come in!");
 		}else{
 			step := ref Explore->Step(Explore->FIXED, 0, 1, "",
 				"stair-ambush");
@@ -545,6 +559,13 @@ beginrun()
 	townsel = 0;
 	townmsg = "Choose supplies, then set out.";
 	loglines = "Threshold.  The vault road waits." :: nil;
+	# What there is to do, told once, before the first step.
+	says = nil;
+	say("Under the hills past this town a stair goes down into the Vault.  "+
+		"Find the way down on every floor, and at the bottom beat the Custodian, who keeps it.");
+	say("The town gate is straight ahead, up this street, and the stair is past it.  "+
+		"The shops, the inn and the town board are around the square on the way.");
+	showsays();
 	bagsel = 0;
 	bagoff = 0;
 	partysel = 0;
@@ -1153,7 +1174,7 @@ inspectat(g: ref Game->State)
 		if(left > 0){
 			say("The way down is sealed. " + string left +
 				" rune-lever(s) still sleep.");
-			lastnotice = "SEALED — FIND THE LEVERS";
+			lastnotice = "SEALED - FIND THE LEVERS";
 		}else
 			askconfirm("The stair breathes cold air.  Descend?",
 				CA_DESCEND);
@@ -1179,12 +1200,22 @@ inspectat(g: ref Game->State)
 				if(e != nil){
 					logmsg(e);
 					lastnotice = "NEED 8 GOLD TO REST AT THE INN";
+					innkeeper(g, 0);
 				}else{
 					logmsg("rested at the inn");
-					lastnotice = "RESTED AT THE INN — HP, MP & PP RESTORED! (-8g)";
+					lastnotice = "RESTED AT THE INN - HP, MP & PP RESTORED! (-8g)";
 					playsfx("rest", g.walk);
 					game->save(g, savepath);
+					innkeeper(g, 1);
 				}
+				return;
+			}
+		}
+		# Facing the board, E reads it, as the button beside it says.
+		if(uimod != nil){
+			(verb, nil, nil) := uimod->contextInfo(g.walk);
+			if(verb == "READ"){
+				handlestep(g, game->movefwd(g));
 				return;
 			}
 		}
@@ -1468,9 +1499,23 @@ confirmTap(g: ref Game->State, x, y, w, h: int)
 		return;
 	if(r == 0){
 		popscreen();
+		if(confirmAction == CA_QUEST && offer != nil){
+			offer = tl offer;
+			nextoffer(g);
+		}
 		return;
 	}
 	case confirmAction {
+	CA_QUEST =>
+		popscreen();
+		if(offer != nil){
+			q := hd offer;
+			offer = tl offer;
+			game->takequest(g, q);
+			logmsg("TAKEN: " + jobline(q));
+			playsfx("notice", g.walk);
+			nextoffer(g);
+		}
 	CA_SAVE =>
 		(sg, e) := game->menu(g, "save", savepath);
 		if(e != nil){
@@ -1502,6 +1547,7 @@ confirmTap(g: ref Game->State, x, y, w, h: int)
 			logmsg("autosave: "+e);
 		logmsg("descended to "+g.walk.f.name);
 		tellmaze(g);
+		telljobs(g);
 		mode = EXPLORE;
 		screens = nil;
 	CA_DEEPDROP =>
@@ -1516,6 +1562,7 @@ confirmTap(g: ref Game->State, x, y, w, h: int)
 			logmsg("autosave: "+e);
 		logmsg("the deep portal drops you to "+g.walk.f.name);
 		tellmaze(g);
+		telljobs(g);
 		mode = EXPLORE;
 		screens = nil;
 	}
@@ -1603,6 +1650,10 @@ uiTest(w, h: int): int
 		uimod = load Ui Ui->PATH;
 	if(screenmod == nil)
 		screenmod = load Screen Screen->PATH;
+	if(icons == nil)
+		icons = load Icons Icons->PATH;
+	if(keepers == nil)
+		keepers = load Keepers Keepers->PATH;
 	if(uimod == nil || screenmod == nil)
 		return 0;
 	if(uimod->exploreLayout(w, h, 11, 7) == nil)
@@ -1669,7 +1720,7 @@ tickbattle(g: ref Game->State): int
 		}
 	}
 	if(mode == BATTLE && battleover && g != nil &&
-		animms - overat >= 1100){
+		animms - overat >= OVERSHOW){
 		showresults(g);
 		drawnow = 1;
 	}
@@ -1792,7 +1843,7 @@ soakaim(w: ref Explore->Walk, r: ref Rng->State): int
 	for(y := 0; y < len w.rows; y++)
 		for(x := 0; x < len w.rows[y]; x++){
 			c := w.rows[y][x];
-			if(c == '#' || c == '~' || c == 'D' || c == 'O' ||
+			if(c == '#' || c == '~' || c == 'D' || c == 'O' || c == 'K' ||
 				exploremod->oneway(c) >= 0 || (c == '=' && exploremod->isshut(w, x, y)))
 				continue;
 			all = y * w.f.width + x :: all;
@@ -1841,7 +1892,7 @@ soakway(w: ref Explore->Walk, goal: int): int
 				continue;
 			c := w.rows[y][x];
 			i := y * wide + x;
-			if(c == '#' || c == '~' || c == 'D' || c == 'O' || dist[i] >= 0 ||
+			if(c == '#' || c == '~' || c == 'D' || c == 'O' || c == 'K' || dist[i] >= 0 ||
 				exploremod->oneway(c) >= 0 || (c == '=' && exploremod->isshut(w, x, y)))
 				continue;
 			dist[i] = dist[q[a]] + 1;
@@ -2130,6 +2181,13 @@ run(g: ref Game->State)
 				else if(key == "menu" && mode == EXPLORE)
 					pushscreen(MENU);
 				drawnow = 1;
+			}else if(ev.kind == Input->KEY && mode == TITLE &&
+				(ev.key == "interact" || ev.key == "e" ||
+				 ev.key == " " || ev.key == "enter")){
+				# the row the arrow points at
+				r := uimod->titleLayout(w, h).rows[0];
+				titleTap(g, r.x + 2, r.y + 2, w, h);
+				drawnow = 1;
 			}else if(ev.kind == Input->KEY && mode != EXPLORE &&
 				(ev.key == "interact" || ev.key == "e" ||
 				 ev.key == " " || ev.key == "enter")){
@@ -2329,13 +2387,13 @@ handlestep(g: ref Game->State, step: ref Explore->Step)
 		g.walk.x >= 0 && g.walk.x < len g.walk.rows[g.walk.y]){
 		pc := g.walk.rows[g.walk.y][g.walk.x];
 		if(pc == 'X' && g.walk.f.material == "brood")
-			lastnotice = "THE PEN DOOR — INSPECT TO LEAVE";
+			lastnotice = "THE PEN DOOR - INSPECT TO LEAVE";
 		else if(pc == 'X')
-			lastnotice = "WAYSTONE — INSPECT TO LEAVE";
+			lastnotice = "WAYSTONE - INSPECT TO LEAVE";
 		else if(pc == 'Y')
-			lastnotice = "A SEALED DOOR — FACE IT AND STEP IN";
+			lastnotice = "A SEALED DOOR - FACE IT AND STEP IN";
 		else if(pc == 'P')
-			lastnotice = "VORTEX — INSPECT TO DROP";
+			lastnotice = "VORTEX - INSPECT TO DROP";
 	}
 	if(step.kind == Explore->MOVED && g.walk.f.id == "town"){
 		near := picknpc(g);
@@ -2374,27 +2432,29 @@ handlestep(g: ref Game->State, step: ref Explore->Step)
 		if(e != nil){
 			logmsg(e);
 			lastnotice = "NEED 8 GOLD TO REST AT THE INN";
+			innkeeper(g, 0);
 		}else{
 			logmsg("rested at the inn");
-			lastnotice = "RESTED AT THE INN — HP, MP & PP RESTORED! (-8g)";
+			lastnotice = "RESTED AT THE INN - HP, MP & PP RESTORED! (-8g)";
 			playsfx("rest", g.walk);
 			e = game->save(g, savepath);
 			if(e != nil)
 				logmsg("autosave: "+e);
+			innkeeper(g, 1);
 		}
 	}else if(step.kind == Explore->LEVER){
 		if(step.item == "sealed"){
 			say("The way down is sealed. " + string step.count +
 				" rune-lever(s) still sleep.");
-			lastnotice = "SEALED — FIND THE LEVERS (" +
+			lastnotice = "SEALED - FIND THE LEVERS (" +
 				string step.count + " LEFT)";
 		}else if(step.count > 0){
 			say("A rune-lever clunks down. " + string step.count +
 				" to go.");
-			lastnotice = "LEVER TURNED — " + string step.count + " TO GO";
+			lastnotice = "LEVER TURNED - " + string step.count + " TO GO";
 		}else{
 			say("The last lever turns. Stone grinds open below.");
-			lastnotice = "THE SEAL BREAKS — THE STAIR IS OPEN";
+			lastnotice = "THE SEAL BREAKS - THE STAIR IS OPEN";
 		}
 		if(step.item == "sealed")
 			playsfx("sealed", g.walk);
@@ -2500,6 +2560,8 @@ handlestep(g: ref Game->State, step: ref Explore->Step)
 	}else if(step.kind == Explore->BOARD){
 		# The town board's notices, one each time the party
 		# stands at it, in turn.
+		if(boardwork(g))
+			return;
 		ch := chronicle(g);
 		text := "";
 		if(ch != nil)
@@ -2520,15 +2582,31 @@ handlestep(g: ref Game->State, step: ref Explore->Step)
 	}
 	else if(step.kind == Explore->BLOCKED){
 		if(step.item == "hollow")
-			lastnotice = "HOLLOW WALL — PRESS E / SPACE TO SEARCH";
+			lastnotice = "HOLLOW WALL - PRESS E / SPACE TO SEARCH";
 		else if(step.item == "gate")
-			lastnotice = "IRON GATE — ITS CHAIN RUNS DOWN TO A WHEEL";
+			lastnotice = "IRON GATE - ITS CHAIN RUNS DOWN TO A WHEEL";
 		else if(step.item == "oneway")
 			lastnotice = "NO HANDLE ON THIS SIDE";
 		else if(step.item == "door")
-			lastnotice = "A SHUT DOOR — FACE IT TO OPEN IT";
-		else
+			lastnotice = "A SHUT DOOR - FACE IT TO OPEN IT";
+		else if(step.item == "person"){
+			near := picknpc(g);
+			who := "SOMEONE";
+			if(near != nil)
+				who = near.name;
+			lastnotice = who + " IS IN THE WAY - E / LOOK TO TALK";
+		}else
 			lastnotice = "BLOCKED";
+	}else if(step.kind == Explore->QUEST){
+		q := game->questfound(g, step.index);
+		if(q != nil){
+			if(q.kind == Save->QFETCH)
+				say("Here it is: " + q.name + ", and nobody near it.  You wrap it and take it along.  The town board will pay for it.");
+			else
+				say(q.name + " is here, thin and blinking at your light.  You point out the way back, and stay until the footsteps fade upward.  The town board will want to know.");
+			lastnotice = "FOUND: " + q.name;
+			playsfx("chest", g.walk);
+		}
 	}else if(step.kind == Explore->SPIN){
 		lastnotice = "THE FLOOR TURNS UNDER YOU";
 		playsfx("spin", g.walk);
@@ -2551,9 +2629,9 @@ handlestep(g: ref Game->State, step: ref Explore->Step)
 		lastnotice == "THE DOOR SHUTS BEHIND YOU" ||
 		lastnotice == "NO HANDLE ON THIS SIDE" ||
 		lastnotice == "THE FLOOR TURNS UNDER YOU" ||
-		lastnotice == "A SHUT DOOR — FACE IT TO OPEN IT" ||
-		lastnotice == "IRON GATE — ITS CHAIN RUNS DOWN TO A WHEEL" ||
-		lastnotice == "HOLLOW WALL — PRESS E / SPACE TO SEARCH"))
+		lastnotice == "A SHUT DOOR - FACE IT TO OPEN IT" ||
+		lastnotice == "IRON GATE - ITS CHAIN RUNS DOWN TO A WHEEL" ||
+		lastnotice == "HOLLOW WALL - PRESS E / SPACE TO SEARCH"))
 		lastnotice = "";
 }
 
@@ -2780,6 +2858,8 @@ battleTap(g: ref Game->State, x, y, w, h: int)
 		holdrow(row, ranks);
 		showturn(g, prevlog, actor, stood, aim);
 		herofx(g, prevlog, actor, cmd, ability);
+		if(fxfell != 0)
+			turnat = helduntil;
 		sayturn(g, prevlog);
 	}
 	if(rc == 2)
@@ -2789,9 +2869,11 @@ battleTap(g: ref Game->State, x, y, w, h: int)
 
 # How long a hero's turn and a foe's are each shown before the next, and how
 # long a beaten monster stays to take the blow, in ms.
-HEROSHOW: con 600;
+HEROSHOW: con 900;	# the blow lands 300 in (LAND, webgpu/webgpu3d.js)
 FOESHOW: con 600;
-FALLSHOW: con 500;
+FALLSHOW: con 800;
+DISSOLVE: con 800;	# and as long again to come apart (webgpu/scene-mesh.js)
+OVERSHOW: con 1400;	# the last blow, before the results
 
 # One foe takes its turn, and it is shown.
 foeturn(g: ref Game->State)
@@ -2810,6 +2892,8 @@ foeturn(g: ref Game->State)
 		holdrow(row, ranks);
 		showturn(g, prevlog, actor, stood, -1);
 		foefx(g, prevlog, actor, stood);
+		if(fxfell != 0)
+			turnat = helduntil;
 		sayturn(g, prevlog);
 	}
 	checkover(g);
@@ -2884,6 +2968,25 @@ showturn(g: ref Game->State, prevlog: list of ref Battle->Event, actor: int,
 	fxparty = -1;
 	fxstruck = 0;
 	fxaim = -1;
+	fxfell = 0;
+	fxhurts = "";
+	fxheroes = "";
+	for(i := 0; i < len st.units; i++){
+		p := placeof(st, stood, i);
+		if(p < 0 || p > 15 || st.units[i].side != Battle->ENEMY)
+			continue;
+		lost := 0;
+		for(hl := st.log; hl != nil && hl != prevlog; hl = tl hl)
+			if((hd hl).kind == Battle->EVDAMAGE && (hd hl).target == i)
+				lost += (hd hl).amount;
+		if(p > 0)
+			fxhurts += ",";
+		fxhurts += string lost;
+		if(st.units[i].c.hp <= 0)
+			fxfell |= 1 << p;
+	}
+	if(fxfell != 0)
+		helduntil = animms + FALLSHOW + DISSOLVE;
 	n := 0;
 	one := -1;
 	for(l := st.log; l != nil && l != prevlog; l = tl l){
@@ -2977,6 +3080,26 @@ herofx(g: ref Game->State, prevlog: list of ref Battle->Event, actor, cmd: int,
 	turnat = animms + HEROSHOW;
 }
 
+# What each hero on the stage lost to a foe's turn, in the order they stand
+# there, with commas between.  The fallen are not on it.
+heroeslost(st: ref Battle->State, prevlog: list of ref Battle->Event, actor: int): string
+{
+	s := "";
+	for(i := 0; i < len st.units; i++){
+		u := st.units[i];
+		if(u == nil || u.side != Battle->PARTY || u.c == nil || u.c.hp <= 0)
+			continue;
+		lost := 0;
+		for(l := st.log; l != nil && l != prevlog; l = tl l)
+			if((hd l).kind == Battle->EVDAMAGE && (hd l).target == i && (hd l).actor == actor)
+				lost += (hd l).amount;
+		if(s != "")
+			s += ",";
+		s += string lost;
+	}
+	return s;
+}
+
 foefx(g: ref Game->State, prevlog: list of ref Battle->Event, actor: int,
 	stood: array of int)
 {
@@ -3001,6 +3124,7 @@ foefx(g: ref Game->State, prevlog: list of ref Battle->Event, actor: int,
 		}
 	}
 	if(fxenemies != 0){
+		fxheroes = heroeslost(st, prevlog, actor);
 		fxtag = "foe";
 		fxaim = placeof(st, stood, actor);
 	}else if(fxdmg > 0)
@@ -3211,13 +3335,33 @@ townitemat(g: ref Game->State, n: int): string
 	return "";
 }
 
+keepersay(g: ref Game->State, what: int, id: string)
+{
+	it: ref Rules->Item;
+	if(id != "")
+		it = data->finditem(cat, id);
+	keepersays = keepers->speak(towntrade, what, g.run.party, it, g.run.steps);
+}
+
+# A night at the inn, or the want of one, in the innkeeper's words.
+innkeeper(g: ref Game->State, rested: int)
+{
+	if(dialogmod == nil)
+		dialogmod = load Dialog Dialog->PATH;
+	if(dialogmod == nil)
+		return;
+	dlg = dialogmod->single(Keepers->INNKEEPER + ": " + keepers->inn(rested, g.run.steps));
+	dlgpage = 0;
+	pushscreen(DIALOG);
+}
+
 tradename(trade: string): string
 {
 	case trade {
-	"smith" =>	return "The Smithy — weapons & armor";
-	"relief" =>	return "The Relief Stall — cures & charms";
-	"camp" =>	return "Camp Trader — cures and gear for the road down";
-	* =>		return "Threshold Goods — a little of everything else";
+	"smith" =>	return "The Smithy - weapons & armor";
+	"relief" =>	return "The Relief Stall - cures & charms";
+	"camp" =>	return "Camp Trader - cures and gear for the road down";
+	* =>		return "Threshold Goods - rings, amulets and oddments";
 	}
 }
 
@@ -3233,6 +3377,7 @@ shopdoor(g: ref Game->State)
 		townsel = 0;
 		townselling = 0;
 		townmsg = tradename(towntrade);
+		keepersay(g, Keepers->GREET, "");
 		pushscreen(TOWN);
 		return;
 	}
@@ -3305,22 +3450,31 @@ townTap(g: ref Game->State, x, y, w, h: int)
 	case a.kind {
 	Screen->T_SELECT =>
 		townsel = a.index;
+		if(a.index >= 0 && a.index < n)
+			keepersay(g, Keepers->LOOK, items[a.index].id);
 	Screen->T_BUY =>
 		if(townselling){
 			townselling = 0;
 			townsel = 0;
 			townmsg = "What will you buy?";
+			keepersay(g, Keepers->BUYING, "");
 			return;
 		}
 		if(id == ""){
 			townmsg = "Choose something to buy.";
+			keepersay(g, Keepers->NOTHING, "");
 			return;
 		}
 		e := game->buyfrom(g, towntrade, id);
-		if(e != nil)
+		if(e != nil){
 			townmsg = e;
-		else{
+			if(e == "sold out")
+				keepersay(g, Keepers->NONELEFT, id);
+			else
+				keepersay(g, Keepers->POOR, id);
+		}else{
 			playsfx("coin", g.walk);
+			keepersay(g, Keepers->BOUGHT, id);
 			it := data->finditem(cat, id);
 			if(it != nil)
 				townmsg = "Bought "+it.name;
@@ -3335,10 +3489,12 @@ townTap(g: ref Game->State, x, y, w, h: int)
 			townselling = 1;
 			townsel = 0;
 			townmsg = "What will you sell?  Half its price.";
+			keepersay(g, Keepers->SELLING, "");
 			return;
 		}
 		if(id == ""){
 			townmsg = "Choose something to sell.";
+			keepersay(g, Keepers->NOTHING, "");
 			return;
 		}
 		e := game->sell(g, id);
@@ -3346,6 +3502,7 @@ townTap(g: ref Game->State, x, y, w, h: int)
 			townmsg = e;
 		else{
 			playsfx("coin", g.walk);
+			keepersay(g, Keepers->SOLD, id);
 			it := data->finditem(cat, id);
 			if(it != nil)
 				townmsg = "Sold "+it.name;
@@ -3585,6 +3742,9 @@ clearfx()
 	fxenemies = 0;
 	fxdmg = 0;
 	fxparty = -1;
+	fxfell = 0;
+	fxhurts = "";
+	fxheroes = "";
 	fxstruck = 0;
 	fxaim = -1;
 	helduntil = 0;
@@ -3955,6 +4115,10 @@ turnsTest(g: ref Game->State, w, h: int): string
 		if(fxtag != "hit" || fxaim != place)
 			return "the blow was shown on place " + string fxaim +
 				" and not " + string place;
+		if((st.units[aim].c.hp <= 0) != ((fxfell >> place) & 1))
+			return "a beaten monster was not shown to fall, or one was that stands";
+		if(fxfell != 0 && (helduntil - animms < FALLSHOW + DISSOLVE || turnat < helduntil))
+			return "the next turn does not wait for the fallen";
 		if(helduntil == 0 || len heldrow != n)
 			return "the monsters did not stay for the blow";
 		if(n > 1)
@@ -4039,7 +4203,8 @@ writebattlescene(g: ref Game->State)
 		else
 			kind += ":";
 		kind += ":" + string fxparty + ":" + string fxaim +
-			":" + string fxstruck;
+			":" + string fxstruck + ":" + string fxfell + ":" + fxhurts +
+			":" + fxheroes;
 	}
 	# The party stands on the battle stage too (backs to the
 	# camera, Phantasy Star style): send living members' callings.
@@ -4052,6 +4217,10 @@ writebattlescene(g: ref Game->State)
 			if(prow != "")
 				prow += " ";
 			prow += m.c.calling;
+			# and what is in their hand
+			held := battlemod->weapontype(data->finditem(g.cat, m.c.weapon));
+			if(held != "")
+				prow += "/" + held;
 		}
 	# The whole party's hit points, fallen members counting 0, so
 	# the web view's music can tell how the fight is going.
@@ -4282,6 +4451,14 @@ stepTest(g: ref Game->State, step: ref Explore->Step): string
 	return lastnotice;
 }
 
+# Test-only: what the party reads on pressing E where it stands.
+lookTest(g: ref Game->State): string
+{
+	lastnotice = "";
+	inspectat(g);
+	return lastnotice;
+}
+
 sceneText(g: ref Game->State, w: ref Explore->Walk): string
 {
 	kind := floorkind(w.f);
@@ -4439,7 +4616,7 @@ redraw(fd: ref Sys->FD, b: ref Draw9->Batch, g: ref Game->State, w, h: int)
 		writevictoryscene(0);
 	else if(use3d && mode == RESULTS && resultres == Battle->DEFEAT)
 		writeoverscene();
-	else if(use3d && mode == EXPLORE && g != nil && g.walk != nil)
+	else if(use3d && (mode == EXPLORE || mode == MESSAGE) && g != nil && g.walk != nil)
 		writescene(g, g.walk);
 	else if(use3d && mode == BATTLE && g != nil && g.battle != nil)
 		writebattlescene(g);
@@ -4482,7 +4659,7 @@ redraw(fd: ref Sys->FD, b: ref Draw9->Batch, g: ref Game->State, w, h: int)
 		screenmod->drawTown(b,
 			screenmod->townLayout(w, h, len townlist(g)), townlist(g),
 			townleft(g), g.run.bag, g.run.gold, townsel, g.run.complete,
-			townselling, townmsg);
+			townselling, townmsg, towntrade, keepers->name(towntrade), keepersays);
 	else if(mode == RUNEND)
 		screenmod->drawEnd(b,
 			screenmod->endLayout(w, h, listlenstr(endlines), 1),
@@ -4527,7 +4704,7 @@ redraw(fd: ref Sys->FD, b: ref Draw9->Batch, g: ref Game->State, w, h: int)
 	else
 		screenmod->drawLog(b,
 			screenmod->logLayout(w, h, listlenstr(loglines)),
-			loglines, logsel);
+			withjobs(joblines(g), loglines), logsel);
 	by := draw9->bytes(b);
 	if(len by > 0 && sys->write(fd, by, len by) != len by)
 		sys->fprint(stderr, "vaultfall: short draw: %r\n");
@@ -4721,7 +4898,10 @@ drawDialog(b: ref Draw9->Batch, r: ref Dialog->Runner, w, h: int)
 	px := bx + 18;
 	py := by + (bh - pSize) / 2;
 	if(py < by + 10) py = by + 10;
-	drawNpcPortrait(b, px, py, 5, speaker);
+	if(bh >= Icons->FACE + 20 && icons->person(b, px, by + (bh - Icons->FACE) / 2, keepers->faceof(speaker)))
+		pSize = Icons->FACE;
+	else
+		drawNpcPortrait(b, px, py, 5, speaker);
 
 	# Wrapped 2x dialogue prose to the right of the portrait
 	tx := px + pSize + 20;
@@ -4961,6 +5141,10 @@ sceneRow(w: ref Explore->Walk, y: int): string
 			out += "-";
 		else if(c == '=' && opened)
 			out += "_";
+		else if((c == 'g' || c == 'v') && opened)
+			out += ".";
+		else if(c == 'h' && battlewon(w, y * w.f.width + x))
+			out += ".";
 		else if(c == 'Q'){
 			if(opened)
 				out += ".";
@@ -4988,13 +5172,107 @@ battlewon(w: ref Explore->Walk, idx: int): int
 	return 0;
 }
 
+# One quest, as the log and the notices put it.
+jobline(q: ref Save->Quest): string
+{
+	t := "HUNT ";
+	if(q.kind == Save->QFETCH)
+		t = "BRING BACK ";
+	else if(q.kind == Save->QFIND)
+		t = "FIND ";
+	t += q.name + ", ";
+	if(q.state == Save->QTAKEN)
+		return t + "FLOOR B" + string q.depth;
+	return t + "DONE: SEE THE TOWN BOARD";
+}
+
+withjobs(jobs, lines: list of string): list of string
+{
+	if(jobs == nil)
+		return lines;
+	return hd jobs :: withjobs(tl jobs, lines);
+}
+
+# The party's quests, for the top of the log.
+joblines(g: ref Game->State): list of string
+{
+	out: list of string;
+	if(g != nil && g.run != nil)
+		for(l := g.run.quests; l != nil; l = tl l)
+			if((hd l).state != Save->QPAID)
+				out = jobline(hd l) :: out;
+	return out;
+}
+
+# What is on this floor for the party to do.
+telljobs(g: ref Game->State)
+{
+	for(l := game->questhere(g); l != nil; l = tl l)
+		say("This is the floor the board spoke of.  " + jobline(hd l) + ".");
+}
+
+# At the board: first what is owed for work done, then each piece of work
+# it has, to take or leave.  With neither, its notices are read.
+boardwork(g: ref Game->State): int
+{
+	paid := game->payquests(g);
+	for(l := paid; l != nil; l = tl l){
+		(q, prize) := hd l;
+		t := "";
+		case q.kind {
+		Save->QHUNT =>	t = "Someone strikes " + q.name + " off the board, twice.";
+		Save->QFETCH =>	t = q.name + " goes back over the counter, and is counted.";
+		* =>	t = q.name + " came up the stair ahead of you, and has told it better than it was.";
+		}
+		t += "  " + string q.gold + " gold";
+		if(prize != "")
+			t += ", and the " + prize;
+		say(t + ".");
+	}
+	if(paid != nil){
+		playsfx("use", g.walk);
+		return 1;
+	}
+	offer = game->offers(g);
+	if(offer == nil)
+		return 0;
+	nextoffer(g);
+	return 1;
+}
+
+# Answer all the board asks, and say how many there were.
+offersTest(g: ref Game->State, yes: int): int
+{
+	n := 0;
+	while(mode == CONFIRM && confirmAction == CA_QUEST && n < 10){
+		l := screenmod->confirmLayout(640, 480);
+		r := l.no;
+		if(yes)
+			r = l.yes;
+		confirmTap(g, r.x + 2, r.y + 2, 640, 480);
+		n++;
+	}
+	return n;
+}
+
+nextoffer(g: ref Game->State)
+{
+	if(offer == nil)
+		return;
+	q := hd offer;
+	ch := chronicle(g);
+	q.name = history->workname(cat, ch, q.kind, q.seed);
+	askconfirm(history->worktext(ch, q.kind, q.seed, q.depth, q.gold, q.name) +
+		"  Take it?", CA_QUEST);
+}
+
 # A maze says what it is as the party comes down into it.
 tellmaze(g: ref Game->State)
 {
 	if(!game->ismaze(g.walk.f))
 		return;
 	say("The stair ends in a passage no wider than your shoulders.  It turns, and turns back.  Something is kept at the heart of this place.");
-	lastnotice = "A MAZE — TRUST THE WALLS, NOT THE FLOOR";
+	lastnotice = "A MAZE - TRUST THE WALLS, NOT THE FLOOR";
 }
 
 chestopened(w: ref Explore->Walk, idx: int): int

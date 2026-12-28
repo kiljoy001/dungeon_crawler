@@ -19,6 +19,16 @@ Save: module
 		kind, truth: int;
 	};
 
+	# Work taken from the town board.  The seed picks its words and its
+	# place; trail is the dungeon it was done in, whose floors keep it.
+	QHUNT, QFETCH, QFIND: con iota;
+	QTAKEN, QDONE, QPAID: con iota;
+	Quest: adt
+	{
+		kind, seed, depth, gold, state, trail: int;
+		name: string;
+	};
+
 	Run: adt
 	{
 		seed: big;
@@ -36,6 +46,7 @@ Save: module
 		# What has gone from the shops' shelves since they last
 		# restocked: ("trade:item", count).
 		sold: list of (string, int);
+		quests: list of ref Quest;
 	};
 
 	encode:	fn(r: ref Run): string;

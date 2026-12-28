@@ -87,6 +87,25 @@ init(nil: ref Draw->Context, nil: list of string)
 		t.assertseq(join(g.walk.rows), m, "the run's town is its seed's town");
 		t.asserteq(g.walk.f.width, w, "and as wide");
 		t.asserteq(int g.walk.rows[g.walk.y][g.walk.x], 'E', "the party comes into town on the stair");
+		# No one is walked through, from any side or backward.
+		for(pl := game->townplaces(g.run.seed); pl != nil; pl = tl pl){
+			p := hd pl;
+			if(p.name != "npc town")
+				continue;
+			for(f := 0; f < 4; f++){
+				(dx, dy) := explore->deltas(f);
+				g.walk.x = p.x - dx;
+				g.walk.y = p.y - dy;
+				g.walk.facing = f;
+				st := game->movefwd(g);
+				t.assert(st.kind == Explore->BLOCKED && st.item == "person" &&
+					g.walk.x == p.x - dx && g.walk.y == p.y - dy, "no one walks through the keeper");
+				g.walk.facing = (f + 2) % 4;
+				t.assert(game->moveback(g).item == "person", "nor backs through them");
+				g.walk.facing = (f + 3) % 4;
+				t.assert(game->strafe(g, 1).item == "person", "nor sidesteps through them");
+			}
+		}
 	}
 	finish(t);
 }
@@ -132,6 +151,24 @@ checkone(m: string, w, h: int, pl: list of ref TownPlace): string
 	}
 	if(!together(rows, w, h))
 		return "the town comes apart";
+	# and does not where its people, who are walked around, stand
+	crowd := array[h] of string;
+	for(y = 0; y < h; y++)
+		crowd[y] = rows[y][0:];
+	for(cl := pl; cl != nil; cl = tl cl)
+		if(len (hd cl).name >= 4 && (hd cl).name[0:4] == "npc ")
+			crowd[(hd cl).y][(hd cl).x] = '#';
+	if(!together(crowd, w, h))
+		return "its people shut a street";
+	# its board beside the street from the stair, by the square's middle
+	for(y = 0; y < h; y++)
+		for(x = 0; x < w; x++)
+			if(rows[y][x] == 'K')
+				for(ql := pl; ql != nil; ql = tl ql){
+					q := hd ql;
+					if(q.name == "square" && (x < q.x - 2 || x > q.x2 + 2 || y < q.y - 2 || y > q.y2 + 2))
+						return "the board is not in the square, or by it";
+				}
 	# its places
 	need := array[] of { "npc town-gate", "npc town-shop", "npc town", "npc town-inn",
 		"gate", "stair", "square", "hatch", "well", "barn", "lowstreet" };
@@ -197,7 +234,7 @@ together(rows: array of string, w, h: int): int
 	start := -1;
 	for(y := 0; y < h; y++)
 		for(x := 0; x < w; x++)
-			if(rows[y][x] != '#' && rows[y][x] != 'O'){
+			if(rows[y][x] != '#' && rows[y][x] != 'O' && rows[y][x] != 'K'){
 				open++;
 				if(rows[y][x] == 'E')
 					start = y * w + x;
@@ -222,7 +259,7 @@ together(rows: array of string, w, h: int): int
 			}
 			if(nx < 0 || ny < 0 || nx >= w || ny >= h || seen[ny * w + nx])
 				continue;
-			if(rows[ny][nx] == '#' || rows[ny][nx] == 'O')
+			if(rows[ny][nx] == '#' || rows[ny][nx] == 'O' || rows[ny][nx] == 'K')
 				continue;
 			seen[ny * w + nx] = 1;
 			st = (ny * w + nx) :: st;

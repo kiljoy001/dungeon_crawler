@@ -4,9 +4,12 @@ include "draw9.m";
 
 include "flow.m";
 
+include "icons.m";
+
 include "screen.m";
 
 d9: Draw9;
+icons: Icons;
 rulesmod: Rules;
 datamod: Data;
 flowmod: Flow;
@@ -36,6 +39,8 @@ inits()
 		datamod = load Data Data->PATH;
 	if(flowmod == nil)
 		flowmod = load Flow Flow->PATH;
+	if(icons == nil)
+		icons = load Icons Icons->PATH;
 }
 
 rect(x, y, w, h: int): Rect
@@ -219,115 +224,6 @@ statDesc(i: int): string
 px(b: ref d9->Batch, ox, oy, s, x, y, w, h, col: int)
 {
 	d9->rect(b, ox + x*s, oy + y*s, w*s, h*s, col);
-}
-
-drawPortrait(b: ref d9->Batch, x, y, s: int, calling: string)
-{
-	sz := 16 * s;
-	ac := classColor(calling);
-	bg := int 16r141114FF;
-	case calling {
-	"Warden" or "warden" =>		bg = int 16r19202AFF;
-	"Wayfarer" or "wayfarer" =>	bg = int 16r112218FF;
-	"Arcwright" or "arcwright" => bg = int 16r28130CFF;
-	"Cantor" or "cantor" =>	bg = int 16r1E122AFF;
-	"Mender" or "mender" =>		bg = int 16r0C201AFF;
-	}
-	d9->rect(b, x + 2, y + 2, sz, sz, SHADOW);
-	d9->rect(b, x, y, sz, sz, bg);
-	case calling {
-	"Warden" or "warden" =>
-		px(b, x, y, s, 6, 1, 4, 2, int 16rC83832FF);
-		px(b, x, y, s, 7, 0, 2, 1, int 16rE85848FF);
-		px(b, x, y, s, 4, 3, 8, 6, int 16r707E8EFF);
-		px(b, x, y, s, 5, 3, 2, 5, int 16rA8B8C8FF);
-		px(b, x, y, s, 4, 5, 8, 2, int 16r141820FF);
-		px(b, x, y, s, 7, 5, 2, 4, int 16r141820FF);
-		px(b, x, y, s, 5, 5, 2, 1, int 16rF5C850FF);
-		px(b, x, y, s, 9, 5, 2, 1, int 16rF5C850FF);
-		px(b, x, y, s, 2, 9, 12, 6, int 16r485260FF);
-		px(b, x, y, s, 2, 9, 3, 3, int 16r8A9AAAFF);
-		px(b, x, y, s, 11, 9, 3, 3, int 16r8A9AAAFF);
-		px(b, x, y, s, 3, 10, 10, 1, int 16rD49B4BFF);
-		px(b, x, y, s, 11, 8, 4, 6, int 16r9AA8B8FF);
-		px(b, x, y, s, 12, 9, 2, 4, int 16r384658FF);
-		px(b, x, y, s, 12, 10, 2, 1, int 16rE8C060FF);
-	"Wayfarer" or "wayfarer" =>
-		px(b, x, y, s, 6, 1, 4, 2, int 16r225838FF);
-		px(b, x, y, s, 4, 2, 8, 7, int 16r2C6E46FF);
-		px(b, x, y, s, 5, 2, 2, 4, int 16r48A068FF);
-		px(b, x, y, s, 5, 4, 6, 4, int 16r141816FF);
-		px(b, x, y, s, 6, 5, 1, 1, int 16r88F098FF);
-		px(b, x, y, s, 9, 5, 1, 1, int 16r88F098FF);
-		px(b, x, y, s, 4, 8, 8, 2, int 16r8C5A34FF);
-		px(b, x, y, s, 2, 10, 12, 5, int 16r224E34FF);
-		px(b, x, y, s, 5, 10, 2, 5, int 16r6E4428FF);
-		px(b, x, y, s, 10, 8, 2, 4, int 16rA67042FF);
-		px(b, x, y, s, 13, 3, 1, 7, int 16rDCE6F0FF);
-		px(b, x, y, s, 12, 9, 3, 1, int 16rE8C060FF);
-		px(b, x, y, s, 13, 10, 1, 3, int 16r5C3820FF);
-	"Arcwright" or "arcwright" =>
-		px(b, x, y, s, 7, 0, 2, 2, int 16r5C1E18FF);
-		px(b, x, y, s, 5, 2, 6, 2, int 16r7A261CFF);
-		px(b, x, y, s, 4, 4, 8, 5, int 16r3A1816FF);
-		px(b, x, y, s, 7, 3, 2, 2, int 16rFFAE30FF);
-		px(b, x, y, s, 5, 5, 6, 3, int 16r1A0E0CFF);
-		px(b, x, y, s, 6, 6, 1, 1, int 16rFF9020FF);
-		px(b, x, y, s, 9, 6, 1, 1, int 16rFF9020FF);
-		px(b, x, y, s, 2, 9, 12, 6, int 16r6E2018FF);
-		px(b, x, y, s, 4, 9, 8, 1, int 16rF09030FF);
-		px(b, x, y, s, 7, 10, 2, 5, int 16rE8A038FF);
-		px(b, x, y, s, 1, 6, 2, 3, int 16rF05818FF);
-		px(b, x, y, s, 1, 5, 1, 2, int 16rFFD850FF);
-		px(b, x, y, s, 13, 5, 2, 4, int 16rF05818FF);
-		px(b, x, y, s, 14, 4, 1, 2, int 16rFFE060FF);
-	"Cantor" or "cantor" =>
-		px(b, x, y, s, 6, 0, 4, 2, int 16r542A78FF);
-		px(b, x, y, s, 5, 2, 6, 2, int 16r6C3898FF);
-		px(b, x, y, s, 5, 3, 6, 1, int 16rE8C060FF);
-		px(b, x, y, s, 4, 4, 8, 5, int 16r3C1E58FF);
-		px(b, x, y, s, 5, 5, 6, 3, int 16rE6DECFFF);
-		px(b, x, y, s, 6, 6, 1, 1, int 16rB860FFFF);
-		px(b, x, y, s, 9, 6, 1, 1, int 16rB860FFFF);
-		px(b, x, y, s, 2, 9, 11, 6, int 16r462266FF);
-		px(b, x, y, s, 5, 9, 1, 6, int 16rE8C060FF);
-		px(b, x, y, s, 9, 9, 1, 6, int 16rE8C060FF);
-		px(b, x, y, s, 12, 6, 3, 4, int 16rE8B848FF);
-		px(b, x, y, s, 13, 5, 1, 1, int 16rF8D878FF);
-		px(b, x, y, s, 11, 9, 4, 1, int 16rC89030FF);
-		px(b, x, y, s, 13, 7, 1, 2, int 16r2A123CFF);
-		px(b, x, y, s, 12, 4, 3, 1, int 16rB072F0FF);
-	"Mender" or "mender" =>
-		# Ivory hood + gold brow band + warm face + emerald eyes
-		px(b, x, y, s, 7, 0, 2, 1, int 16rE6DFC8FF);
-		px(b, x, y, s, 5, 1, 6, 2, int 16rE6DFC8FF);
-		px(b, x, y, s, 4, 3, 8, 6, int 16rE6DFC8FF);
-		px(b, x, y, s, 4, 3, 2, 6, int 16rA9B894FF);
-		px(b, x, y, s, 5, 3, 6, 1, int 16rE8C060FF);
-		px(b, x, y, s, 5, 4, 6, 4, int 16rC98F66FF);
-		px(b, x, y, s, 6, 6, 1, 1, int 16r35D2A0FF);
-		px(b, x, y, s, 9, 6, 1, 1, int 16r35D2A0FF);
-		# Pale robe & emerald stole, satchel strap across
-		px(b, x, y, s, 2, 9, 12, 6, int 16rD9DCD0FF);
-		px(b, x, y, s, 3, 10, 2, 1, int 16r8C5A34FF);
-		px(b, x, y, s, 5, 12, 2, 1, int 16r8C5A34FF);
-		px(b, x, y, s, 7, 9, 2, 6, int 16r17754CFF);
-		px(b, x, y, s, 7, 10, 2, 1, int 16rE8C060FF);
-		# Salve jar at right, green glow inside
-		px(b, x, y, s, 12, 8, 3, 1, int 16r6E4428FF);
-		px(b, x, y, s, 12, 9, 3, 4, int 16r9FD0BEFF);
-		px(b, x, y, s, 13, 10, 1, 2, int 16r35D2A0FF);
-		# Gold spark of grace at left
-		px(b, x, y, s, 2, 4, 1, 3, int 16rE8C060FF);
-		px(b, x, y, s, 1, 5, 3, 1, int 16rE8C060FF);
-	* =>
-		px(b, x, y, s, 5, 3, 6, 5, int 16rC0A080FF);
-		px(b, x, y, s, 3, 9, 10, 6, int 16r5A4A3AFF);
-	}
-	d9->rect(b, x, y, sz, 1, ac);
-	d9->rect(b, x, y + sz - 1, sz, 1, ac);
-	d9->rect(b, x, y, 1, sz, ac);
-	d9->rect(b, x + sz - 1, y, 1, sz, ac);
 }
 
 drawBackButton(b: ref d9->Batch, w, hh: int)
@@ -790,13 +686,13 @@ skilllisted(c: ref Rules->Character, ab: ref Rules->Ability): int
 
 drawBar(b: ref d9->Batch, r: Rect, cur, max: int, col: int, label: string)
 {
-	d9->rect(b, r.x, r.y, r.w, r.h, DIM);
+	d9->rect(b, r.x, r.y, r.w, r.h, CARD2);
 	fill := 0;
 	if(max > 0)
 		fill = (r.w * clamp(cur, 0, max)) / max;
 	if(fill > 0)
 		d9->rect(b, r.x, r.y, fill, r.h, col);
-	d9->text(b, r.x + 4, r.y - 15, 1, FG, label);
+	d9->text(b, r.x + 4, r.y + (r.h - 7)/2, 1, FG, label);
 }
 
 drawParty(b: ref d9->Batch, l: ref PartyLayout,
@@ -835,7 +731,7 @@ drawParty(b: ref d9->Batch, l: ref PartyLayout,
 	drawPanel(b, l.body);
 	d9->rect(b, l.abilities.x - 8, l.body.y + 8, 1,
 		l.body.h - 16, BORDER);
-	drawPortrait(b, l.body.x + 14, l.body.y + 8, 3, c.calling);
+	icons->portrait(b, l.body.x + 14, l.body.y + 8, 48, c.calling);
 	d9->text(b, l.body.x + 72, l.body.y + 10, 2, GOLD, c.name);
 	d9->text(b, l.body.x + 72, l.body.y + 32, 1, classColor(c.calling),
 		c.calling + "  -  " + classRole(c.calling));
@@ -1118,7 +1014,7 @@ drawCreate(b: ref d9->Batch, l: ref CreateLayout, cat: ref Data->Catalog,
 			frame(b, r, 3, GOLD, CARD2);
 		else
 			frame(b, r, 1, BORDER, CARD);
-		drawPortrait(b, r.x + 10, r.y + (r.h - 48)/2, 3, c.name);
+		icons->portrait(b, r.x + 10, r.y + (r.h - 48)/2, 48, c.name);
 		d9->text(b, r.x + 68, r.y + 14, 2, GOLD, c.name);
 		(head, nil) := callingpitch(c.id);
 		d9->text(b, r.x + 68, r.y + 38, 2, classColor(c.name), head);
@@ -1138,7 +1034,7 @@ drawCreate(b: ref d9->Batch, l: ref CreateLayout, cat: ref Data->Catalog,
 		else
 			frame(b, r, 1, cc, CARD);
 		(head, line) := callingpitch(c.id);
-		drawPortrait(b, r.x + (r.w - 60)/2, r.y + 14, 4, c.name);
+		icons->portrait(b, r.x + (r.w - 60)/2, r.y + 14, 64, c.name);
 		center(b, r, 88, 2, GOLD, c.name);
 		center(b, r, 112, 2, cc, head);
 		drawwrapped(b, r.x + 10, r.y + 142, 2, FG, line, r.w - 20,
@@ -1215,7 +1111,7 @@ confirmLayout(w, h: int): ref ConfirmLayout
 		bw = w-20;
 	if(bw < 1)
 		bw = 1;
-	bh := clamp(h/3, 120, 220);
+	bh := clamp(h/2, 120, 300);
 	bx := (w-bw)/2;
 	by := (h-bh)/2;
 	body := rect(bx, by, bw, bh);
@@ -1236,7 +1132,8 @@ drawConfirm(b: ref d9->Batch, l: ref ConfirmLayout, prompt: string)
 	d9->rect(b, 0, 0, l.w, l.h, BG);
 	drawHeader(b, l.w, l.header.h, "CONFIRM");
 	drawPanel(b, l.body);
-	d9->text(b, l.body.x+16, l.body.y+20, 2, FG, prompt);
+	drawwrapped(b, l.body.x+16, l.body.y+16, 2, FG, prompt, l.body.w-32,
+		l.yes.y - 4);
 	drawButton(b, l.yes, "YES");
 	drawButton(b, l.no, "NO");
 }
@@ -1318,7 +1215,7 @@ drawLevel(b: ref d9->Batch, l: ref LevelLayout, cat: ref Data->Catalog,
 	d9->rect(b, px - 3, py + 50, 54, 1, GOLD);
 	d9->rect(b, px - 3, py - 3, 1, 54, GOLD);
 	d9->rect(b, px + 50, py - 3, 1, 54, GOLD);
-	drawPortrait(b, px, py, 3, c.calling);
+	icons->portrait(b, px, py, 48, c.calling);
 
 	tx := px + 66;
 	d9->text(b, tx, by + 10, 2, GOLD, c.name + "  LV " + string c.level);
@@ -1470,7 +1367,7 @@ townLayout(w, h, items: int): ref TownLayout
 	hh := clamp(h/14, 28, 44);
 	g := 12;
 	header := rect(0, 0, w, hh);
-	artH := clamp(h*15/100, 76, 100);
+	artH := clamp(h*18/100, 76, 108);
 	art := rect(g, hh + 8, w - 2*g, artH);
 	body := rect(g, art.y + art.h + 10, w - 2*g,
 		h - (art.y + art.h + 10) - 58);
@@ -1579,79 +1476,23 @@ drawItemIcon(b: ref d9->Batch, x, y, s: int, it: ref Rules->Item)
 	}
 }
 
-drawTownArt(b: ref d9->Batch, r: Rect)
+# The shop's keeper across the counter: their face, their name, and what they
+# are saying.
+drawKeeper(b: ref d9->Batch, r: Rect, face, name, words: string)
 {
-	if(b == nil)
-		return;
-	d9->rect(b, r.x, r.y, r.w, r.h, int 16r0B0E14FF);
-	# Sky.
-	for(si := 0; si < 6; si++)
-		d9->rect(b, r.x, r.y + r.h*si/6, r.w, r.h/6 + 1,
-			int 16r1A2A44FF + si*16r081018FF);
-	# Distant roof line.
-	y := r.y + r.h*58/100;
-	for(ri := 0; ri < 10; ri++){
-		x := r.x + r.w*ri/10;
-		bh := r.h*20/100 + (ri*7 % 13);
-		d9->rect(b, x, y - bh, r.w/10 - 2, bh,
-			int 16r3A3440FF);
-		d9->rect(b, x - 2, y - bh - 4, r.w/10 + 2, 4,
-			int 16r6A3A30FF);
-	}
-	# Street.
-	d9->rect(b, r.x, y, r.w, r.h - (y - r.y),
-		int 16r2A2620FF);
-	for(ci := 1; ci < 14; ci++)
-		d9->rect(b, r.x + r.w*ci/14, r.y + r.h - 10, 1, 10,
-			int 16r3E3A32FF);
-	# Left shop.
-	sx := r.x + 10;
-	sw := r.w/2 - 20;
-	sy := r.y + r.h*36/100;
-	d9->rect(b, sx, sy, sw, r.y + r.h - sy,
-		int 16r4A3826FF);
-	d9->rect(b, sx - 3, sy - 5, sw + 6, 6, int 16r9A4030FF);
-	d9->rect(b, sx, sy + 2, sw, 7, int 16r2A1A10FF);
-	for(ai := 0; ai < 6; ai++)
-		d9->rect(b, sx + ai*sw/6, sy + 2, sw/12, 7,
-			int 16rE0C8A0FF);
-	d9->rect(b, sx + sw/8, sy + 16, sw/5, r.h/3,
-		int 16rE8C070FF);
-	d9->rect(b, sx + sw/2, sy + 16, sw/5, r.h/3,
-		int 16rE8C070FF);
-	d9->rect(b, sx + sw/2 - 6, sy + r.h/3, 12, r.h/4,
-		int 16r1A120CFF);
-	d9->text(b, sx + 6, sy + 12, 1, int 16rF0D080FF, "SHOP");
-	# Right inn.
-	ix := r.x + r.w/2 + 10;
-	iw := r.w/2 - 20;
-	d9->rect(b, ix, sy, iw, r.y + r.h - sy,
-		int 16r3A3A4AFF);
-	d9->rect(b, ix - 3, sy - 5, iw + 6, 6, int 16r305080FF);
-	d9->rect(b, ix + iw/8, sy + 16, iw/5, r.h/3,
-		int 16r8AB0D0FF);
-	d9->rect(b, ix + iw/2, sy + 16, iw/5, r.h/3,
-		int 16r8AB0D0FF);
-	d9->text(b, ix + 6, sy + 12, 1, int 16rF0D080FF, "INN");
-	# Lantern and barrels.
-	d9->line(b, r.x + r.w/2, r.y + r.h, r.x + r.w/2,
-		sy - 2, 2, int 16r1A120CFF);
-	d9->rect(b, r.x + r.w/2 - 4, sy - 10, 8, 9,
-		int 16rF0C060FF);
-	d9->rect(b, r.x + r.w/2 - 2, sy - 8, 4, 5,
-		int 16rF8E090FF);
-	d9->rect(b, r.x + r.w - 52, r.y + r.h - 22, 18, 20,
-		int 16r4A3826FF);
-	d9->rect(b, r.x + r.w - 52, r.y + r.h - 22, 18, 2,
-		int 16r6A5038FF);
-	d9->rect(b, r.x + r.w - 30, r.y + r.h - 16, 14, 14,
-		int 16r3A2A18FF);
+	drawPanel(b, r);
+	x := r.x + 8;
+	if(r.h >= Icons->FACE + 4 && icons->person(b, x, r.y + (r.h - Icons->FACE)/2, face))
+		x += Icons->FACE + 14;
+	else
+		x += 6;
+	d9->text(b, x, r.y + 12, 2, GOLD, name);
+	drawwrapped(b, x, r.y + 38, 2, FG, words, r.x + r.w - 12 - x, r.y + r.h - 6);
 }
-
 
 drawTown(b: ref d9->Batch, l: ref TownLayout, items: array of ref Rules->Item,
 	left: array of int, bag: list of (string, int),
-	gold, selected, complete, selling: int, msg: string)
+	gold, selected, complete, selling: int, msg, face, keeper, words: string)
 {
 	inits();
 	if(b == nil || l == nil)
@@ -1664,7 +1505,7 @@ drawTown(b: ref d9->Batch, l: ref TownLayout, items: array of ref Rules->Item,
 	goldtext := string gold + " GOLD";
 	gw := d9->textwidth(goldtext, 1);
 	d9->text(b, l.w - 16 - gw, (l.header.h - 7)/2, 1, GOLD, goldtext);
-	drawTownArt(b, l.art);
+	drawKeeper(b, l.art, face, keeper, words);
 	drawPanel(b, l.stock);
 	drawPanel(b, l.detail);
 	my := l.detail.y + l.detail.h - 26;

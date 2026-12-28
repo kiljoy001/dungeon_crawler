@@ -55,6 +55,11 @@ History: module
 	# Deterministic in the seed: same seed, same history.
 	generate:	fn(cat: ref Data->Catalog, seed: big): ref Chronicle;
 
+	# The town board's work: who or what it is about, and what the
+	# board says of it, by kind (Save->QHUNT and on) and the quest's seed.
+	workname:	fn(cat: ref Data->Catalog, ch: ref Chronicle, kind, seed: int): string;
+	worktext:	fn(ch: ref Chronicle, kind, seed, depth, gold: int, name: string): string;
+
 	# One line of town identity for the town entry message.
 	townline:	fn(ch: ref Chronicle): string;
 

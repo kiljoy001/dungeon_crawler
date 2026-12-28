@@ -187,6 +187,27 @@ init(nil: ref Draw->Context, nil: list of string)
 		0, 0, nil, "", nil, "", "#####\n#...#\n#.P.#\n#####", "stone",
 		0, 20, 4, 170, 12, 7, 0);
 	pw := explore->newat(pf, 2, 2);
+	# The card says what the party is after, and which way from how it faces.
+	gf := ref Explore->Floor("town", "Town", 0, 5, 5, 0, 0, nil, "", nil, "",
+		"#####\n#.G.#\n#...#\n#.E.#\n#####", "", 0, 0, 0, 0, 0, 0, 1);
+	gw := explore->new(gf);
+	ways := array[] of {"AHEAD", "LEFT", "BEHIND", "RIGHT"};
+	for(gi := 0; gi < 4; gi++){
+		gw.facing = gi;
+		(gwhat, gway) := ui->guide(gw);
+		t.assertseq(gwhat, "THE TOWN GATE", "in town the party is after the gate");
+		t.assertseq(gway, ways[gi], "and is told which way it is");
+	}
+	tf := ref Explore->Floor("trail", "Trail", 0, 5, 4, 0, 0, nil, "", nil, "",
+		"#####\n#..>#\n#HE.#\n#####", "", 0, 0, 0, 0, 0, 0, 1);
+	(gwhat, nil) := ui->guide(explore->new(tf));
+	t.assertseq(gwhat, "THE VAULT STAIR", "on the trail it is after the stair");
+	gf.id = "upper-stair";
+	(gwhat, nil) = ui->guide(gw);
+	t.assertseq(gwhat, "FIND THE WAY", "below, a stair not yet seen is not given away");
+	gw.state.seen[1] = "  >  ";
+	(gwhat, nil) = ui->guide(gw);
+	t.assertseq(gwhat, "THE STAIR DOWN", "one seen is pointed to");
 	(pverb, nil, psub) := ui->contextInfo(pw);
 	t.assertseq(pverb, "", "standing in a portal keeps the Look button");
 	t.assertseq(psub, "DEEP PORTAL - TAP LOOK OR PRESS E TO DROP",
@@ -196,6 +217,25 @@ init(nil: ref Draw->Context, nil: list of string)
 	(pverb, nil, psub) = ui->contextInfo(pw);
 	t.assertseq(pverb, "DROP", "facing a portal offers the drop");
 	t.assertseq(psub, "ENTER PORTAL", "facing a portal names the action");
+
+	# The town's doors say what they are.
+	df := ref Explore->Floor("town", "Threshold", 0, 5, 5, 0, 0, nil, "", nil, "",
+		"#####\n#WA.#\n#...#\n#.K.#\n#####", "", 0, 0, 0, 0, 0, 0, 1);
+	dw := explore->newat(df, 1, 1);
+	dw.facing = Explore->NORTH;
+	(pverb, nil, psub) = ui->contextInfo(dw);
+	t.assertseq(pverb + "/" + psub, "SHOP/ENTER SHOP", "the smithy's door is a shop's");
+	dw = explore->newat(df, 2, 1);
+	dw.facing = Explore->NORTH;
+	(pverb, nil, psub) = ui->contextInfo(dw);
+	t.assertseq(pverb + "/" + psub, "SHOP/ENTER SHOP", "and so is the relief stall's");
+	dw = explore->newat(df, 2, 2);
+	dw.facing = Explore->NORTH;
+	(pverb, nil, psub) = ui->contextInfo(dw);
+	t.assertseq(pverb + "/" + psub, "/", "which is no shrine from the street");
+	df.id = "upper-stair";
+	(pverb, nil, nil) = ui->contextInfo(dw);
+	t.assertseq(pverb, "PRAY", "a shrine below still is one");
 
 	# Both screens produce draw9 batches.
 	b = draw9->new(1024, 600);

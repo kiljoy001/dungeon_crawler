@@ -3,7 +3,7 @@ Explore: module
 	PATH: con "/dis/lib/vault/explore.dis";
 
 	BLOCKED, MOVED, CHEST, FIXED, BOSS, STAIRS, ENCOUNTER, TOWN, EXIT, SHOP, REST, GATE,
-	TRAP, SHRINE, FOUNTAIN, SECRET, LEVER, CLIMB, DEEPPORTAL, NOTICE, BOARD, LOST, DOOR, SPIN: con iota;
+	TRAP, SHRINE, FOUNTAIN, SECRET, LEVER, CLIMB, DEEPPORTAL, NOTICE, BOARD, LOST, DOOR, SPIN, QUEST: con iota;
 	NORTH, EAST, SOUTH, WEST: con iota;
 
 	Floor: adt
@@ -40,7 +40,7 @@ Explore: module
 	Step: adt
 	{
 		kind, index, count: int;
-		item, encounter: string;
+		item, encounter: string;	# BLOCKED's item says by what: hollow, gate, oneway, door, person
 	};
 
 	new:	fn(f: ref Floor): ref Walk;

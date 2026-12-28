@@ -34,6 +34,8 @@ Cmd: module {
 	sceneRow: fn(w: ref Explore->Walk, y: int): string;
 	sceneText: fn(g: ref Game->State, w: ref Explore->Walk): string;
 	stepTest: fn(g: ref Game->State, step: ref Explore->Step): string;
+	lookTest: fn(g: ref Game->State): string;
+	offersTest: fn(g: ref Game->State, yes: int): int;
 	messageTest: fn(g: ref Game->State, step: ref Explore->Step): string;
 	partyTechTest: fn(g: ref Game->State, w, h, caster, k, target: int): string;
 	shopTest: fn(g: ref Game->State, trade: string, w, h: int, taps: list of string): string;
@@ -240,12 +242,24 @@ init(nil: ref Draw->Context, nil: list of string)
 							}
 					t.assert(kidx >= 0, "the town has its board");
 					kstep := ref Explore->Step(Explore->BOARD, kidx, 1, "", "");
+					bmoney := bg.run.gold;
+					t.asserteq(len game->offers(bg), 3, "the board has three pieces of work");
+					cmd->stepTest(bg, kstep);
+					t.asserteq(cmd->offersTest(bg, 1), 3, "each is taken by saying yes");
+					t.asserteq(len bg.run.quests, 3, "and all are the party's to do");
+					t.asserteq(bg.run.gold, bmoney, "with nothing paid yet");
 					b0 := cmd->stepTest(bg, kstep);
 					b1 := cmd->stepTest(bg, kstep);
 					t.assertseq(b0, history->board(cat, tch, 0, bg.run.party[0].c.name, 0),
 						"the board's first notice is read first");
 					t.assert(b1 != b0 && findsub(b1, "by order of") >= 0,
 						"and the next one after it");
+					bg.walk.x = kidx % bg.walk.f.width;
+					bg.walk.y = kidx / bg.walk.f.width + 1;
+					bg.walk.facing = Explore->NORTH;
+					b2 := cmd->lookTest(bg);
+					t.assert(b2 != "" && b2 != b1 && b2 == history->board(cat, tch, 2, bg.run.party[0].c.name, 0),
+						"facing the board, E reads it too");
 				}
 			}
 			t.asserteq(cmd->createSeedTest(), 1,

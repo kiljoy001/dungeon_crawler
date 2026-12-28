@@ -1315,11 +1315,13 @@ automap(b: ref Draw9->Batch, x, y, w, h: int, walk: ref Explore->Walk)
 				colr = MAPWALL;
 			'+' or '=' or 'D' or '1' to '4' =>
 				colr = MAPDOOR;
+			'K' =>
+				colr = int 16rFFF08AFF;	# the town board
 			'F' =>
 				colr = int 16r4CC8F0FF;
 			'^' or 'Z' =>
 				colr = int 16rD84A38FF;
-			'>' or 'T' or '!' or 'B' or 'H' or 'X' or 'C' or 'S' or 'R' or 'G' or 'A' or 'J' or 'M' or 'Q' =>
+			'>' or 'T' or '!' or 'B' or 'H' or 'X' or 'C' or 'S' or 'R' or 'G' or 'A' or 'J' or 'M' or 'Q' or 'h' or 'g' or 'v' =>
 				colr = MAPFEAT;
 			}
 			d9->rect(b, mx + xx*cell, my + yy*cell,

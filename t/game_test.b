@@ -74,7 +74,7 @@ init(nil: ref Draw->Context, nil: list of string)
 	st := rng->save(rs);
 	run := ref Save->Run(big 77, st, 0, fl.id, walk.x, walk.y,
 		walk.facing, walk.steps, walk.calm, 0, 0, 0, big 0,
-		party, nil, walk.state :: nil, nil, nil, nil);
+		party, nil, walk.state :: nil, nil, nil, nil, nil);
 	e := save->store(dir, run);
 	t.assert(e == nil, "store setup");
 
@@ -314,10 +314,16 @@ init(nil: ref Draw->Context, nil: list of string)
 		for(ki := 0; ki < len ends; ki++){
 			t.assert(game->startbattle(kg, kst) == nil, "fallen battle starts");
 			kc.hp = 0;
+			for(pi := 0; pi < n0; pi++)
+				kg.run.party[pi].c.effects = ref Rules->Applied("poison",
+					Rules->DOT, -1, 0, 2, 4) :: nil;
 			kg.battle.result = ends[ki];
 			t.asserteq(game->endbattle(kg), ends[ki], "fallen battle ends");
 			t.asserteq(len kg.run.party, n0, "the fallen stay in the party");
 			t.asserteq(kc.hp, 0, "the fallen stay down after the fight");
+			for(pi = 0; pi < n0; pi++)
+				t.assert(kg.run.party[pi].c.effects == nil,
+					"an effect ends with the fight");
 		}
 		kc.points = 1;
 		t.asserteq(game->level(kg, 0, Rules->PHY), 1, "a fallen hero trains");
@@ -345,8 +351,10 @@ init(nil: ref Draw->Context, nil: list of string)
 		for(ki = 0; ki < n0; ki++)
 			kg.run.party[ki].c.hp = 0;
 		kg.battle.result = Battle->FLED;
+		kc.effects = ref Rules->Applied("fear", Rules->DOT, -1, 0, 0, 3) :: nil;
 		t.asserteq(game->endbattle(kg), Battle->DEFEAT,
 			"a party with no one standing is lost");
+		t.assert(kc.effects == nil, "an effect ends with a lost fight");
 	}
 	t.assert(game->stocks(kg, "relief", data->finditem(cat, "waking-salt")),
 		"the town sells waking salt");
@@ -864,6 +872,13 @@ init(nil: ref Draw->Context, nil: list of string)
 		axe := data->finditem(cat, "war-axe");
 		rust := data->finditem(cat, "rust-blade");
 		t.assert(game->stocks(gs2, "smith", rust), "the town smith sells plain gear");
+		for(trl := "smith" :: "goods" :: "relief" :: nil; trl != nil; trl = tl trl){
+			onshelf := 0;
+			for(il := cat.items; il != nil; il = tl il)
+				if(game->stocks(gs2, hd trl, hd il) && game->shelfsize(gs2, hd trl, (hd il).id) > 0)
+					onshelf++;
+			t.assert(onshelf >= 3, "every shop in town has something to sell: " + hd trl);
+		}
 		t.assert(!game->stocks(gs2, "smith", axe), "but not the better tiers");
 		t.assert(!game->stocks(gs2, "camp", rust), "a camp in town has no gear");
 		t.asserteq(game->besttier(0), 1, "the town's best tier is plain");

@@ -1,0 +1,96 @@
+implement KeepersTest;
+
+include "sys.m";
+	sys: Sys;
+
+include "draw.m";
+
+include "testing.m";
+	testing: Testing;
+	T: import testing;
+
+include "save.m";
+	rules: Rules;
+
+include "keepers.m";
+	keepers: Keepers;
+
+KeepersTest: module {
+	init: fn(ctxt: ref Draw->Context, args: list of string);
+};
+
+stderr: ref Sys->FD;
+
+hero(name: string, phy: int): ref Save->Member
+{
+	return ref Save->Member(rules->newcharacter(name, "warden",
+		Rules->Stats(phy, 20, 20, 20, 20), ""), nil);
+}
+
+has(s, w: string): int
+{
+	for(i := 0; i + len w <= len s; i++)
+		if(s[i:i + len w] == w)
+			return 1;
+	return 0;
+}
+
+init(nil: ref Draw->Context, nil: list of string)
+{
+	sys = load Sys Sys->PATH;
+	stderr = sys->fildes(2);
+	testing = load Testing Testing->PATH;
+	rules = load Rules Rules->PATH;
+	keepers = load Keepers Keepers->PATH;
+	if(testing == nil || rules == nil || keepers == nil){
+		sys->fprint(stderr, "keepers_test: cannot load a module: %r\n");
+		raise "fail:load";
+	}
+	testing->init();
+	t := testing->newT("keepers");
+
+	party := array[] of { hero("Oson", 20), hero("Saben", 60) };
+	blade := ref Rules->Item("blade", "Gate cleaver", "weapon", "", "physical", "", "maul",
+		5, 0, 0, 0, 100, 0, 0, 0, 0, 0, "common", 0, 1, 1, ("physical", 50) :: nil, "");
+	trades := array[] of { "smith", "goods", "relief", "camp" };
+	for(i := 0; i < len trades; i++){
+		tr := trades[i];
+		for(j := 0; j < i; j++)
+			t.assert(keepers->name(tr) != keepers->name(trades[j]), "each shop has its own keeper");
+		for(what := Keepers->GREET; what <= Keepers->BUYING; what++)
+			for(n := 0; n < 4; n++){
+				s := keepers->speak(tr, what, party, blade, n);
+				t.assert(s != "" && len s <= 220, tr + " has something to say that fits the window");
+			}
+		t.assert(keepers->speak(tr, Keepers->GREET, party, nil, 0) !=
+			keepers->speak(tr, Keepers->GREET, party, nil, 1), "a keeper does not always greet alike");
+		t.assert(has(keepers->speak(tr, Keepers->LOOK, party, blade, 0), "Saben"),
+			"a keeper says who in the party can use a thing");
+		party[1].c.stats.physical = 20;
+		s := keepers->speak(tr, Keepers->LOOK, party, blade, 0);
+		t.assert(!has(s, "Saben") && !has(s, "Oson"), "and does not say so of one who cannot");
+		party[1].c.stats.physical = 60;
+		party[1].c.hp = 0;
+		t.assert(has(keepers->speak(tr, Keepers->GREET, party, nil, 0), "Saben"),
+			"a keeper sees who is down");
+		party[1].c.hp = 1;
+		t.assert(keepers->speak(tr, Keepers->GREET, party, nil, 0) ==
+			keepers->speak(tr, Keepers->GREET, party, nil, 1), "or that someone is badly hurt");
+		party[1].c.hp = rules->charmaxhp(party[1].c);
+	}
+	t.assert(keepers->inn(1, 0) != keepers->inn(0, 0), "the innkeeper knows who has paid");
+	t.assertseq(keepers->faceof(Keepers->INNKEEPER), "inn", "the innkeeper has a face");
+	t.assertseq(keepers->faceof("Watchman Vance"), "guard", "as has the gate's guard");
+	t.assertseq(keepers->faceof("no one"), "", "no one has none");
+	finish(t);
+}
+
+finish(t: ref T)
+{
+	if(testing->done(t)){
+		testing->summary(1, 0, 0);
+		return;
+	}
+	testing->summary(1, 1, 0);
+	raise "fail:keepers tests failed";
+}

@@ -979,6 +979,59 @@ problemslug(ch: ref Chronicle): string
 	return "";
 }
 
+beastfirst := array[] of { "Old", "Mother", "Blind", "Long", "Hollow", "Patient", "Grey", "Sour", "Widow", "Quiet" };
+beastlast := array[] of { "Marrow", "Gristle", "Tallow", "Lantern-Eater", "Nine-Toes", "Rattlejaw", "Stairwarden", "Bellcrack", "Undertow", "Cinderlip", "Knuckle", "Gall" };
+lostthings := array[] of { "wedding bell", "surgeon's roll", "strongbox", "brass astrolabe", "book of debts",
+	"grandfather's lamp", "well-key", "burial mask", "bag of seed corn", "tuning fork", "ledger of the drowned", "silver thimble" };
+
+workname(cat: ref Data->Catalog, ch: ref Chronicle, kind, seed: int): string
+{
+	inits();
+	made := 0;
+	if(ch != nil)
+		made = ch.made;
+	r := rngmod->new(big seed + big 41);
+	case kind {
+	0 =>
+		return beastfirst[rngmod->range(r, len beastfirst)] + " " +
+			beastlast[rngmod->range(r, len beastlast)];
+	1 =>
+		return pickname(cat, r, made) + "'s " + lostthings[rngmod->range(r, len lostthings)];
+	}
+	return pickname(cat, r, made);
+}
+
+worktext(ch: ref Chronicle, kind, seed, depth, gold: int, name: string): string
+{
+	inits();
+	who := "town";
+	if(ch != nil)
+		who = ch.faction;
+	k := seed % 3;
+	t := "";
+	case kind {
+	0 =>
+		case k {
+		0 =>	t = "WANTED DEAD: " + name + ".  It followed the last party as far as the stair and sat there until morning.";
+		1 =>	t = "WANTED DEAD: " + name + ".  Four went down for it.  It has learned to use their lanterns.";
+		* =>	t = "WANTED DEAD: " + name + ".  The " + who + " denies that it is one of theirs.";
+		}
+	1 =>
+		case k {
+		0 =>	t = "LOST: " + name + ".  Dropped in some haste.  Do not open it, if it opens.";
+		1 =>	t = "LOST: " + name + ".  It was left below on purpose, and that was a mistake.";
+		* =>	t = "LOST: " + name + ".  The family asks for it back before the next bell.";
+		}
+	* =>
+		case k {
+		0 =>	t = "MISSING: " + name + ".  Went down to look for the last one who was missing.";
+		1 =>	t = "MISSING: " + name + ".  Heard singing under the floor two nights since.  Knows all the words.";
+		* =>	t = "MISSING: " + name + ".  Owes money to half the square, and the square would like it back.";
+		}
+	}
+	return t + "  Floor B" + string depth + ".  Pays " + string gold + " gold and a piece of gear.";
+}
+
 # What is posted on the town board, the n-th notice of five read in turn:
 # the faction's circular, its order on the town's trouble, the missing,
 # the tally of parties gone down and come up (the party's own chalked

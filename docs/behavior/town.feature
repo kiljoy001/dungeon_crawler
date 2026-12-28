@@ -25,7 +25,7 @@ Feature: Town talk has a purpose
 
   Scenario: The town board's notices are read in turn
     Given a chronicle and its town, with the board in the square
-    When the party stands at the board again and again
+    When the party, with the board's work answered, walks up to the board again and again
     Then it reads, in turn, the faction's circular, the faction's order on the town's trouble, the missing last seen at the stair, the year's tally of parties gone down and come up, and the memorial stone of the keepers
     And then the first again
     And the missing are the same names every time, none named twice and none a keeper's name
@@ -42,8 +42,8 @@ Feature: Town talk has a purpose
     # proves: dungeon_crawler/t/history_test.b :: the memorial stone names every keeper
     # proves: dungeon_crawler/t/history_test.b :: the board's notices come round again
     # proves: dungeon_crawler/t/history_test.b :: no chronicle, no board
-    # proves: dungeon_crawler/t/explore_test.b :: standing at the town board reads it
-    # proves: dungeon_crawler/t/explore_test.b :: the board is no wall
+    # proves: dungeon_crawler/t/explore_test.b :: walking up to the town board reads it
+    # proves: dungeon_crawler/t/explore_test.b :: and the party stands before it
     # proves: dungeon_crawler/t/app_test.b :: the town has its board
     # proves: dungeon_crawler/t/app_test.b :: the board's first notice is read first
     # proves: dungeon_crawler/t/app_test.b :: and the next one after it
@@ -65,7 +65,7 @@ Feature: Town talk has a purpose
     Given a run's seed
     When its town is made
     Then it is a walled town of blocks of houses between lanes, the gate in the north wall, the stair on the south street, and a square on the line between them
-    And it has one each of the shop, the arms dealer, the shrine, the inn and the board, each door against a house
+    And it has one each of the shop, the arms dealer, the shrine, and the inn, each door against a house, and the board free-standing in the square, where it shuts no street
     And every street is reached from the stair, and the catalog's own town check passes it
     And the same seed makes the same town, other seeds other towns, of more than one size
     And it says where its people stand, two guards at the gate, the merchant by the shop, the villager by the inn, the keeper in the square, none on another's cell or on the old stair
@@ -113,3 +113,68 @@ Feature: Town talk has a purpose
     # proves: disvm-sharp/Draw9.Tests/SceneBurdenTests.cs :: TownSceneSaysWhereItsPlacesAre
     # proves: disvm-sharp/Draw9.Tests/SceneBurdenTests.cs :: AMalformedPlaceIsIgnored
     # proves: disvm-sharp/Draw9.Tests/SceneBurdenTests.cs :: ASceneKeepsNoMoreThanItsPlaces
+
+  Scenario: No one is walked through
+    Given the town's people where they stand
+    When the party walks, backs or sidesteps into one of them
+    Then it stops, and is told who is there and how to talk to them
+    And no one stands where they would shut a street
+    # proves: dungeon_crawler/t/town_test.b :: no one walks through the keeper
+    # proves: dungeon_crawler/t/town_test.b :: its people shut a street
+
+  Scenario: The party is told where to go
+    Given a party in town, on the trail or in the dungeon
+    When it stands or turns
+    Then the card beside the map names what it is after, the gate, the Vault's stair or the way down, and which way it lies
+    And a stair not yet seen is not given away
+    # proves: dungeon_crawler/t/ui_test.b :: in town the party is after the gate
+    # proves: dungeon_crawler/t/ui_test.b :: and is told which way it is
+    # proves: dungeon_crawler/t/ui_test.b :: on the trail it is after the stair
+    # proves: dungeon_crawler/t/ui_test.b :: below, a stair not yet seen is not given away
+
+  Scenario: The town board is easy to find
+    Given a run's town
+    When the party comes up from the stair
+    Then the board stands in the square by the street, its notices turned to the stair, a lantern lit on each post
+    And it is on the map in a colour of its own
+    And it is read by walking up to it, or by pressing E before it
+    And each shop's door is named as a shop's, the relief stall's too
+    # proves: dungeon_crawler/t/app_test.b :: facing the board, E reads it too
+    # proves: dungeon_crawler/t/ui_test.b :: and so is the relief stall's
+    # proves: dungeon_crawler/t/town_test.b :: the board is not in the square
+    # proves: Online_Resume/scripts/test_webgpu_modules.mjs :: its notices face the stair
+    # proves: Online_Resume/scripts/test_webgpu_modules.mjs :: with two lanterns of its own
+
+  Scenario: The board gives work, and the work is in the dungeon
+    Given the board's three pieces of work: a named beast to hunt, a lost thing to bring back, a missing person to find
+    When the party takes one
+    Then it is on the floor the board named, in reach of the way in
+    And a hunt is a fight with the beast by its name, stronger than its kin
+    And a lost thing or person is found by walking to it
+    And the board pays the gold it said and a piece of gear, once
+    And after another trip the board has other work
+    And quests are kept in the save, and a floor with one is made again the same
+    # proves: dungeon_crawler/t/dungeon_test.b :: a quest taken is on its floor
+    # proves: dungeon_crawler/t/dungeon_test.b :: in reach of the way in
+    # proves: dungeon_crawler/t/dungeon_test.b :: the beast has the board's name for it
+    # proves: dungeon_crawler/t/dungeon_test.b :: a lost thing or person is found by walking to it
+    # proves: dungeon_crawler/t/dungeon_test.b :: and pays once
+    # proves: dungeon_crawler/t/dungeon_test.b :: after another trip the board has new work
+    # proves: dungeon_crawler/t/dungeon_test.b :: the floor of a done quest is made again the same
+    # proves: dungeon_crawler/t/save_test.b :: a quest comes back as it was
+    # proves: dungeon_crawler/t/app_test.b :: each is taken by saying yes
+    # proves: Online_Resume/scripts/test_webgpu_modules.mjs :: quests: what the board sends the party after is on the floor to be seen
+
+  Scenario: Whoever keeps a shop is seen across the counter, and speaks
+    Given a party at a shop
+    When they come in, look at a thing, buy, sell, or have too little gold
+    Then the shop's own keeper is shown by name and says something to the point
+    And of a thing to wear, who in the party could use it, or that none of them can yet
+    And they see when a hero is down or badly hurt
+    And no shop in town opens with an empty shelf
+    # proves: dungeon_crawler/t/game_test.b :: every shop in town has something to sell
+    # proves: dungeon_crawler/t/keepers_test.b :: each shop has its own keeper
+    # proves: dungeon_crawler/t/keepers_test.b :: a keeper says who in the party can use a thing
+    # proves: dungeon_crawler/t/keepers_test.b :: and does not say so of one who cannot
+    # proves: dungeon_crawler/t/keepers_test.b :: a keeper sees who is down
+    # proves: dungeon_crawler/t/keepers_test.b :: the innkeeper knows who has paid

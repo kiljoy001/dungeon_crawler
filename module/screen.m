@@ -179,10 +179,11 @@ Screen: module
 	# A shop: items is the list shown, the shop's stock to buy from or,
 	# when selling, what the party carries that has a price.
 	# left is how many of each row the shelf still holds (nil when selling).
+	# The keeper has a face (icons->person), a name, and is saying words.
 	drawTown:	fn(b: ref Draw9->Batch, l: ref TownLayout,
 			items: array of ref Rules->Item, left: array of int,
 			bag: list of (string, int),
-			gold, selected, complete, selling: int, msg: string);
+			gold, selected, complete, selling: int, msg, face, keeper, words: string);
 	tapTown:	fn(l: ref TownLayout, items, selected, x, y: int): ref TownAction;
 
 	battleLayout:	fn(w, h: int): ref BattleLayout;

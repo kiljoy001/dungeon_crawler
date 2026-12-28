@@ -428,6 +428,13 @@ move(w: ref Walk, dx, dy: int, roll: int): ref Step
 	# a town's well ('O') stands in the way as a wall does
 	if(cell == '#' || cell == '~' || cell == 'O')
 		return step(BLOCKED, -1, 1, "", "");
+	# The town board stands in the way too, and is read by walking up to it.
+	if(cell == 'K'){
+		(fx, fy) := deltas(w.facing);
+		if(dx != fx || dy != fy)
+			return step(BLOCKED, -1, 1, "", "");
+		return step(BOARD, ny * w.f.width + nx, 1, "", "");
+	}
 	if(cell == 'D' && !opened(w, ny * w.f.width + nx))
 		return step(BLOCKED, ny * w.f.width + nx, 1, "hollow", "");
 	# A shut door opens to a party that walks at it, and stays open;
@@ -523,6 +530,16 @@ move(w: ref Walk, dx, dy: int, roll: int): ref Step
 		(kid, nil) := hd w.f.encounters;
 		return step(FIXED, index, 1, "keeper", kid);
 	}
+	# What a quest from the town board has put here: a named beast at
+	# its lair, a lost thing, a lost person.
+	if(cell == 'h' && !cleared(w, index) && w.f.encounters != nil){
+		(hid, nil) := hd w.f.encounters;
+		return step(FIXED, index, 1, "hunt", hid);
+	}
+	if((cell == 'g' || cell == 'v') && !opened(w, index)){
+		w.state.opened = index :: w.state.opened;
+		return step(QUEST, index, 1, "", "");
+	}
 	# A ladder joins its pair: the gallery end of a vertical
 	# room.  Stepping on one end climbs to the other.
 	if(cell == 'U'){
@@ -563,9 +580,6 @@ move(w: ref Walk, dx, dy: int, roll: int): ref Step
 	# the party stands there.
 	if(cell == 'N')
 		return step(NOTICE, index, 1, "", "");
-	# The town board: its notices are read in turn.
-	if(cell == 'K')
-		return step(BOARD, index, 1, "", "");
 
 	# A wandering leak that has drifted onto the party's cell
 	# is a fight with whatever the floor breeds.

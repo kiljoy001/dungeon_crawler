@@ -241,10 +241,17 @@ maketown(seed: big): (string, int, int, list of ref TownPlace)
 			}
 		if(bx < 0)
 			continue;
+		# The board stands free by the street through the square, where
+		# whoever comes up from the stair walks past it, and never where
+		# it would shut a street or a door.
+		if(doors[d] == 'K')
+			(bx, by) = boardplace(g, w, h, gx, cy, sx0, sy0, sx1, sy1, bx, by, places, got);
 		g[by][bx] = byte doors[d];
 		got = (bx, by) :: got;
 		if(who[d] != ""){
 			(nx, ny) := townbeside(g, w, h, bx, by, scx, scy, places);
+			if(nx < 0)
+				continue;	# no room by the door to stand out of the way
 			places = ref TownPlace(who[d], nx, ny, nx, ny) :: places;
 		}
 	}
@@ -285,7 +292,8 @@ maketown(seed: big): (string, int, int, list of ref TownPlace)
 	kbest := 1000;
 	for(y = sy0; y <= sy1; y++)
 		for(x = sx0; x <= sx1; x++){
-			if(g[y][x] != byte '.' || (x == scx && y == scy) || x == gx || towntaken(places, x, y))
+			if(g[y][x] != byte '.' || (x == scx && y == scy) || x == gx || towntaken(places, x, y) ||
+				!townroom(g, w, h, x, y, places))
 				continue;
 			dd := townabs(x - scx) + townabs(y - scy);
 			if(dd < kbest){
@@ -447,9 +455,38 @@ towntogether(g: array of array of byte, w, h: int): int
 	return n == open;
 }
 
+# The place nearest the crossing and beside the street at gx: in the square,
+# or by it where the square is too small to stand a board in.
+boardplace(g: array of array of byte, w, h, gx, cy, sx0, sy0, sx1, sy1, bx, by: int,
+	places: list of ref TownPlace, got: list of (int, int)): (int, int)
+{
+	best := 1000;
+	for(y := 2; y < h - 2; y++)
+		for(x := 1; x < w - 1; x++){
+			if(g[y][x] != byte '.' || x == gx || y == cy || towntaken(places, x, y))
+				continue;
+			off := 4 * townabs(x - gx) + townabs(y - cy) + 40 * townnear(x, y, sx0, sy0, sx1, sy1);
+			for(l := got; l != nil; l = tl l){
+				(ox, oy) := hd l;
+				if(townabs(ox - x) + townabs(oy - y) < 2)
+					off = 1000;
+			}
+			if(off >= best)
+				continue;
+			g[y][x] = byte 'K';
+			if(towntogether(g, w, h)){
+				best = off;
+				bx = x;
+				by = y;
+			}
+			g[y][x] = byte '.';
+		}
+	return (bx, by);
+}
+
 townopen(c: byte): int
 {
-	return c != byte '#' && c != byte 'O';
+	return c != byte '#' && c != byte 'O' && c != byte 'K';
 }
 
 # Whether the open cell has a house beside it: a wall that is not the
@@ -512,10 +549,32 @@ townbeside(g: array of array of byte, w, h, x, y, ax, ay: int, pl: list of ref T
 		* => ny--;
 		}
 		if(nx > 0 && ny > 0 && nx < w - 1 && ny < h - 1 && g[ny][nx] == byte '.' &&
-			(nx != ax || ny != ay) && !towntaken(pl, nx, ny))
+			(nx != ax || ny != ay) && !towntaken(pl, nx, ny) &&
+			townroom(g, w, h, nx, ny, pl))
 			return (nx, ny);
 	}
-	return (x, y);
+	return (-1, -1);
+}
+
+# Whether the town's streets still all meet with someone standing at x, y as
+# well as those already placed: people are walked around, not through.
+townroom(g: array of array of byte, w, h, x, y: int, pl: list of ref TownPlace): int
+{
+	was: list of (int, int, byte);
+	pl = ref TownPlace("npc ", x, y, x, y) :: pl;
+	for(l := pl; l != nil; l = tl l){
+		p := hd l;
+		if(!isperson(p))
+			continue;
+		was = (p.x, p.y, g[p.y][p.x]) :: was;
+		g[p.y][p.x] = byte 'O';
+	}
+	ok := towntogether(g, w, h);
+	for(; was != nil; was = tl was){
+		(wx, wy, c) := hd was;
+		g[wy][wx] = c;
+	}
+	return ok;
 }
 
 # The town's places (towngen) for the run's seed.
@@ -1619,7 +1678,7 @@ walkdist(rows: array of string, w, h, sx, sy: int): array of int
 				nx >= len rows[ny])
 				continue;
 			ch := rows[ny][nx];
-			if(ch == '#' || ch == '~' || ch == 'D' || ch == 'O' ||
+			if(ch == '#' || ch == '~' || ch == 'D' || ch == 'O' || ch == 'K' ||
 				exploremod->oneway(ch) >= 0)
 				continue;
 			if(dist[ny * w + nx] < 0){
@@ -1731,6 +1790,211 @@ sync(g: ref State)
 	g.run.floors = replacefloor(g.run.floors, g.walk.state);
 }
 
+# The board has work for three depths, about as deep as the party's level
+# is good for.  It changes when the party has been down again.
+BOARDWORK: con 3;
+DEEPEST: con 8;	# every dungeon has this many floors at the least
+
+offers(g: ref State): list of ref Save->Quest
+{
+	inits();
+	if(g == nil || g.run == nil)
+		return nil;
+	r := rngmod->new(g.run.seed * big 31 + big g.run.trailseed * big 7 + big 90210);
+	first := 1 + (partylevel(g.run.party) - 1) / 2;
+	if(first > DEEPEST - BOARDWORK + 1)
+		first = DEEPEST - BOARDWORK + 1;
+	kind := rngmod->range(r, 3);
+	out: list of ref Save->Quest;
+	for(i := BOARDWORK - 1; i >= 0; i--){
+		seed := 1 + rngmod->range(r, 1 << 30);
+		depth := first + i;
+		k := (kind + i) % 3;
+		gold := 15 + 10 * depth;
+		if(k == Save->QHUNT)
+			gold += gold / 2;
+		had := 0;
+		for(l := g.run.quests; l != nil; l = tl l)
+			if((hd l).seed == seed)
+				had = 1;
+		if(!had)
+			out = ref Save->Quest(k, seed, depth, gold, Save->QTAKEN, 0, "") :: out;
+	}
+	return out;
+}
+
+takequest(g: ref State, q: ref Save->Quest)
+{
+	if(g == nil || g.run == nil || q == nil || q.name == "")
+		return;
+	q.state = Save->QTAKEN;
+	g.run.quests = appendquest(g.run.quests, q);
+}
+
+appendquest(l: list of ref Save->Quest, q: ref Save->Quest): list of ref Save->Quest
+{
+	if(l == nil)
+		return q :: nil;
+	return hd l :: appendquest(tl l, q);
+}
+
+# Whether a floor of this run's dungeon has the quest on it: one still to
+# do, or one done in this same dungeon, whose place must stay where it was.
+questison(run: ref Save->Run, f: ref Explore->Floor, q: ref Save->Quest): int
+{
+	return f != nil && f.depth == q.depth && f.id != "town" && !f.outdoor &&
+		(q.state == Save->QTAKEN || q.trail == run.trailseed);
+}
+
+# The cells of a floor's quests, by the quest: each a plain cell in the far
+# half of what is reached on foot, off by itself where there is such a place.
+questplaces(run: ref Save->Run, f: ref Explore->Floor): list of (int, ref Save->Quest)
+{
+	if(run == nil || f == nil || run.trailseed == 0 || run.quests == nil)
+		return nil;
+	out: list of (int, ref Save->Quest);
+	rows: array of string;
+	dist: array of int;
+	w := f.width;
+	for(l := run.quests; l != nil; l = tl l){
+		q := hd l;
+		if(!questison(run, f, q))
+			continue;
+		if(rows == nil){
+			rows = splitmap(f.map);
+			for(y := 0; y < len rows && dist == nil; y++)
+				for(x := 0; x < len rows[y]; x++)
+					if(rows[y][x] == 'E'){
+						dist = walkdist(rows, w, f.height, x, y);
+						break;
+					}
+			if(dist == nil)
+				return nil;
+		}
+		far := 0;
+		for(i := 0; i < len dist; i++)
+			if(dist[i] > far)
+				far = dist[i];
+		r := rngmod->new(big q.seed);
+		n := 0;
+		at := -1;
+		for(ends := 1; ends >= 0 && at < 0; ends--)
+			for(i = w; i < w * (f.height - 1); i++){
+				x := i % w;
+				y := i / w;
+				if(x < 1 || x > w - 2 || rows[y][x] != '.' || dist[i] * 2 < far ||
+					(ends && !deadend(rows, x, y)))
+					continue;
+				n++;
+				if(rngmod->range(r, n) == 0)
+					at = i;
+			}
+		if(at < 0)
+			continue;
+		rows[at / w][at % w] = '*';	# taken
+		out = (at, q) :: out;
+	}
+	return out;
+}
+
+questcells(run: ref Save->Run, f: ref Explore->Floor): ref Explore->Floor
+{
+	pl := questplaces(run, f);
+	if(pl == nil)
+		return f;
+	rows := splitmap(f.map);
+	for(; pl != nil; pl = tl pl){
+		(at, q) := hd pl;
+		c := 'h';
+		if(q.kind == Save->QFETCH)
+			c = 'g';
+		else if(q.kind == Save->QFIND)
+			c = 'v';
+		rows[at / f.width][at % f.width] = c;
+	}
+	nf := ref *f;
+	nf.map = joinmap(rows);
+	return nf;
+}
+
+# The quest whose cell this is, on a floor questcells has been over: its
+# places are found again as they were, with the quests' own cells plain.
+questat(run: ref Save->Run, f: ref Explore->Floor, index: int): ref Save->Quest
+{
+	if(run == nil || f == nil)
+		return nil;
+	bare := ref *f;
+	m := f.map;
+	for(i := 0; i < len m; i++)
+		if(m[i] == 'h' || m[i] == 'g' || m[i] == 'v')
+			m[i] = '.';
+	bare.map = m;
+	for(l := questplaces(run, bare); l != nil; l = tl l){
+		(at, q) := hd l;
+		if(at == index)
+			return q;
+	}
+	return nil;
+}
+
+questhere(g: ref State): list of ref Save->Quest
+{
+	out: list of ref Save->Quest;
+	if(g == nil || g.run == nil || g.walk == nil)
+		return nil;
+	for(l := g.run.quests; l != nil; l = tl l)
+		if((hd l).state == Save->QTAKEN && questison(g.run, g.walk.f, hd l))
+			out = hd l :: out;
+	return out;
+}
+
+questfound(g: ref State, index: int): ref Save->Quest
+{
+	inits();
+	if(g == nil || g.run == nil || g.walk == nil)
+		return nil;
+	q := questat(g.run, g.walk.f, index);
+	if(q == nil || q.state != Save->QTAKEN)
+		return nil;
+	q.state = Save->QDONE;
+	q.trail = g.run.trailseed;
+	return q;
+}
+
+# Pay what is done: its gold, and a piece of gear as good as the floor it
+# was on, rare for a hunt.  What was paid before the last trip is forgotten.
+payquests(g: ref State): list of (ref Save->Quest, string)
+{
+	inits();
+	if(g == nil || g.run == nil)
+		return nil;
+	out: list of (ref Save->Quest, string);
+	keep: list of ref Save->Quest;
+	for(l := g.run.quests; l != nil; l = tl l){
+		q := hd l;
+		if(q.state == Save->QPAID && q.trail != g.run.trailseed)
+			continue;
+		if(q.state == Save->QDONE){
+			q.state = Save->QPAID;
+			q.trail = g.run.trailseed;	# it is off the board till they go down again
+			g.run.gold += q.gold;
+			forced := "";
+			if(q.kind == Save->QHUNT)
+				forced = "rare";
+			prize := "";
+			li := genloot(g, q.depth + 1, forced);
+			if(li != nil){
+				g.run.bag = bagadd(g.run.bag, li.id, 1);
+				prize = li.name;
+			}
+			out = (q, prize) :: out;
+		}
+		keep = appendquest(keep, q);
+	}
+	g.run.quests = keep;
+	return out;
+}
+
 # Whether a floor is not the one a save was made on: of another size, or
 # rock where the party stood or over much of what it had mapped.  It is
 # then begun again from its entry.
@@ -1798,7 +2062,7 @@ loadrun(cat: ref Data->Catalog, dir: string): (ref State, string)
 			oh = len ofs.seen;
 			ow = len ofs.seen[0];
 		}
-		ofl := dungeonfloor(cat, oid, run.trailseed, partylevel(run.party), ow, oh);
+		ofl := questcells(run, dungeonfloor(cat, oid, run.trailseed, partylevel(run.party), ow, oh));
 		if(ofl == nil)
 			return (nil, "game: unknown floor "+oid);
 		orows := splitmap(ofl.map);
@@ -1829,7 +2093,7 @@ loadrun(cat: ref Data->Catalog, dir: string): (ref State, string)
 			oh = len fs.seen;
 			ow = len fs.seen[0];
 		}
-		fl = dungeonfloor(cat, run.floor, run.trailseed, partylevel(run.party), ow, oh);
+		fl = questcells(run, dungeonfloor(cat, run.floor, run.trailseed, partylevel(run.party), ow, oh));
 	}
 	if(fl == nil)
 		return (nil, "game: unknown floor "+run.floor);
@@ -1967,7 +2231,7 @@ newrunwith(cat: ref Data->Catalog, seed: big,
 	bag = bagadd(bag, "waystone", 1);
 	run := ref Save->Run(seed, rngmod->save(rng), 0, fl.id,
 		walk.x, walk.y, walk.facing, walk.steps, walk.calm, 0, 0, 0,
-		big 0, party, bag, walk.state :: nil, nil, nil, nil);
+		big 0, party, bag, walk.state :: nil, nil, nil, nil, nil);
 	return (ref State(cat, run, walk, nil, rng, nil, nil, nil, nil), nil);
 }
 
@@ -2295,6 +2559,22 @@ startbattle(g: ref State, step: ref Explore->Step): string
 		keeper.gmax = base.gmax * 2;
 		enemies = array[] of { keeper, base };
 	}
+	# A hunt's beast has the board's name for it, and is stronger yet.
+	if(step.item == "hunt" && (hq := questat(g.run, g.walk.f, step.index)) != nil){
+		base := enemies[0];
+		hs := base.stats;
+		hs.physical += 3;
+		hs.agility += 1;
+		beast := ref *base;
+		beast.name = hq.name;
+		beast.stats = hs;
+		beast.hmin = base.hmin * 2;
+		beast.hmax = base.hmax * 2;
+		beast.hfixed = base.hfixed * 2;
+		beast.gmin = base.gmin * 2;
+		beast.gmax = base.gmax * 2;
+		enemies = array[] of { beast, base };
+	}
 	for(k := 0; k < len enemies; k++)
 		enemies[k] = battlemod->grown(enemies[k], flv, len enemies);
 	party := array[len g.run.party] of ref Battle->Member;
@@ -2329,6 +2609,8 @@ endbattle(g: ref State): int
 	if(res == Battle->VICTORY && g.bst != nil){
 		if(g.bst.kind == Explore->FIXED)
 			exploremod->markbattle(g.walk, g.bst.index, 1);
+		if(g.bst.item == "hunt")
+			questfound(g, g.bst.index);
 		if(g.bst.kind == Explore->BOSS){
 			exploremod->markboss(g.walk, 1);
 			# A boss with a floor below it kept the door down,
@@ -2388,6 +2670,10 @@ endbattle(g: ref State): int
 			}
 		}
 	}
+	# What a fight put on the party ends with it, won, lost or fled.
+	for(pi := 0; pi < len g.run.party; pi++)
+		if(g.run.party[pi] != nil && g.run.party[pi].c != nil)
+			rulesmod->cleareffects(g.run.party[pi].c);
 	# A member still down when the battle ends is carried on, down,
 	# until something raises them: a skill, an item or a night's rest.
 	# If no one is left standing to carry them, the run is a defeat.
@@ -2410,6 +2696,8 @@ move(g: ref State, dx, dy: int): ref Explore->Step
 	inits();
 	if(g == nil || g.walk == nil || g.rng == nil)
 		return nil;
+	if(personat(g, g.walk.x + dx, g.walk.y + dy))
+		return ref Explore->Step(Explore->BLOCKED, 0, 0, "person", "");
 	step := exploremod->move(g.walk, dx, dy, rngmod->range(g.rng, 1000000));
 	sync(g);
 	return step;
@@ -2420,6 +2708,9 @@ movefwd(g: ref State): ref Explore->Step
 	inits();
 	if(g == nil || g.walk == nil || g.rng == nil)
 		return nil;
+	(fx, fy) := exploremod->deltas(g.walk.facing);
+	if(personat(g, g.walk.x + fx, g.walk.y + fy))
+		return ref Explore->Step(Explore->BLOCKED, 0, 0, "person", "");
 	step := exploremod->forward(g.walk,
 		rngmod->range(g.rng, 1000000));
 	sync(g);
@@ -2431,10 +2722,37 @@ moveback(g: ref State): ref Explore->Step
 	inits();
 	if(g == nil || g.walk == nil || g.rng == nil)
 		return nil;
+	(fx, fy) := exploremod->deltas(g.walk.facing);
+	if(personat(g, g.walk.x - fx, g.walk.y - fy))
+		return ref Explore->Step(Explore->BLOCKED, 0, 0, "person", "");
 	step := exploremod->back(g.walk,
 		rngmod->range(g.rng, 1000000));
 	sync(g);
 	return step;
+}
+
+# Whether one of the town's people stands on the cell: no one walks through
+# them.  Where they stand is worked out once for each run's town.
+folkseed := big 0;
+folk: list of ref TownPlace;
+
+personat(g: ref State, x, y: int): int
+{
+	if(g.run == nil || g.walk.f == nil || g.walk.f.id != "town")
+		return 0;
+	if(folk == nil || folkseed != g.run.seed){
+		folkseed = g.run.seed;
+		folk = nil;
+		for(l := townplaces(g.run.seed); l != nil; l = tl l)
+			if(isperson(hd l))
+				folk = hd l :: folk;
+	}
+	return towntaken(folk, x, y);
+}
+
+isperson(p: ref TownPlace): int
+{
+	return len p.name >= 4 && p.name[0:4] == "npc ";
 }
 
 strafe(g: ref State, d: int): ref Explore->Step
@@ -2814,7 +3132,7 @@ descend(g: ref State): string
 	nextid := nextfloorid(g.cat, tseed, g.walk.f.id);
 	if(nextid == "")
 		return "game: no floor below "+g.walk.f.id;
-	nfl := dungeonfloor(g.cat, nextid, tseed, plv, 0, 0);
+	nfl := questcells(g.run, dungeonfloor(g.cat, nextid, tseed, plv, 0, 0));
 	w := exploremod->descend(g.walk, nfl);
 	if(w == nil)
 		return "game: cannot descend to "+nextid;
@@ -2873,7 +3191,7 @@ droptarget(g: ref State): ref Explore->Floor
 	id2 := nextfloorid(g.cat, tseed, id1);
 	if(id2 == "")
 		return nil;
-	return dungeonfloor(g.cat, id2, tseed, plv, 0, 0);
+	return questcells(g.run, dungeonfloor(g.cat, id2, tseed, plv, 0, 0));
 }
 
 search(g: ref State): ref Explore->Step
@@ -2982,7 +3300,7 @@ trap(g: ref State, index: int): (string, int)
 	* =>
 		# Alarm Glyph: summons an ambush!
 		sync(g);
-		return ("TRAP! An alarm glyph rings out — monsters converge!", 1);
+		return ("TRAP! An alarm glyph rings out - monsters converge!", 1);
 	}
 }
 
@@ -3321,8 +3639,8 @@ buy(g: ref State, item: string): string
 }
 
 # No one shop sells everything: each trade owns its shelf.
-# smith: weapons and armor.  relief: cures and holy trinkets.
-# goods: everything else.  (A camp trader stocks relief only.)
+# smith: weapons and armor.  relief: cures and charms.
+# goods: rings, amulets and everything else.  (A camp trader stocks relief only.)
 shoptrade(cat: ref Data->Catalog, item: string): string
 {
 	if(cat == nil)
@@ -3334,8 +3652,7 @@ shoptrade(cat: ref Data->Catalog, item: string): string
 	   it.slot == "helm" || it.slot == "boots" ||
 	   it.slot == "gloves")
 		return "smith";
-	if(it.use != "" || it.slot == "amulet" ||
-	   it.slot == "ring" || it.slot == "charm")
+	if(it.use != "" || it.slot == "charm")
 		return "relief";
 	return "goods";
 }

@@ -547,6 +547,7 @@ Map characters (data, validated at load):
 | `J` | chain wheel: walk on to raise the floor's gates, once |
 | `M` | gallery keeper: walk on to fight a strong one of the floor's own, once |
 | `Q` | a maze's hoard: walk on to open once, always epic |
+| `h` `g` `v` | a quest's beast, lost thing, lost person: put there when the quest is taken at the board |
 | `Z` | spinner (maze): looks like floor; turns the party about each time |
 | `,` | darkness (maze): walkable, but nothing is mapped from it |
 | `1`-`4` | one-way door (maze): lets a party facing north, east, south, west through, and shuts |
@@ -2333,3 +2334,24 @@ decode with an empty list, so the existing party/bag/floors contract is
 unchanged.  Rumors an NPC has told are kept in the save, so the
 two-per-NPC limit and the no-repeat rule survive a reload.  The
 transport only changes how a new rumor's wording is produced.
+
+## The town board's work
+
+The board stands free in the square beside the street, its notices turned to
+the stair, a lantern on each post; it is solid, and read by walking up to it.
+It has three pieces of work a trip (`game->offers`), at depths about right for
+the party's level: a named beast to hunt, a lost thing, a missing person.
+Taking one puts it in the run (`Save->Quest`); `questcells` puts it on its
+floor whenever that floor is made, at a place its seed picks.  A quest done in
+this dungeon keeps its place, so a save's floor is made again the same.  The
+board pays gold and a piece of gear, rare for a hunt, and has other work after
+the next trip.
+
+## Icons, faces, and how a monster ends
+
+`icons.b` draws the classes' faces (`data/portraits.bin`, written by
+Online_Resume's `scripts/build_portraits.py`) and a mark for each effect.  A
+hero's marks are small, beside the bars; the selected monster's are the same
+ones, large, in the upper left box.  A turn's scene line carries which monsters
+it struck, which it beat, and what each lost, so the view plays the effect on
+every one.  A beaten one dissolves from the feet up; the next turn waits.

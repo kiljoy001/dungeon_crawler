@@ -192,6 +192,7 @@ init(nil: ref Draw->Context, nil: list of string)
 	t.assert(deepw > firstw, "deeper floors sprawl wider");
 	doorfloors(t, g);
 	mazes(t, g);
+	quests(t, cat);
 	t.assert(sawladder, "some floor has a vertical room");
 	t.assert(sawportal, "some floor has a deep portal");
 	t.assert(sawgrade, "the walk reaches the graded depths");
@@ -390,6 +391,100 @@ countc(m: string, c: int): int
 		if(m[i] == c)
 			n++;
 	return n;
+}
+
+# Work taken at the board is on its floor, in reach, and paid once.
+quests(t: ref T, cat: ref Data->Catalog)
+{
+	missing := unreached := placed := 0;
+	for(s := 1; s <= 25; s++){
+		(g, nil) := game->newrun(cat, big (s * 7717));
+		if(g == nil)
+			continue;
+		first := game->offers(g);
+		if(len first != 3)
+			missing++;
+		for(l := first; l != nil; l = tl l){
+			(hd l).name = "Q" + string (hd l).kind;
+			game->takequest(g, hd l);
+		}
+		if(game->offers(g) != nil)
+			t.assert(0, "work taken is off the board");
+		game->expedition(g);
+		for(d := 1; d <= 3 && game->descend(g) == nil; d++){
+			f := g.walk.f;
+			rows := splitrows(f.map);
+			vis := flood(rows, f.width, f.height, 1);
+			here := game->questhere(g);
+			if(len here != 1){
+				missing++;
+				continue;
+			}
+			q := hd here;
+			c := "hgv"[q.kind];
+			at := -1;
+			for(y := 0; y < len rows; y++)
+				for(x := 0; x < len rows[y]; x++)
+					if(rows[y][x] == c)
+						at = y * f.width + x;
+			if(at < 0){
+				missing++;
+				continue;
+			}
+			placed++;
+			if(!vis[at])
+				unreached++;
+			w := g.walk;
+			(ax, ay) := beside(rows, f.width, f.height, at);
+			if(s == 1){
+				(ox, oy) := (w.x, w.y);
+				w.x = ax;
+				w.y = ay;
+				st := explore->move(w, at % f.width - ax, at / f.width - ay, 0);
+				if(q.kind == Save->QHUNT){
+					t.assert(st.kind == Explore->FIXED && st.item == "hunt", "a hunt's lair is a fight");
+					t.assert(game->startbattle(g, st) == nil, "the hunt begins");
+					named := 0;
+					for(u := 0; g.battle != nil && u < len g.battle.units; u++)
+						if(g.battle.units[u].c.name == q.name)
+							named++;
+					t.asserteq(named, 1, "the beast has the board's name for it");
+					g.battle = nil;
+					game->questfound(g, at);
+				}else{
+					t.asserteq(st.kind, Explore->QUEST, "a lost thing or person is found by walking to it");
+					t.assert(game->questfound(g, st.index) == q, "and is the one the board asked for");
+				}
+				t.asserteq(q.state, Save->QDONE, "the quest is done");
+				t.assert(game->questfound(g, at) == nil, "it is not found twice");
+				dir := "/tmp/questsave";
+				sys->create(dir, Sys->OREAD, Sys->DMDIR | 8r755);
+				t.assert(game->save(g, dir) == nil, "saves with a quest done");
+				(g2, e2) := game->loadrun(cat, dir);
+				t.assert(e2 == nil && g2 != nil && g2.walk.f.map == f.map,
+					"the floor of a done quest is made again the same: " + e2);
+				(w.x, w.y) = (ox, oy);
+			}
+		}
+		if(s == 1){
+			gold := g.run.gold;
+			owed := 0;
+			for(l = g.run.quests; l != nil; l = tl l)
+				owed += (hd l).gold;
+			t.asserteq(len game->payquests(g), 3, "the board pays for each");
+			t.asserteq(g.run.gold, gold + owed, "what it said it would");
+			t.assert(game->payquests(g) == nil && g.run.gold == gold + owed, "and pays once");
+			game->expedition(g);
+			t.asserteq(len game->offers(g), 3, "after another trip the board has new work");
+			game->payquests(g);
+			t.assert(g.run.quests == nil, "and what was paid is forgotten");
+			while(game->descend(g) == nil)
+				t.assert(countc(g.walk.f.map, 'h') + countc(g.walk.f.map, 'g') +
+					countc(g.walk.f.map, 'v') == 0, "paid work is not put out again");
+		}
+	}
+	t.asserteq(missing, 0, "a quest taken is on its floor");
+	t.assert(placed > 60 && unreached == 0, "in reach of the way in: " + string unreached + " of " + string placed);
 }
 
 # Every cell of a maze is reached on foot without its one-way doors, but

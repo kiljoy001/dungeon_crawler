@@ -328,15 +328,19 @@ init(nil: ref Draw->Context, nil: list of string)
 	ret = explore->move(nw, -1, 0, 0);
 	t.asserteq(ret.kind, Explore->NOTICE, "and back, it is read again");
 
-	# The town board is read by standing at it too.
+	# The town board stands in the way, and is read by walking up to it.
 	kmap := "#####\n#EK.#\n#####";
 	kf := ref Explore->Floor("town", "Board", 0, 5, 3,
 		0, 0, nil, "", nil, "", kmap, "plaster",
 		0, 20, 4, 170, 12, 7, 0);
 	kw := explore->newat(kf, 1, 1);
+	kw.facing = Explore->EAST;
 	ret = explore->move(kw, 1, 0, 0);
-	t.asserteq(ret.kind, Explore->BOARD, "standing at the town board reads it");
-	t.asserteq(kw.x, 2, "the board is no wall");
+	t.asserteq(ret.kind, Explore->BOARD, "walking up to the town board reads it");
+	t.asserteq(kw.x, 1, "and the party stands before it");
+	kw.facing = Explore->NORTH;
+	ret = explore->move(kw, 1, 0, 0);
+	t.asserteq(ret.kind, Explore->BLOCKED, "sidling into it does not");
 
 	# A shut door opens to a party that faces it, and is then a passage.
 	# rows: "#E+.#=.#J#" would touch; a hall keeps each apart.

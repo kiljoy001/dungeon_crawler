@@ -89,7 +89,9 @@ init(nil: ref Draw->Context, nil: list of string)
 		"I saw it go down.", 4, 1) :: nil;
 	run := ref Run(big 9, state, 37, "upper-stair", 2, 1, 2, 12, 3, 0, 0, 0,
 		big 1830, party, bag, fstate :: nil, nil, rumors,
-		("goods:salve", 2) :: ("smith:short-sword", 1) :: nil);
+		("goods:salve", 2) :: ("smith:short-sword", 1) :: nil,
+		ref Save->Quest(Save->QFIND, 4711, 3, 45, Save->QDONE, 99, "Ama Lind") ::
+		ref Save->Quest(Save->QHUNT, 12, 2, 52, Save->QTAKEN, 0, "Old Marrow") :: nil);
 
 	# Encode and decode the whole run.
 	text := save->encode(run);
@@ -216,11 +218,19 @@ init(nil: ref Draw->Context, nil: list of string)
 	(r7, e6) := save->decode(bad);
 	t.assert(r7 == nil && e6 != nil, "newer version refused");
 
+	(qr, qe) := save->decode(save->encode(run));
+	t.assert(qe == nil && qr != nil && len qr.quests == 2, "quests are saved");
+	if(qr != nil && len qr.quests == 2){
+		q := hd qr.quests;
+		t.assert(q.kind == Save->QFIND && q.seed == 4711 && q.depth == 3 && q.gold == 45 &&
+			q.state == Save->QDONE && q.trail == 99 && q.name == "Ama Lind",
+			"a quest comes back as it was, and in its order");
+	}
 	# A told-marker rumor carries empty text (vaultfall mark()).
 	# It must round-trip, or every load after an autosave fails.
 	marked := ref Run(big 9, state, 37, "upper-stair", 2, 1, 2, 12, 3, 0, 0, 0,
 		big 1830, party, bag, fstate :: nil, nil,
-		ref Rumor("stair-warden", "the stair down", "", 1, 1) :: rumors, nil);
+		ref Rumor("stair-warden", "the stair down", "", 1, 1) :: rumors, nil, nil);
 	mtext := save->encode(marked);
 	t.assert(len mtext > 0, "marker run encodes");
 	(rm, em) := save->decode(mtext);
