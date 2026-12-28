@@ -173,7 +173,7 @@ history: History;
 	ITEM, FEATURE: import rumor;
 
 EXPLORE, BAG, LOG, BATTLE, DIALOG, PARTY, CREATE, TITLE, MENU, CONFIRM, LEVELUP, RUNEND, TOWN, RESULTS, MESSAGE: con iota;
-CA_SAVE, CA_LOAD, CA_DESCEND, CA_DEEPDROP, CA_QUEST: con iota;
+CA_SAVE, CA_LOAD, CA_DESCEND, CA_DEEPDROP, CA_QUEST, CA_CLIMB: con iota;
 
 BG:	con int 16r0B0E14FF;
 CARD:	con int 16r1A2230FF;
@@ -1147,8 +1147,7 @@ inspectat(g: ref Game->State)
 	y := g.walk.y;
 	x := g.walk.x;
 	# Portals are entered on purpose: Inspect while standing
-	# in the frame.  The waystone asks nothing (the way out is
-	# always yours); the vortex asks before it drops you.
+	# in the frame.  The pens' door asks nothing; the vortex asks before it drops you.
 	if(y >= 0 && y < len g.walk.rows && x >= 0 &&
 		x < len g.walk.rows[y] && exploremod != nil){
 		ast := exploremod->activate(g.walk);
@@ -1550,6 +1549,26 @@ confirmTap(g: ref Game->State, x, y, w, h: int)
 		telljobs(g);
 		mode = EXPLORE;
 		screens = nil;
+	CA_CLIMB =>
+		(upid, nil) := game->upto(g);
+		e := game->climb(g);
+		if(e != nil){
+			logmsg(e);
+			popscreen();
+			return;
+		}
+		e = game->save(g, savepath);
+		if(e != nil)
+			logmsg("autosave: "+e);
+		playsfx("climb", g.walk);
+		if(upid == "")
+			say("The stair comes out into daylight.  The forest closes behind you.");
+		else{
+			logmsg("climbed to "+g.walk.f.name);
+			tellmaze(g);
+		}
+		mode = EXPLORE;
+		screens = nil;
 	CA_DEEPDROP =>
 		e := game->deepdrop(g);
 		if(e != nil){
@@ -1892,7 +1911,7 @@ soakway(w: ref Explore->Walk, goal: int): int
 				continue;
 			c := w.rows[y][x];
 			i := y * wide + x;
-			if(c == '#' || c == '~' || c == 'D' || c == 'O' || c == 'K' || dist[i] >= 0 ||
+			if(c == '#' || c == '~' || c == 'D' || c == 'O' || c == 'K' || c == '<' || dist[i] >= 0 ||
 				exploremod->oneway(c) >= 0 || (c == '=' && exploremod->isshut(w, x, y)))
 				continue;
 			dist[i] = dist[q[a]] + 1;
@@ -2386,10 +2405,8 @@ handlestep(g: ref Game->State, step: ref Explore->Step)
 		g.walk.y >= 0 && g.walk.y < len g.walk.rows &&
 		g.walk.x >= 0 && g.walk.x < len g.walk.rows[g.walk.y]){
 		pc := g.walk.rows[g.walk.y][g.walk.x];
-		if(pc == 'X' && g.walk.f.material == "brood")
+		if(pc == 'X')
 			lastnotice = "THE PEN DOOR - INSPECT TO LEAVE";
-		else if(pc == 'X')
-			lastnotice = "WAYSTONE - INSPECT TO LEAVE";
 		else if(pc == 'Y')
 			lastnotice = "A SEALED DOOR - FACE IT AND STEP IN";
 		else if(pc == 'P')
@@ -2573,7 +2590,13 @@ handlestep(g: ref Game->State, step: ref Explore->Step)
 		playsfx("notice", g.walk);
 	}else if(step.kind == Explore->STAIRS)
 		askconfirm("The stair breathes cold air.  Descend?", CA_DESCEND);
-	else if(step.kind == Explore->DEEPPORTAL)
+	else if(step.kind == Explore->UPSTAIR){
+		(upid, upname) := game->upto(g);
+		if(upid == "")
+			askconfirm("Daylight falls down this stair.  Climb out to the surface?", CA_CLIMB);
+		else
+			askconfirm("The stair climbs to " + upname + ".  Go up?", CA_CLIMB);
+	}else if(step.kind == Explore->DEEPPORTAL)
 		askconfirm("The portal shows a deeper dark.  Drop two floors?",
 			CA_DEEPDROP);
 	else if(step.kind == Explore->CLIMB){
@@ -4498,8 +4521,15 @@ sceneText(g: ref Game->State, w: ref Explore->Walk): string
 	}
 	if(scenemap == "" || scenefloor != w.f.id || sceneopened != ocnt){
 		m := sys->sprint("map %d %d\n", w.f.width, w.f.height);
-		for(y := 0; y < len w.rows; y++)
-			m += "row " + sceneRow(w, y) + "\n";
+		# A stair up that comes out on another floor has no daylight in it.
+		(upid, nil) := game->upto(g);
+		for(y := 0; y < len w.rows; y++){
+			row := sceneRow(w, y);
+			for(x := 0; upid != "" && x < len row; x++)
+				if(row[x] == '<')
+					row[x] = 'u';
+			m += "row " + row + "\n";
+		}
 		scenefloor = w.f.id;
 		sceneopened = ocnt;
 		scenemap = m;
@@ -5269,10 +5299,10 @@ nextoffer(g: ref Game->State)
 # A maze says what it is as the party comes down into it.
 tellmaze(g: ref Game->State)
 {
-	if(!game->ismaze(g.walk.f))
+	if(!exploremod->ismaze(g.walk.f))
 		return;
 	say("The stair ends in a passage no wider than your shoulders.  It turns, and turns back.  Something is kept at the heart of this place.");
-	lastnotice = "A MAZE - TRUST THE WALLS, NOT THE FLOOR";
+	lastnotice = "A MAZE - NO MAP WILL HOLD IT";
 }
 
 chestopened(w: ref Explore->Walk, idx: int): int

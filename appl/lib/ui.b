@@ -9,6 +9,7 @@ include "ui.m";
 d9: Draw9;
 icons: Icons;
 view: View;
+exploremod: Explore;
 prevPrompt: string;
 prevBanner: string;
 prevNotice: string;
@@ -36,6 +37,9 @@ inits()
 {
 	if(d9 == nil)
 		d9 = load Draw9 Draw9->PATH;
+	if(exploremod == nil)
+		exploremod = load Explore Explore->PATH;
+	if(icons == nil)
 		icons = load Icons Icons->PATH;
 	if(view == nil)
 		view = load View View->PATH;
@@ -694,7 +698,7 @@ contextInfo(w: ref Explore->Walk): (string, string, string)
 			'R' => return ("INN", "INN DOOR - CLICK INN OR PRESS W", "ENTER INN");
 			'G' => return ("GATE", "TOWN GATE - CLICK GATE OR PRESS W", "EXIT GATE");
 			'H' => return ("TOWN", "TOWN GATE - CLICK TOWN OR PRESS W", "ENTER TOWN");
-			'X' => return ("EXIT", "PORTAL - CLICK EXIT OR PRESS W", "ENTER PORTAL");
+			'X' => return ("EXIT", "THE WAY OUT - CLICK EXIT OR PRESS W", "GO OUT");
 			}
 		}else{
 			case cur {
@@ -702,7 +706,7 @@ contextInfo(w: ref Explore->Walk): (string, string, string)
 			'R' => return ("", "AT INN - TURN TO FACE DOOR", "FACE INN");
 			'G' => return ("", "AT GATE - TURN TO FACE GATE", "FACE GATE");
 			'H' => return ("", "AT TOWN - TURN TO FACE GATE", "FACE TOWN");
-			'X' => return ("", "AT PORTAL - TURN TO FACE IT", "FACE PORTAL");
+			'X' => return ("", "THE WAY OUT - TURN TO FACE IT", "FACE THE DOOR");
 			}
 		}
 	}
@@ -731,6 +735,8 @@ contextInfo(w: ref Explore->Walk): (string, string, string)
 			return ("DRINK", "FOUNTAIN AHEAD - BLESSING OR CURSE?", "DRINK");
 		if(ac == '>')
 			return ("DOWN", "STAIRS DOWN - CLICK DOWN OR PRESS W", "DESCEND");
+		if(ac == '<')
+			return ("UP", "STAIRS UP - CLICK UP OR PRESS W", "CLIMB");
 		if(ac == 'P')
 			return ("DROP", "DEEP PORTAL AHEAD - CLICK DROP OR PRESS W", "ENTER PORTAL");
 	}
@@ -966,6 +972,19 @@ drawExploreStatus(b: ref d9->Batch, l: ref Layout, w: ref Explore->Walk,
 	}
 }
 
+# The map in its well.  No map holds a maze: only the way the party faces.
+drawMap(b: ref d9->Batch, l: ref Layout, w: ref Explore->Walk)
+{
+	inits();
+	if(!exploremod->ismaze(w.f)){
+		view->automap(b, l.minimap.x, l.minimap.y, l.minimap.w, l.minimap.h, w);
+		return;
+	}
+	s := "NO MAP";
+	d9->text(b, l.minimap.x + (l.minimap.w - 6 * len s) / 2, l.minimap.y + l.minimap.h / 2 - 4,
+		1, DIM, s);
+}
+
 # Repaint only the minimap well.  A step changes the player dot and the
 # facing label and nothing else, so the rest of the HUD can stay on screen.
 drawExploreMap(b: ref d9->Batch, l: ref Layout, w: ref Explore->Walk)
@@ -976,37 +995,10 @@ drawExploreMap(b: ref d9->Batch, l: ref Layout, w: ref Explore->Walk)
 	drawContextHint(b, l, w);
 	if(w.f.id == prevMapFloor && w.x == prevMapX && w.y == prevMapY &&
 		w.rows != nil && len w.rows > 0){
-		# Pure turn in place: repaint only the player cell + compass letter
+		# Pure turn in place: repaint only the party's mark + compass letter
 		# instead of all 225-576 minimap tiles.
-		rows := len w.rows;
-		cols := 0;
-		for(i := 0; i < rows; i++)
-			if(len w.rows[i] > cols)
-				cols = len w.rows[i];
-		if(cols > 0){
-			cell := l.minimap.w / cols;
-			if(cell > l.minimap.h / rows)
-				cell = l.minimap.h / rows;
-			if(cell < 2)
-				cell = 2;
-			mx := l.minimap.x + (l.minimap.w - cell * cols) / 2;
-			my := l.minimap.y + (l.minimap.h - cell * rows) / 2;
-			px := mx + w.x * cell;
-			py := my + w.y * cell;
-			d9->rect(b, px, py, cell, cell, int 16r232330FF);
-			inset := cell / 4;
-			d9->rect(b, px + inset, py + inset, cell - 2*inset,
-				cell - 2*inset, int 16rE0A040FF);
-			fx := px + cell/2 - 1;
-			fy := py + cell/2 - 1;
-			case w.facing {
-			Explore->NORTH =>	fy = py + 1;
-			Explore->EAST =>	fx = px + cell - 3;
-			Explore->SOUTH =>	fy = py + cell - 3;
-			Explore->WEST =>	fx = px + 1;
-			}
-			d9->rect(b, fx, fy, 2, 2, int 16r0B0E14FF);
-		}
+		if(!exploremod->ismaze(w.f))
+			view->automapturn(b, l.minimap.x, l.minimap.y, l.minimap.w, l.minimap.h, w);
 		d9->rect(b, l.minimap.x + l.minimap.w - 20, l.minimap.y + 1,
 			19, 16, PANEL);
 		d9->text(b, l.minimap.x + l.minimap.w - 18, l.minimap.y + 2,
@@ -1018,8 +1010,7 @@ drawExploreMap(b: ref d9->Batch, l: ref Layout, w: ref Explore->Walk)
 	prevMapY = w.y;
 	d9->rect(b, l.minimap.x - 1, l.minimap.y - 1, l.minimap.w + 2,
 		l.minimap.h + 2, PANEL);
-	view->automap(b, l.minimap.x, l.minimap.y, l.minimap.w,
-		l.minimap.h, w);
+	drawMap(b, l, w);
 	d9->rect(b, l.minimap.x - 1, l.minimap.y - 1, l.minimap.w + 2,
 		1, BORDER);
 	d9->rect(b, l.minimap.x - 1, l.minimap.y + l.minimap.h,
@@ -1066,8 +1057,7 @@ drawExploreMode(b: ref d9->Batch, l: ref Layout, w: ref Explore->Walk,
 	d9->rect(b, l.view.x + l.view.w - 1, l.view.y, 1, l.view.h, BORDER);
 
 	drawPanel(b, l.panel);
-	view->automap(b, l.minimap.x, l.minimap.y, l.minimap.w,
-		l.minimap.h, w);
+	drawMap(b, l, w);
 	d9->rect(b, l.minimap.x - 1, l.minimap.y - 1, l.minimap.w + 2,
 		1, BORDER);
 	d9->rect(b, l.minimap.x - 1, l.minimap.y + l.minimap.h,
@@ -1182,6 +1172,7 @@ action(kind: int): ref Action
 
 exploreTap(l: ref Layout, w: ref Explore->Walk, ev: ref Input->Event): ref Action
 {
+	inits();
 	if(l == nil || w == nil || ev == nil)
 		return nil;
 	if(ev.kind != Input->TAP && ev.kind != Input->HOLD)
@@ -1226,7 +1217,7 @@ exploreTap(l: ref Layout, w: ref Explore->Walk, ev: ref Input->Event): ref Actio
 		return action(A_INSPECT);
 
 	# Tapping the party's own cell on the automap does the same.
-	if(inrect(l.minimap, ev.x, ev.y) && ev.kind == Input->TAP){
+	if(inrect(l.minimap, ev.x, ev.y) && ev.kind == Input->TAP && !exploremod->ismaze(w.f)){
 		cols := w.f.width;
 		rows := w.f.height;
 		if(cols < 1 || rows < 1)

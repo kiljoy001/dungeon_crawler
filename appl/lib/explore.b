@@ -99,7 +99,7 @@ walkable(rows: array of string, x, y: int): int
 	if(y < 0 || y >= len rows || x < 0 || x >= len rows[y])
 		return 0;
 	c := int rows[y][x];
-	return c != '#' && c != '~' && c != 'D' && oneway(c) < 0;
+	return c != '#' && c != '~' && c != 'D' && c != '<' && oneway(c) < 0;
 }
 
 new(f: ref Floor): ref Walk
@@ -333,7 +333,9 @@ newstate(f: ref Floor, st: ref FloorState, x, y, facing,
 	if(len st.seen != len rows)
 		return nil;
 	facing = ((facing % 4) + 4) % 4;
-	return ref Walk(f, rows, x, y, facing, st, steps, calm);
+	w := ref Walk(f, rows, x, y, facing, st, steps, calm);
+	reveal(w);
+	return w;
 }
 
 # Whether a door ('+') or an iron gate ('=') stands shut on a cell.
@@ -435,6 +437,13 @@ move(w: ref Walk, dx, dy: int, roll: int): ref Step
 			return step(BLOCKED, -1, 1, "", "");
 		return step(BOARD, ny * w.f.width + nx, 1, "", "");
 	}
+	# A stair up is cut into the wall, and is climbed by walking at it.
+	if(cell == '<'){
+		(fx, fy) := deltas(w.facing);
+		if(dx != fx || dy != fy)
+			return step(BLOCKED, -1, 1, "", "");
+		return step(UPSTAIR, ny * w.f.width + nx, 1, "", "");
+	}
 	if(cell == 'D' && !opened(w, ny * w.f.width + nx))
 		return step(BLOCKED, ny * w.f.width + nx, 1, "hollow", "");
 	# A shut door opens to a party that walks at it, and stays open;
@@ -471,7 +480,7 @@ move(w: ref Walk, dx, dy: int, roll: int): ref Step
 	w.calm++;
 	index := ny * w.f.width + nx;
 
-	# Portals never fire on step-on.  Stepping into a waystone
+	# Portals never fire on step-on.  Stepping into the pens' door
 	# or a vortex only stands the party in its frame; entering
 	# is a choice, made with Inspect (see activate).  Town doors
 	# (H/S/R/G) keep the doorway rule: they replace wall tiles.
@@ -629,7 +638,7 @@ move(w: ref Walk, dx, dy: int, roll: int): ref Step
 	return step(MOVED, index, 1, "", "");
 }
 
-# What the party is standing in, used on purpose: a waystone
+# What the party is standing in, used on purpose: the pens' door
 # offers the way out, a vortex offers the drop, and plain
 # floor offers nothing.  Portals are entered by choice only.
 activate(w: ref Walk): ref Step
@@ -657,4 +666,12 @@ markboss(w: ref Walk, won: int)
 	if(w == nil || !won)
 		return;
 	w.state.bossdone = 1;
+}
+
+# Whether a floor is a maze, by its name.
+ismaze(f: ref Floor): int
+{
+	tag := " Maze)";
+	return f != nil && len f.name > len tag &&
+		f.name[len f.name - len tag:] == tag;
 }

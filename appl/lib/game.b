@@ -1030,10 +1030,10 @@ dungeonfloor(cat: ref Data->Catalog, id: string, trailseed, plv, ow, oh: int): r
 	if(ad >= 2 && !isBoss && !hasFix && mazeroll(fseed)){
 		if(w > MAZEW) w = MAZEW;
 		if(h > MAZEH) h = MAZEH;
-		m = mazemap(w, h, ad, fseed);
+		m = addupstair(mazemap(w, h, ad, fseed), w, h);
 		fname = f.name + " (B" + string ad + " Maze)";
 	}else{
-		m = nethackmap(w, h, ad, hasFix, isBoss, fseed);
+		m = addupstair(nethackmap(w, h, ad, hasFix, isBoss, fseed), w, h);
 		m = addpensdoor(m, w, h, fseed, f.depth, isBoss);
 		m = adddoors(m, w, h, ad, fseed);
 	}
@@ -1080,6 +1080,74 @@ dungeonfloor(cat: ref Data->Catalog, id: string, trailseed, plv, ow, oh: int): r
 		f.rate, f.calm, f.encounters, f.fixedgroup, gchests, f.boss, m,
 		mat, lcol, f.lightpower, f.lightrange, amb,
 		fogv, fseed, f.outdoor);
+}
+
+# The way up ('<') is a stair cut into the wall, with rock on its other
+# three sides and plain floor before it, about half as far from the entry
+# as the way down is.  It takes the place of the 'X' the generators put on
+# the open floor, which stays only where no wall will have a stair.
+addupstair(m: string, w, h: int): string
+{
+	rows := splitmap(m);
+	if(len rows != h)
+		return m;
+	ex := ey := -1;
+	shut := array[h] of string;	# no way round by a gate
+	for(y := 0; y < h; y++){
+		row := rows[y];
+		for(x := 0; x < len row; x++){
+			if(row[x] == 'E')
+				(ex, ey) = (x, y);
+			if(row[x] == '=')
+				row[x] = '#';
+		}
+		shut[y] = row;
+	}
+	if(ex < 0)
+		return m;
+	dist := walkdist(shut, w, h, ex, ey);
+	goal := 0;
+	for(i := 0; i < w * h; i++){
+		c := rows[i / w][i % w];
+		if((c == '>' || c == 'B') && dist[i] > goal)
+			goal = dist[i];
+	}
+	best := -1;
+	near := 0;
+	for(y = 0; y < h; y++)
+		for(x := 0; x < w; x++){
+			if(rows[y][x] != '#')
+				continue;
+			rock := 0;
+			front := -1;
+			for(d := 0; d < 4; d++){
+				(dx, dy) := exploremod->deltas(d);
+				(nx, ny) := (x + dx, y + dy);
+				if(nx < 0 || ny < 0 || nx >= w || ny >= h || rows[ny][nx] == '#')
+					rock++;
+				else if(rows[ny][nx] == '.')
+					front = ny * w + nx;
+			}
+			if(rock != 3 || front < 0 || dist[front] < 1)
+				continue;
+			off := abs(2 * dist[front] - goal);
+			if(best < 0 || off < near){
+				best = y * w + x;
+				near = off;
+			}
+		}
+	if(best < 0)
+		return m;
+	for(y = 0; y < h; y++){
+		row := rows[y];
+		for(x := 0; x < len row; x++)
+			if(row[x] == 'X')
+				row[x] = '.';
+		if(y == best / w)
+			row[best % w] = '<';
+		rows[y] = row;
+	}
+	return joinmap(rows);
 }
 
 # A floor below the first layer may keep a sealed door ('Y') to the
@@ -1134,13 +1202,6 @@ mazeroll(fseed: int): int
 {
 	r := rngmod->new(big (fseed ^ 16r3A2E511));
 	return rngmod->range(r, 100) < MAZECHANCE;
-}
-
-ismaze(f: ref Explore->Floor): int
-{
-	tag := " Maze)";
-	return f != nil && len f.name > len tag &&
-		f.name[len f.name - len tag:] == tag;
 }
 
 # The maze: passages one cell wide between rock, cut depth first over the
@@ -1678,7 +1739,7 @@ walkdist(rows: array of string, w, h, sx, sy: int): array of int
 				nx >= len rows[ny])
 				continue;
 			ch := rows[ny][nx];
-			if(ch == '#' || ch == '~' || ch == 'D' || ch == 'O' || ch == 'K' ||
+			if(ch == '#' || ch == '~' || ch == 'D' || ch == 'O' || ch == 'K' || ch == '<' ||
 				exploremod->oneway(ch) >= 0)
 				continue;
 			if(dist[ny * w + nx] < 0){
@@ -3132,10 +3193,86 @@ descend(g: ref State): string
 	nextid := nextfloorid(g.cat, tseed, g.walk.f.id);
 	if(nextid == "")
 		return "game: no floor below "+g.walk.f.id;
-	nfl := questcells(g.run, dungeonfloor(g.cat, nextid, tseed, plv, 0, 0));
-	w := exploremod->descend(g.walk, nfl);
+	w := floorwalk(g, nextid, tseed, plv);
 	if(w == nil)
 		return "game: cannot descend to "+nextid;
+	g.walk = w;
+	sync(g);
+	return nil;
+}
+
+# The party at a floor's entry.  A floor this run has walked before is as it
+# was left: as wide, its chests open, its levers turned.
+floorwalk(g: ref State, id: string, tseed, plv: int): ref Explore->Walk
+{
+	fs: ref Explore->FloorState;
+	if(g.run != nil)
+		for(l := g.run.floors; l != nil; l = tl l)
+			if((hd l).id == id)
+				fs = hd l;
+	ow := oh := 0;
+	if(fs != nil && len fs.seen > 0){
+		oh = len fs.seen;
+		ow = len fs.seen[0];
+	}
+	w := exploremod->new(questcells(g.run, dungeonfloor(g.cat, id, tseed, plv, ow, oh)));
+	if(w == nil || fs == nil || remade(w.f, fs, w.x, w.y))
+		return w;
+	return exploremod->newstate(w.f, fs, w.x, w.y, w.facing, 0, 0);
+}
+
+# Where this floor's stair up comes out: a floor's id and name, or ("", "")
+# for the surface.  The first floor's leads out, and any other's either out
+# or to some floor above, by the floor's seed.
+upto(g: ref State): (string, string)
+{
+	inits();
+	if(g == nil || g.walk == nil || g.walk.f == nil || g.cat == nil || g.run == nil)
+		return ("", "");
+	f := g.walk.f;
+	r := rngmod->new(big (f.roomseed ^ 16r2B7E1516));
+	if(f.depth <= 1 || rngmod->range(r, 2) == 0)
+		return ("", "");
+	id := "trail";
+	for(k := 1 + rngmod->range(r, f.depth - 1); k > 0; k--){
+		id = nextfloorid(g.cat, g.run.trailseed, id);
+		if(id == "" || id == f.id)
+			return ("", "");
+	}
+	fl := dungeonfloor(g.cat, id, g.run.trailseed, partylevel(g.run.party), 0, 0);
+	if(fl == nil)
+		return ("", "");
+	return (id, fl.name);
+}
+
+# Up the stair in the wall: to the surface, or out beside the way down of
+# a floor above.
+climb(g: ref State): string
+{
+	(id, nil) := upto(g);
+	if(id == "")
+		return returnTrail(g, 0);
+	sync(g);
+	w := floorwalk(g, id, g.run.trailseed, partylevel(g.run.party));
+	if(w == nil)
+		return "game: cannot climb to "+id;
+	put := 0;
+	for(y := 0; y < len w.rows && !put; y++)
+		for(x := 0; x < len w.rows[y] && !put; x++)
+			if(w.rows[y][x] == '>')
+				for(d := 0; d < 4 && !put; d++){
+					(dx, dy) := exploremod->deltas(d);
+					(nx, ny) := (x + dx, y + dy);
+					if(ny < 0 || ny >= len w.rows || nx < 0 || nx >= len w.rows[ny] ||
+						w.rows[ny][nx] != '.')
+						continue;
+					at := exploremod->newstate(w.f, w.state, nx, ny, d, 0, 0);
+					if(at != nil){
+						w = at;
+						put = 1;
+					}
+				}
+	exploremod->faceopen(w);
 	g.walk = w;
 	sync(g);
 	return nil;

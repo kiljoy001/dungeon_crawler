@@ -44,6 +44,8 @@ Game: module
 	strafe:	fn(g: ref State, d: int): ref Explore->Step;
 	turn:	fn(g: ref State, d: int): int;
 	descend:	fn(g: ref State): string;
+	upto:	fn(g: ref State): (string, string);
+	climb:	fn(g: ref State): string;
 	deepdrop:	fn(g: ref State): string;
 	droptarget:	fn(g: ref State): ref Explore->Floor;
 	search:	fn(g: ref State): ref Explore->Step;
@@ -58,7 +60,6 @@ Game: module
 	enterinterior:	fn(g: ref State, kind: string): string;
 	leaveinterior:	fn(g: ref State): string;
 	enterpens:	fn(g: ref State): string;
-	ismaze:	fn(f: ref Explore->Floor): int;
 	# The town board's work: what it offers now, taking one (its name
 	# from the caller, who has the words), what is here on this floor,
 	# finding it, and being paid at the board for all that is done.

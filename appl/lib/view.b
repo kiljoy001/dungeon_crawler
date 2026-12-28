@@ -16,7 +16,7 @@ MAPWALL:	con int 16r3A3444FF;
 MAPFLOOR:	con int 16r232330FF;
 MAPDOOR:	con int 16r8A6838FF;
 MAPFEAT:	con int 16rC08040FF;
-MAPPARTY:	con int 16rE0A040FF;
+MAPPARTY:	con int 16r58F070FF;
 BRACKET:	con int 16r302820FF;
 GLOW:		con int 16r402010FF;
 FLAME1:		con int 16rC06020FF;
@@ -154,9 +154,9 @@ cast(w: ref Explore->Walk, col: int, s: ref Scene): ref Ray
 			mapx >= len w.rows[mapy])
 			return ref Ray(dist, side, '#', mapx, mapy, 0);
 		c := int w.rows[mapy][mapx];
-		if(c == '#' || c == '~' || (c >= '1' && c <= '4') ||
+		if(c == '#' || c == '~' || c == '<' || (c >= '1' && c <= '4') ||
 			(c == '+' && !doorpassed(w, mapx, mapy))){
-			if(c >= '1' && c <= '4')
+			if((c >= '1' && c <= '4') || c == '<')
 				c = '+';
 			wx := px + dx * dist / S;
 			wy := py + dy * dist / S;
@@ -1282,30 +1282,42 @@ draw(b: ref Draw9->Batch, x, y, w, h: int, walk: ref Explore->Walk,
 	}
 }
 
-automap(b: ref Draw9->Batch, x, y, w, h: int, walk: ref Explore->Walk)
+max(a, b: int): int
 {
-	inits();
-	if(b == nil || walk == nil || w < 4 || h < 4)
-		return;
+	if(a > b)
+		return a;
+	return b;
+}
+
+min(a, b: int): int
+{
+	if(a < b)
+		return a;
+	return b;
+}
+
+# Where the automap's cells go: the size of one, and the corner of the first.
+mapgrid(x, y, w, h: int, walk: ref Explore->Walk): (int, int, int, int, int)
+{
 	rows := len walk.rows;
 	cols := 0;
 	for(i := 0; i < rows; i++)
 		if(len walk.rows[i] > cols)
 			cols = len walk.rows[i];
 	if(rows < 1 || cols < 1)
-		return;
+		return (0, 0, 0, 0, 0);
 	cell := w / cols;
 	if(cell > h / rows)
 		cell = h / rows;
 	if(cell < 2)
 		cell = 2;
-	mw := cell * cols;
-	mh := cell * rows;
-	mx := x + (w - mw) / 2;
-	my := y + (h - mh) / 2;
-	d9->rect(b, mx, my, mw, mh, MAPBG);
-	for(yy := 0; yy < rows; yy++)
-		for(xx := 0; xx < len walk.rows[yy]; xx++){
+	return (cell, x + (w - cell * cols) / 2, y + (h - cell * rows) / 2, cols, rows);
+}
+
+mapcells(b: ref Draw9->Batch, cell, mx, my: int, walk: ref Explore->Walk, x0, y0, x1, y1: int)
+{
+	for(yy := max(0, y0); yy <= y1 && yy < len walk.rows; yy++)
+		for(xx := max(0, x0); xx <= x1 && xx < len walk.rows[yy]; xx++){
 			c := walk.state.seen[yy][xx];
 			if(c == ' ')
 				continue;
@@ -1321,32 +1333,77 @@ automap(b: ref Draw9->Batch, x, y, w, h: int, walk: ref Explore->Walk)
 				colr = int 16r4CC8F0FF;
 			'^' or 'Z' =>
 				colr = int 16rD84A38FF;
-			'>' or 'T' or '!' or 'B' or 'H' or 'X' or 'C' or 'S' or 'R' or 'G' or 'A' or 'J' or 'M' or 'Q' or 'h' or 'g' or 'v' =>
+			'>' or '<' or 'T' or '!' or 'B' or 'H' or 'X' or 'C' or 'S' or 'R' or 'G' or 'A' or 'J' or 'M' or 'Q' or 'h' or 'g' or 'v' =>
 				colr = MAPFEAT;
 			}
 			d9->rect(b, mx + xx*cell, my + yy*cell,
 				cell, cell, colr);
 		}
-	px := mx + walk.x * cell;
-	py := my + walk.y * cell;
-	inset := cell / 4;
+}
+
+# How far the party's mark reaches from the middle of its cell.
+markreach(cell: int): int
+{
+	return max(5, cell / 2);
+}
+
+# The party on the map: a small green triangle that points where it faces,
+# with a dark edge to stand out on any cell.
+mapmark(b: ref Draw9->Batch, cell, mx, my: int, walk: ref Explore->Walk)
+{
 	# In the dark the party does not know where on the map it is.
 	if(walk.y < len walk.rows && walk.x < len walk.rows[walk.y] &&
 		walk.rows[walk.y][walk.x] == ',')
 		return;
-	d9->rect(b, px + inset, py + inset, cell - 2*inset,
-		cell - 2*inset, MAPPARTY);
-	fx := px + cell/2 - 1;
-	fy := py + cell/2 - 1;
-	case walk.facing {
-	Explore->NORTH =>
-		fy = py + 1;
-	Explore->EAST =>
-		fx = px + cell - 3;
-	Explore->SOUTH =>
-		fy = py + cell - 3;
-	Explore->WEST =>
-		fx = px + 1;
+	cx := mx + walk.x * cell + cell / 2;
+	cy := my + walk.y * cell + cell / 2;
+	far := markreach(cell);
+	for(pass := 0; pass < 2; pass++){
+		r := far - pass;
+		colr := BG;
+		if(pass == 1)
+			colr = MAPPARTY;
+		for(i := 0; i <= 2 * r; i++){
+			# i along it from the point, half as wide each side
+			side := (i * (r * 4 / 5) + r) / (2 * r);
+			case walk.facing {
+			Explore->NORTH =>	d9->rect(b, cx - side, cy - r + i, 2 * side + 1, 1, colr);
+			Explore->SOUTH =>	d9->rect(b, cx - side, cy + r - i, 2 * side + 1, 1, colr);
+			Explore->EAST =>	d9->rect(b, cx + r - i, cy - side, 1, 2 * side + 1, colr);
+			* =>	d9->rect(b, cx - r + i, cy - side, 1, 2 * side + 1, colr);
+			}
+		}
 	}
-	d9->rect(b, fx, fy, 2, 2, BG);
+}
+
+automap(b: ref Draw9->Batch, x, y, w, h: int, walk: ref Explore->Walk)
+{
+	inits();
+	if(b == nil || walk == nil || w < 4 || h < 4)
+		return;
+	(cell, mx, my, cols, rows) := mapgrid(x, y, w, h, walk);
+	if(cell == 0)
+		return;
+	d9->rect(b, mx, my, cell * cols, cell * rows, MAPBG);
+	mapcells(b, cell, mx, my, walk, 0, 0, cols - 1, rows - 1);
+	mapmark(b, cell, mx, my, walk);
+}
+
+# The party has turned where it stands: its mark, and the cells under it.
+automapturn(b: ref Draw9->Batch, x, y, w, h: int, walk: ref Explore->Walk)
+{
+	inits();
+	if(b == nil || walk == nil || w < 4 || h < 4)
+		return;
+	(cell, mx, my, cols, rows) := mapgrid(x, y, w, h, walk);
+	if(cell == 0)
+		return;
+	n := (markreach(cell) + cell - 1) / cell;
+	x0 := max(0, walk.x - n);
+	y0 := max(0, walk.y - n);
+	x1 := min(cols - 1, walk.x + n);
+	y1 := min(rows - 1, walk.y + n);
+	d9->rect(b, mx + x0 * cell, my + y0 * cell, (x1 - x0 + 1) * cell, (y1 - y0 + 1) * cell, MAPBG);
+	mapcells(b, cell, mx, my, walk, x0, y0, x1, y1);
+	mapmark(b, cell, mx, my, walk);
 }

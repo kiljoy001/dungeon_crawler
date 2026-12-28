@@ -95,13 +95,31 @@ Feature: The renderer shows the right place, from the right seat
     And a thick ring of trees fills the woods beyond the trail so no blank field shows
     # proves: NONE - no automated test checks the four town house styles, window dressing, or the trail tree ring
 
-  Scenario: A waystone and a deep portal look different for a reason
-    Given a golden-ringed stone that leads out and a framed doorway that drops deeper
-    When either one is built for the screen
-    Then the waystone stands as a grey stone with a golden ring and no swirling doorway
-    And the deep portal shows a swirling doorway in the colour its floor gives it
+  Scenario: The town's people and the party stand and walk as people do
+    Given any person or two-legged monster of the game
+    When they stand, or walk about
+    Then their knees and elbows are bent, not hanging straight
+    And a standing foot stays where it is on the ground
+    # proves: Online_Resume/scripts/test_webgpu_modules.mjs :: clips: nobody hangs from the ceiling: knees and elbows bend at rest
+
+  Scenario: The notice board is drawn from a texture, not its corners' colours
+    Given the town's notice board
+    When it is built for the screen
+    Then its papers and their writing come from the painted sheet
+    # proves: Online_Resume/scripts/test_webgpu_modules.mjs :: scene-mesh: the notice board wears its baked texture
+
+  Scenario: A stair up is a real flight of steps in the wall
+    Given a wall with a stair up in it
+    When the wall is built for the screen
+    Then steps rise one behind the other into the rock, up to the light
+    And that light is the sky's when the stair leads to the surface
+    # proves: Online_Resume/scripts/test_webgpu_modules.mjs :: scene-mesh: a stair up is a flight of steps rising into the wall
+
+  Scenario: A deep portal shows where it leads
+    Given a framed doorway that drops deeper
+    When it is built for the screen
+    Then the deep portal shows a swirling doorway in the colour its floor gives it
     And a tiny copy of the floor beyond glows inside the portal, readable from either side
-    # proves: Online_Resume/scripts/test_webgpu_modules.mjs :: webgpu3d: the waystone is not dressed as a portal
     # proves: Online_Resume/scripts/test_webgpu_modules.mjs :: webgpu3d: the portal vortex wears its tint, not a hardcoded blue
     # proves: Online_Resume/scripts/test_webgpu_modules.mjs :: webgpu3d: the far-side miniature straddles the portal plane and glows
 

@@ -5,15 +5,16 @@ Feature: The world below is made fresh, but it holds together
     Given a party stepping onto a newly built floor
     When the floor is laid out
     Then the floor has an entry where the party arrives
-    And the floor has a waystone that offers the way out
+    And the floor has one stair up, cut into its wall
     And the floor has a way down to the next floor
     And the way down can be reached on foot from the entry
-    And the waystone can be reached on foot from the entry
+    And the stair up can be reached on foot from the entry
     # proves: dungeon_crawler/t/dungeon_test.b :: floor has an entry
-    # proves: dungeon_crawler/t/dungeon_test.b :: floor has a waystone
+    # proves: dungeon_crawler/t/dungeon_test.b :: floor has one stair up
     # proves: dungeon_crawler/t/dungeon_test.b :: floor has a way down
     # proves: dungeon_crawler/t/dungeon_test.b :: the way down is reachable
-    # proves: dungeon_crawler/t/dungeon_test.b :: the waystone is reachable
+    # proves: dungeon_crawler/t/dungeon_test.b :: the stair up is cut into rock, and can be walked up to
+    # proves: dungeon_crawler/t/dungeon_test.b :: nothing is put before a stair up
     # proves: dungeon_crawler/t/dungeon_test.b :: map height matches
 
   Scenario: Deeper floors sprawl wider and offer two stairs down

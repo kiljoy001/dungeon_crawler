@@ -13,7 +13,7 @@ include "game.m";
 	game: Game;
 	data: Data;
 	explore: Explore;
-	CLIMB, DEEPPORTAL, ENCOUNTER, MOVED, EXIT: import explore;
+	CLIMB, DEEPPORTAL, ENCOUNTER, MOVED, BLOCKED, UPSTAIR: import explore;
 
 DungeonTest: module {
 	init: fn(ctxt: ref Draw->Context, args: list of string);
@@ -73,18 +73,31 @@ init(nil: ref Draw->Context, nil: list of string)
 				badrow = 1;
 		t.assert(!badrow, "map width matches");
 		t.assert(countc(f.map, 'E') >= 1, "floor has an entry");
-		t.assert(countc(f.map, 'X') >= 1, "floor has a waystone");
+		t.asserteq(countc(f.map, '<'), 1, "floor has one stair up");
+		t.asserteq(countc(f.map, 'X'), 0, "and no waystone on its floor");
 		t.assert(countc(f.map, '>') + countc(f.map, 'B') >= 1,
 			"floor has a way down");
 		vis := flood(rows, f.width, f.height, 0);
 		t.assert(reaches(rows, vis, '>') || reaches(rows, vis, 'B'),
 			"the way down is reachable");
-		t.assert(reaches(rows, vis, 'X'),
-			"the waystone is reachable");
+		{
+			ui := findcell(rows, '<');
+			(ux, uy) := (ui % f.width, ui / f.width);
+			rock := before := 0;
+			for(ud := 0; ud < 4; ud++){
+				(dx, dy) := explore->deltas(ud);
+				(nx, ny) := (ux + dx, uy + dy);
+				if(nx < 0 || ny < 0 || nx >= f.width || ny >= len rows || rows[ny][nx] == '#')
+					rock++;
+				else if(rows[ny][nx] == '.' && vis[ny * f.width + nx])
+					before++;
+			}
+			t.assert(rock == 3 && before == 1, "the stair up is cut into rock, and can be walked up to");
+		}
 		# Deep floors sprawl like the old towers: two stairs
 		# down, both reachable, so the descent loops.
 		# A maze has the one.
-		if(f.depth >= 7 && countc(f.map, 'B') == 0 && !game->ismaze(f)){
+		if(f.depth >= 7 && countc(f.map, 'B') == 0 && !explore->ismaze(f)){
 			t.assert(countc(f.map, '>') >= 2,
 				"deep floors have two stairs down");
 			allreach := 1;
@@ -169,19 +182,22 @@ init(nil: ref Draw->Context, nil: list of string)
 					t.assert(rows[y - 1][x] == '#', "a notice hangs on a wall");
 					t.assert(vis[y * f.width + x] != 0, "a notice can be reached");
 				}
-		if(countc(f.map, 'X') >= 1){
-			xw := explore->new(f);
-			xidx := findcell(rows, 'X');
-			(ax3, ay3) := beside(rows, f.width, f.height, xidx);
-			xw.x = ax3;
-			xw.y = ay3;
-			st := explore->move(xw, xidx % f.width - ax3,
-				xidx / f.width - ay3, 0);
-			t.assert(st != nil && st.kind == MOVED,
-				"stepping onto a waystone does not fire it");
-			st = explore->activate(xw);
-			t.assert(st != nil && st.kind == EXIT,
-				"activating a waystone offers the way out");
+		{
+			ui := findcell(rows, '<');
+			for(ud := 0; ud < 4; ud++){
+				(dx, dy) := explore->deltas(ud);
+				(nx, ny) := (ui % f.width - dx, ui / f.width - dy);
+				if(nx < 0 || ny < 0 || nx >= f.width || ny >= len rows || rows[ny][nx] != '.')
+					continue;
+				uw := explore->newat(f, nx, ny);
+				uw.facing = (ud + 2) % 4;
+				st := explore->move(uw, dx, dy, 0);
+				t.assert(st != nil && st.kind == BLOCKED, "backing into the stair up does not climb it");
+				uw.facing = ud;
+				st = explore->move(uw, dx, dy, 0);
+				t.assert(st != nil && st.kind == UPSTAIR && uw.x == nx && uw.y == ny,
+					"walking at the stair up asks to climb it");
+			}
 			t.assert(explore->activate(explore->new(f)) == nil,
 				"plain floor activates nothing");
 		}
@@ -190,6 +206,7 @@ init(nil: ref Draw->Context, nil: list of string)
 			break;	# the bottom of the pit, for this seed
 	}
 	t.assert(deepw > firstw, "deeper floors sprawl wider");
+	upstairs(t, g);
 	doorfloors(t, g);
 	mazes(t, g);
 	quests(t, cat);
@@ -579,13 +596,94 @@ mazes(t: ref T, g: ref Game->State)
 			continue;
 		while(game->descend(g) == nil){
 			floors++;
-			if(game->ismaze(g.walk.f))
+			if(explore->ismaze(g.walk.f))
 				mz++;
 		}
 	}
 	g.run.trailseed = seed0;
 	g.walk = keep;
 	t.assert(mz > 20 && mz * 5 < floors, "mazes are rare: " + string mz + " of " + string floors);
+}
+
+# Stairs up over many seeds: where they lead, and what is found there.
+upstairs(t: ref T, g: ref Game->State)
+{
+	seed0 := g.run.trailseed;
+	keep := g.walk;
+	out := up := bad := blocked := 0;
+	for(s := 0; s < 40; s++){
+		if(game->expedition(g) != nil)
+			continue;
+		ids := array[20] of string;
+		for(n := 0; n < len ids && game->descend(g) == nil; n++){
+			f := g.walk.f;
+			ids[n] = f.id;
+			rows := splitrows(f.map);
+			si := findcell(rows, '<');
+			clear := 0;
+			for(d := 0; d < 4 && si >= 0; d++){
+				(dx, dy) := explore->deltas(d);
+				(nx, ny) := (si % f.width + dx, si / f.width + dy);
+				if(ny >= 0 && ny < len rows && nx >= 0 && nx < f.width && rows[ny][nx] == '.')
+					clear++;
+			}
+			if(clear != 1)
+				blocked++;
+			(id, nil) := game->upto(g);
+			if(id == ""){
+				out++;
+				continue;
+			}
+			up++;
+			above := 0;
+			for(k := 0; k < n; k++)
+				if(ids[k] == id)
+					above = 1;
+			if(!above || n == 0)
+				bad++;
+		}
+	}
+	t.asserteq(blocked, 0, "nothing is put before a stair up");
+	t.asserteq(bad, 0, "a stair up leads to the surface or a floor above");
+	t.assert(out > up && up * 4 > out, "some of each: " + string out + " out, " + string up + " up");
+
+	# One that leads to a floor above, climbed.
+	for(s = 0; s < 40; s++){
+		if(game->expedition(g) != nil)
+			continue;
+		first := "";
+		while(game->descend(g) == nil){
+			if(first == ""){
+				first = g.walk.f.id;
+				g.walk.state.opened = 77 :: nil;
+			}
+			(id, name) := game->upto(g);
+			if(id != first)
+				continue;
+			t.assert(game->climb(g) == nil && g.walk.f.id == first && g.walk.f.name == name,
+				"the stair comes out on the floor it names");
+			beside := 0;
+			for(d := 0; d < 4; d++){
+				(dx, dy) := explore->deltas(d);
+				if(g.walk.rows[g.walk.y + dy][g.walk.x + dx] == '>')
+					beside = 1;
+			}
+			t.assert(beside, "beside its way down");
+			t.assert(g.walk.state.seen[g.walk.y][g.walk.x] != ' ', "and sees what is about it");
+			t.assert(g.walk.state.opened != nil && hd g.walk.state.opened == 77,
+				"a floor come back to is as it was left");
+			t.assert(game->descend(g) == nil, "and the way down can be taken again");
+			s = 1000;
+			break;
+		}
+	}
+	t.assert(s >= 1000, "a stair up to the first floor was found");
+
+	# And the first floor's own, to the surface.
+	if(game->expedition(g) == nil && game->descend(g) == nil)
+		t.assert(game->climb(g) == nil && g.walk.f.id == "trail-return", "the first floor's stair comes out on the way home");
+	g.run.trailseed = seed0;
+	g.walk = keep;
 }
 
 # Doors and galleries over many seeds: every door hangs between rock with
@@ -602,7 +700,7 @@ doorfloors(t: ref T, g: ref Game->State)
 			continue;
 		for(d := 0; d < 5 && game->descend(g) == nil; d++){
 			f := g.walk.f;
-			if(game->ismaze(f))
+			if(explore->ismaze(f))
 				continue;
 			rows := splitrows(f.map);
 			vis := flood(rows, f.width, f.height, 0);

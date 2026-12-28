@@ -46,4 +46,7 @@ View: module
 			walk: ref Explore->Walk, cat: ref Data->Catalog, ms: int);
 	automap:	fn(b: ref Draw9->Batch, x, y, w, h: int,
 			walk: ref Explore->Walk);
+	# After a turn on the spot: only the party's mark and what is under it.
+	automapturn:	fn(b: ref Draw9->Batch, x, y, w, h: int,
+			walk: ref Explore->Walk);
 };

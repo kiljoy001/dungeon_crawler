@@ -212,6 +212,12 @@ init(nil: ref Draw->Context, nil: list of string)
 	t.assertseq(pverb, "", "standing in a portal keeps the Look button");
 	t.assertseq(psub, "DEEP PORTAL - TAP LOOK OR PRESS E TO DROP",
 		"standing in a portal shows the drop hint");
+	uf := ref Explore->Floor("upper-stair", "Stair", 1, 5, 4, 0, 0, nil, "", nil, "",
+		"##<##\n#E..#\n#..>#\n#####", "stone", 0, 0, 0, 0, 0, 0, 0);
+	uw := explore->newat(uf, 2, 1);
+	uw.facing = Explore->NORTH;
+	(pverb, nil, psub) = ui->contextInfo(uw);
+	t.assertseq(pverb + "/" + psub, "UP/CLIMB", "a stair up in the wall offers the climb");
 	pw = explore->newat(pf, 2, 1);
 	pw.facing = Explore->SOUTH;
 	(pverb, nil, psub) = ui->contextInfo(pw);
@@ -255,6 +261,23 @@ init(nil: ref Draw->Context, nil: list of string)
 	turnMapBytes := len draw9->bytes(b);
 	t.assert(turnMapBytes > 0 && turnMapBytes < fullMapBytes,
 		"turn-only minimap redraw is smaller than full automap");
+
+	# No map holds a maze: the well shows none of it, step or turn.
+	drawn := array[4] of int;
+	for(mk := 0; mk < 2; mk++){
+		walk.f.name = "The Drowned Cistern (B3)";
+		if(mk)
+			walk.f.name = "The Drowned Cistern (B3 Maze)";
+		ui->drawExplore(b, l, walk, nil, 0, nil);
+		draw9->reset(b);
+		ui->drawExploreMap(b, l, walk);
+		drawn[mk] = len draw9->bytes(b);
+		walk.facing = (walk.facing + 1) % 4;
+		draw9->reset(b);
+		ui->drawExploreMap(b, l, walk);
+		drawn[2 + mk] = len draw9->bytes(b);
+	}
+	t.assert(drawn[1] < drawn[0] / 2 && drawn[3] < drawn[2], "a maze has no map");
 
 	b = draw9->new(600, 1024);
 	title := ui->titleLayout(600, 1024);

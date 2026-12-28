@@ -184,9 +184,9 @@ init(nil: ref Draw->Context, nil: list of string)
 
 	w = explore->newat(fl, 3, 5);
 	ret = explore->move(w, 1, 0, 12345);
-	t.asserteq(ret.kind, MOVED, "waystone does not fire on step-on");
+	t.asserteq(ret.kind, MOVED, "a door out does not fire on step-on");
 	ret = explore->activate(w);
-	t.asserteq(ret.kind, EXIT, "waystone offers exit when activated");
+	t.asserteq(ret.kind, EXIT, "a door out offers the way when activated");
 
 	w = explore->newat(fl, 7, 4);
 	ret = explore->move(w, 0, 1, 12345);
@@ -431,7 +431,7 @@ init(nil: ref Draw->Context, nil: list of string)
 	ret = explore->move(lw, 0, -1, 0);
 	t.asserteq(ret.kind, STAIRS, "opened stair descends");
 
-	# A waystone at a room centre, surrounded by floor, still
+	# A door out at a room centre, surrounded by floor, still
 	# does not fire on step-on; the party stands in it and
 	# chooses with activate.
 	pmap := "#####\n#EX.#\n#...#\n#####";
@@ -440,9 +440,9 @@ init(nil: ref Draw->Context, nil: list of string)
 		0, 20, 4, 170, 12, 7, 0);
 	pw := explore->newat(pf, 1, 1);
 	ret = explore->move(pw, 1, 0, 0);
-	t.asserteq(ret.kind, MOVED, "waystone does not fire on step-on");
+	t.asserteq(ret.kind, MOVED, "a door out does not fire on step-on");
 	ret = explore->activate(pw);
-	t.asserteq(ret.kind, EXIT, "activated waystone offers exit");
+	t.asserteq(ret.kind, EXIT, "and offers it from the middle of a room");
 
 	finish(t);
 }

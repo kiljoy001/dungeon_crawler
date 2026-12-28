@@ -30,6 +30,7 @@ featurename(c: int): string
 	'!' =>	return "the fixed post";
 	'>' =>	return "the stair down";
 	'B' =>	return "the boss door";
+	'<' =>	return "the stair up";
 	}
 	return "the mark";
 }

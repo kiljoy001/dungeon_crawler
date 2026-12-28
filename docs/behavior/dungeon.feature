@@ -55,6 +55,8 @@ Feature: The dungeon shows what the map allows
     Then the door has no handle on its far side
     And the spinner sets the party down facing elsewhere
     And nothing is mapped from the dark
+    And the small map shows nothing at all, only the way the party faces
+    # proves: dungeon_crawler/t/ui_test.b :: a maze has no map
     # proves: dungeon_crawler/t/explore_test.b :: it has no handle on the far side
     # proves: dungeon_crawler/t/explore_test.b :: a spinner turns the party each time
     # proves: dungeon_crawler/t/explore_test.b :: and maps nothing from it

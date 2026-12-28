@@ -34,6 +34,13 @@ Feature: Moving through the floors
     # proves: dungeon_crawler/t/explore_test.b :: a seen row is as wide as its floor
     # proves: dungeon_crawler/t/explore_test.b :: a seen cell is the floor's own cell
 
+  Scenario: The map shows where the party is and which way it faces
+    Given the party stands somewhere on the small map
+    When it turns or takes a step
+    Then a small green triangle marks where it is and points the way it faces
+    # proves: dungeon_crawler/t/view_test.b :: the party's mark on the map points north
+    # proves: dungeon_crawler/t/view_test.b :: the party's mark on the map points west
+
   Scenario: Doors are entered on purpose, not by walking past
     Given the party stands on the square in front of a shop or gate door
     When the party walks past the door or backs into it while facing away
@@ -101,15 +108,31 @@ Feature: Moving through the floors
     # proves: dungeon_crawler/t/dungeon_test.b :: stepping on a ladder climbs
     # proves: dungeon_crawler/t/dungeon_test.b :: the climb lands at the other ladder
 
-  Scenario: Waystones and deep portals wait for a deliberate choice
-    Given a waystone that leads out or a deep portal that drops two floors
+  Scenario: A stair in the wall climbs to the surface or a floor above
+    Given a stair cut into the wall of a floor
+    When the party walks at it, and says yes
+    Then it comes out on the surface, or beside the way down of a floor above, as the stair said it would
+    And the first floor's stair always comes out on the surface
+    And backing or sidling into a stair does not climb it
+    And a floor come back to is as it was left, its chests open and its levers turned
+    # proves: dungeon_crawler/t/dungeon_test.b :: walking at the stair up asks to climb it
+    # proves: dungeon_crawler/t/dungeon_test.b :: backing into the stair up does not climb it
+    # proves: dungeon_crawler/t/dungeon_test.b :: a stair up leads to the surface or a floor above
+    # proves: dungeon_crawler/t/dungeon_test.b :: the stair comes out on the floor it names
+    # proves: dungeon_crawler/t/dungeon_test.b :: beside its way down
+    # proves: dungeon_crawler/t/dungeon_test.b :: a floor come back to is as it was left
+    # proves: dungeon_crawler/t/dungeon_test.b :: the first floor's stair comes out on the way home
+    # proves: dungeon_crawler/t/ui_test.b :: a stair up in the wall offers the climb
+
+  Scenario: The pens' door and deep portals wait for a deliberate choice
+    Given the door out of the lower pens or a deep portal that drops two floors
     When the party merely steps onto or into it
     Then nothing happens yet and the party just stands in its frame, with a hint naming the choice
     When the party then chooses to use it where it stands
-    Then the waystone offers the way out or the portal offers the drop
+    Then the door offers the way out or the portal offers the drop
     And using plain floor in the same way offers nothing
-    # proves: dungeon_crawler/t/explore_test.b :: waystone does not fire on step-on
-    # proves: dungeon_crawler/t/explore_test.b :: waystone offers exit when activated
+    # proves: dungeon_crawler/t/explore_test.b :: a door out does not fire on step-on
+    # proves: dungeon_crawler/t/explore_test.b :: a door out offers the way when activated
     # proves: dungeon_crawler/t/dungeon_test.b :: stepping into a portal does not fire it
     # proves: dungeon_crawler/t/dungeon_test.b :: activating a deep portal offers the drop
     # proves: dungeon_crawler/t/dungeon_test.b :: plain floor activates nothing

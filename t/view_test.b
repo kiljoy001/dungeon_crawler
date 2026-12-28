@@ -213,6 +213,32 @@ init(nil: ref Draw->Context, nil: list of string)
 	draw9->reset(b);
 	view->automap(b, 0, 0, 80, 80, w);
 	t.assert(len draw9->bytes(b) > 0, "automap draws");
+	# The party's mark is drawn last, from its point to its base, so the last
+	# box is its base: behind it, and across the way it faces.
+	marked := explore->newat(fl, 1, 1);
+	way4 := array[] of {
+		"the party's mark on the map points north", "the party's mark on the map points east",
+		"the party's mark on the map points south", "the party's mark on the map points west"};
+	for(way := 0; way < 4; way++){
+		marked.facing = way;
+		draw9->reset(b);
+		if(way % 2)
+			view->automapturn(b, 0, 0, 80, 80, marked);
+		else
+			view->automap(b, 0, 0, 80, 80, marked);
+		(bx, by, bw, bh) := lastbox(draw9->bytes(b));
+		wide := bw > 3 && bh == 1;
+		if(way % 2)
+			wide = bh > 3 && bw == 1;
+		(tx, ty, nil, nil) := boxbefore(draw9->bytes(b), 8);
+		behind := by > ty;
+		case way {
+		Explore->EAST =>	behind = bx < tx;
+		Explore->SOUTH =>	behind = by < ty;
+		Explore->WEST =>	behind = bx > tx;
+		}
+		t.assert(wide && behind, way4[way]);
+	}
 	b = draw9->new(1, 1);
 	draw9->reset(b);
 	view->draw(b, 0, 0, 1, 1, w, nil, 0);
@@ -243,6 +269,27 @@ mkfloor(map, boss: string): ref Explore->Floor
 	return ref Explore->Floor("test", "Test", 1, width, rows,
 		0, 0, nil, "", nil, boss, map, "stone",
 		int 16rFFB46AFF, 170, 5, 36, 64, 42, 0);
+}
+
+# The box of the nth fill from the end of a batch, all of one colour.
+boxbefore(b: array of byte, n: int): (int, int, int, int)
+{
+	two := draw9->new(9, 9);
+	draw9->reset(two);
+	draw9->rect(two, 0, 0, 1, 1, 255);
+	one := len draw9->bytes(two);
+	draw9->rect(two, 0, 0, 1, 1, 255);
+	each := len draw9->bytes(two) - one;	# a fill, and setting its colour
+	o := len b - n * each - 45 + 13;
+	v := array[4] of int;
+	for(i := 0; i < 4; i++)
+		v[i] = int b[o+4*i] | int b[o+4*i+1] << 8 | int b[o+4*i+2] << 16 | int b[o+4*i+3] << 24;
+	return (v[0], v[1], v[2] - v[0], v[3] - v[1]);
+}
+
+lastbox(b: array of byte): (int, int, int, int)
+{
+	return boxbefore(b, 0);
 }
 
 checksum(b: array of byte): int
