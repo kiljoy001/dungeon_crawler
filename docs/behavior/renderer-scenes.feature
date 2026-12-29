@@ -305,3 +305,10 @@ Feature: The renderer shows the right place, from the right seat
     Then its houses, its wall and the shops, inn and public house have modelled fronts, each shop its own
     And the town stays inside what the renderer can hold, whichever style it is in
     # proves: Online_Resume/scripts/test_webgpu_modules.mjs :: town: every front and shop front is in the kit, and a town built of it stays inside the budget
+
+  Scenario: The picture comes back when the browser drops the graphics device
+    Given a game left on until the browser has dropped its graphics device
+    When the player comes back to it
+    Then another device is opened, tried for until there is one
+    And the interface and the scene that was in view are drawn on it, with the game where it was
+    # proves: Online_Resume/scripts/test_webgpu_modules.mjs :: webgpu3d: a graphics device the browser drops is opened again, and tried for until it comes
