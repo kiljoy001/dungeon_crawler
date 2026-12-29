@@ -147,6 +147,9 @@ Feature: Loot and money
     Given a hurt party that can pay for the night
     When they rest at the inn
     Then their health and their magic are full again
+    And coming in costs nothing until they choose to stay
+    # proves: dungeon_crawler/t/app_test.b :: the inn asks before it takes the gold
+    # proves: dungeon_crawler/t/keepers_test.b :: the innkeeper names the price
     # proves: dungeon_crawler/t/game_test.b :: rest needs gold
     # proves: dungeon_crawler/t/game_test.b :: failed rest leaves hp
     # proves: dungeon_crawler/t/game_test.b :: rest heals hp

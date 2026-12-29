@@ -19,6 +19,7 @@ name(trade: string): string
 	"smith" =>	return "Hedda the Smith";
 	"relief" =>	return "Linnet of the Relief Stall";
 	"camp" =>	return "Wick the Trader";
+	"inn" =>	return INNKEEPER;
 	* =>		return "Old Tobin";
 	}
 }
@@ -136,6 +137,8 @@ look(trade: string, party: array of ref Save->Member, it: ref Rules->Item): stri
 speak(trade: string, what: int, party: array of ref Save->Member, it: ref Rules->Item, n: int): string
 {
 	inits();
+	if(trade == "inn")
+		return innask(party, n);
 	t := 3;
 	case trade {
 	"smith" =>	t = 0;
@@ -170,6 +173,20 @@ speak(trade: string, what: int, party: array of ref Save->Member, it: ref Rules-
 		return (array[] of { "Point at something.", "Which one, dear?", "Pick.", "Which one takes your fancy?" })[t];
 	}
 	return (array[] of { "What'll it be?", "What do you need?", "Well?", "What will you have?" })[t];
+}
+
+# At the inn's desk, before the party has said whether it stays.
+innask(party: array of ref Save->Member, n: int): string
+{
+	(down, hurt) := state(party);
+	if(down != "")
+		return "Bring " + down + " in out of the cold.  I've seen worse get up again after a night here.  It's 8 gold.";
+	if(hurt)
+		return "Look at the state of you.  There's hot water, and beds made up.  8 gold for all of you.";
+	return oneof(array[] of {
+		"There's stew on, and beds upstairs.  8 gold the night, for all of you.",
+		"Staying?  8 gold, and I wake you before the bell.",
+		"You've the look of people going down tomorrow.  Sleep first.  It's 8 gold." }, n);
 }
 
 inn(rested: int, n: int): string

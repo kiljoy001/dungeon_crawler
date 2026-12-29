@@ -3022,8 +3022,11 @@ stocks(g: ref State, trade: string, it: ref Rules->Item): int
 # stands on, so each camp keeps its own.
 shelfkey(g: ref State, trade, item: string): string
 {
-	if(trade == "camp" && g.returnwalk != nil && g.returnwalk.f != nil)
-		return "camp@" + g.returnwalk.f.id + ":" + item;
+	w := g.walk;
+	if(g.returnwalk != nil)
+		w = g.returnwalk;
+	if(trade == "camp" && w != nil && w.f != nil && w.f.id != "town")
+		return "camp@" + w.f.id + ":" + item;
 	return trade + ":" + item;
 }
 

@@ -369,6 +369,30 @@ init(nil: ref Draw->Context, nil: list of string)
 		t.assert(ta != nil && ta.kind == T_LEAVE, "town leave hit");
 	}
 
+	# Over a room's picture: the wares at the left, the keeper left in view.
+	widths := array[] of { 1024, 1200, 1400 };
+	for(wi := 0; wi < len widths; wi++){
+		rw := widths[wi];
+		rl := screen->roomLayout(rw, 600, 25);
+		t.asserteq(rl.room, 1, "a layout over a room");
+		t.asserteq(inrect(rl.stock, rw, 600) & inrect(rl.art, rw, 600) &
+			inrect(rl.detail, rw, 600) & inrect(rl.retire, rw, 600), 1, "a room's windows are on the screen");
+		t.assert(rl.stock.x + rl.stock.w <= rw * 55 / 100, "the wares leave the keeper in view");
+		t.assert(rl.stock.y + rl.stock.h <= rl.art.y && rl.art.y + rl.art.h <= rl.buy.y,
+			"a room's windows do not cover each other");
+		t.assert(rl.art.y >= 600 * 60 / 100, "what the keeper says is along the foot");
+		il2 := screen->roomLayout(rw, 600, -1);
+		t.asserteq(len il2.rows, 0, "the inn has no shelf");
+		ia := screen->tapTown(il2, 0, 0, il2.buy.x+2, il2.buy.y+2);
+		t.assert(ia != nil && ia.kind == T_BUY, "the inn's bed can be taken");
+		ia = screen->tapTown(il2, 0, 0, il2.retire.x+2, il2.retire.y+2);
+		t.assert(ia != nil && ia.kind == T_LEAVE, "or left");
+		b = draw9->new(rw, 600);
+		screen->drawTown(b, il2, nil, nil, nil, 40, 0, 0, 0, "", "inn", "Maren", "Staying?");
+		iby := draw9->bytes(b);
+		t.assert(drew(iby, "STAY THE NIGHT") && drew(iby, "Maren") && drew(iby, "THE INN"), "the inn asks");
+	}
+
 	# A long shelf has pages, and every ware is on one of them.
 	many := array[25] of ref Rules->Item;
 	mi := 0;

@@ -79,6 +79,15 @@ init(nil: ref Draw->Context, nil: list of string)
 		party[1].c.hp = rules->charmaxhp(party[1].c);
 	}
 	t.assert(keepers->inn(1, 0) != keepers->inn(0, 0), "the innkeeper knows who has paid");
+	for(q := 0; q < 3; q++){
+		ask := keepers->speak("inn", Keepers->GREET, party, nil, q);
+		t.assert(has(ask, "8 gold") && len ask <= 220, "the innkeeper names the price");
+	}
+	party[1].c.hp = 0;
+	t.assert(has(keepers->speak("inn", Keepers->GREET, party, nil, 0), "Saben") &&
+		has(keepers->speak("inn", Keepers->GREET, party, nil, 0), "8 gold"), "and sees who is down");
+	party[1].c.hp = rules->charmaxhp(party[1].c);
+	t.assertseq(keepers->name("inn"), Keepers->INNKEEPER, "the inn is the innkeeper's");
 	t.assertseq(keepers->faceof(Keepers->INNKEEPER), "inn", "the innkeeper has a face");
 	t.assertseq(keepers->faceof("Watchman Vance"), "guard", "as has the gate's guard");
 	t.assertseq(keepers->faceof("no one"), "", "no one has none");

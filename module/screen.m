@@ -101,6 +101,7 @@ Screen: module
 		w, h: int;
 		header, art, stock, detail, buy, sell, retire: Rect;
 		rows: array of Rect;
+		room: int;	# the view shows the room behind the windows
 	};
 
 	T_SELECT, T_BUY, T_SELL, T_LEAVE: con iota;
@@ -176,6 +177,10 @@ Screen: module
 	# Past TOWNROWS items the last row turns the page, TOWNROWS-1 to a page.
 	TOWNROWS: con 12;
 	townLayout:	fn(w, h, items: int): ref TownLayout;
+	# The same over a picture of the room: the wares in a window at the left,
+	# what the keeper says along the foot.  Fewer than no items is the inn,
+	# which has no shelf: buy is its bed.
+	roomLayout:	fn(w, h, items: int): ref TownLayout;
 	# A shop: items is the list shown, the shop's stock to buy from or,
 	# when selling, what the party carries that has a price.
 	# left is how many of each row the shelf still holds (nil when selling).

@@ -165,6 +165,22 @@ Feature: Town talk has a purpose
     # proves: dungeon_crawler/t/app_test.b :: each is taken by saying yes
     # proves: Online_Resume/scripts/test_webgpu_modules.mjs :: quests: what the board sends the party after is on the floor to be seen
 
+  Scenario: A shop's door opens straight on its counter
+    Given a party in the street
+    When they step to a shop's door, or the inn's
+    Then they see a picture of the room with its keeper behind the counter
+    And the wares are in a window at the left and the keeper's words along the foot
+    And they have not left the street, which is as it was when they go
+    And the shops have a song of their own, as do the camp traders and the inn
+    # proves: dungeon_crawler/t/app_test.b :: a door opens on its own counter
+    # proves: dungeon_crawler/t/app_test.b :: and the keeper speaks first
+    # proves: dungeon_crawler/t/app_test.b :: the party has not left the street
+    # proves: dungeon_crawler/t/screen_test.b :: the wares leave the keeper in view
+    # proves: dungeon_crawler/t/game_test.b :: a camp's shelf is its floor's, from the door too
+    # proves: Online_Resume/scripts/test_webgpu_modules.mjs :: rooms: the shops have music of their own, and all of its band
+    # proves: Online_Resume/scripts/test_webgpu_modules.mjs :: rooms: a counter is a picture of its room, the keeper always in it
+    # proves: Online_Resume/scripts/test_webgpu_modules.mjs :: rooms: a shop is shown full width and the street is as it was after
+
   Scenario: Whoever keeps a shop is seen across the counter, and speaks
     Given a party at a shop
     When they come in, look at a thing, buy, sell, or have too little gold

@@ -34,6 +34,8 @@ Cmd: module {
 	sceneRow: fn(w: ref Explore->Walk, y: int): string;
 	sceneText: fn(g: ref Game->State, w: ref Explore->Walk): string;
 	stepTest: fn(g: ref Game->State, step: ref Explore->Step): string;
+	roomText: fn(): string;
+	counterTest: fn(g: ref Game->State, step: ref Explore->Step): (string, string);
 	lookTest: fn(g: ref Game->State): string;
 	offersTest: fn(g: ref Game->State, yes: int): int;
 	messageTest: fn(g: ref Game->State, step: ref Explore->Step): string;
@@ -425,6 +427,50 @@ init(nil: ref Draw->Context, nil: list of string)
 		}
 	}
 
+	# A shop's door opens on its counter: no floor is entered.
+	if(cmd != nil){
+		(cat6, ce6) := data->loaddir("/data");
+		t.assert(ce6 == nil, "data for the doors");
+		(sg6, nil) := game->newrun(cat6, big 9);
+		t.assert(sg6 != nil && game->entertown(sg6) == nil, "a party in the street");
+		doors := "WSAR";
+		rooms := array[] of { "smith", "goods", "relief", "inn" };
+		for(di := 0; di < len doors; di++){
+			(dx, dy) := (-1, -1);
+			for(yy := 0; yy < len sg6.walk.rows; yy++)
+				for(xx := 0; xx < len sg6.walk.rows[yy]; xx++)
+					if(sg6.walk.rows[yy][xx] == doors[di])
+						(dx, dy) = (xx, yy);
+			t.assert(dx >= 0, "the town has the door " + doors[di:di+1]);
+			if(dx < 0)
+				continue;
+			sg6.walk.x = dx;
+			sg6.walk.y = dy;
+			kind := Explore->SHOP;
+			if(doors[di] == 'R')
+				kind = Explore->REST;
+			(room, said) := cmd->counterTest(sg6, ref Explore->Step(kind, 0, 1, "", ""));
+			t.assertseq(room, rooms[di], "a door opens on its own counter");
+			t.assert(said != "", "and the keeper speaks first");
+			t.assert(findsub(cmd->roomText(), "kind shop-" + rooms[di]) == 0, "the view is told whose room it is");
+			t.assert(sg6.walk.f.id == "town" && sg6.returnwalk == nil, "the party has not left the street");
+		}
+		# A camp trader's, below; and a save from inside an old shop.
+		street := sg6.walk;
+		for(yy := 0; yy < len street.rows; yy++)
+			for(xx := 0; xx < len street.rows[yy]; xx++)
+				if(street.rows[yy][xx] == 'S')
+					(street.x, street.y) = (xx, yy);
+		ff := ref *street.f;
+		sg6.walk.f = ff;
+		ff.id = "deep-test";
+		(cr, nil) := cmd->counterTest(sg6, ref Explore->Step(Explore->SHOP, 0, 1, "", ""));
+		t.assertseq(cr, "camp", "below ground a counter is a camp trader's");
+		ff.id = "shop-smith";
+		(cr, nil) = cmd->counterTest(sg6, ref Explore->Step(Explore->SHOP, 0, 1, "", ""));
+		t.assertseq(cr, "smith", "a game saved inside an old shop still finds its keeper");
+	}
+
 	# A shop's row runs out as the party buys from it.
 	if(cmd != nil){
 		(cat5, ce5) := data->loaddir("/data");
@@ -504,7 +550,9 @@ init(nil: ref Draw->Context, nil: list of string)
 			tst := ref Explore->Step(Explore->FIXED, 0, 1, "", "stair-ambush");
 			(ag, nil) := game->newrun(rg2.cat, big 9);
 			t.assertseq(cmd->ambushTest(ag), "explore", "a trap's ambush, won, goes back to the floor");
-			t.asserteq(cmd->innTest(rg2), 3, "a night at the inn shows on the party's bars");
+			in2 := cmd->innTest(rg2);
+			t.asserteq(in2 & 3, 3, "a night at the inn shows on the party's bars");
+			t.asserteq(in2 & 4, 4, "the inn asks before it takes the gold");
 			for(hi := 0; hi < len rg2.run.party; hi++)
 				rg2.run.party[hi].c.hp = 400;
 			t.assert(game->startbattle(rg2, tst) == nil, "turns battle starts");

@@ -41,6 +41,8 @@ Vaultfall: module {
 	createTest: fn(): ref Game->State;
 	sceneRow: fn(w: ref Explore->Walk, y: int): string;
 	sceneText: fn(g: ref Game->State, w: ref Explore->Walk): string;
+	roomText: fn(): string;
+	counterTest: fn(g: ref Game->State, step: ref Explore->Step): (string, string);
 	offersTest:	fn(g: ref Game->State, yes: int): int;
 	stepTest: fn(g: ref Game->State, step: ref Explore->Step): string;
 	lookTest: fn(g: ref Game->State): string;
@@ -1196,18 +1198,7 @@ inspectat(g: ref Game->State)
 		if(y >= 0 && y < len g.walk.rows && x >= 0 && x < len g.walk.rows[y]){
 			tc := g.walk.rows[y][x];
 			if(tc == 'R'){
-				e := game->rest(g);
-				if(e != nil){
-					logmsg(e);
-					lastnotice = "NEED 8 GOLD TO REST AT THE INN";
-					innkeeper(g, 0);
-				}else{
-					logmsg("rested at the inn");
-					lastnotice = "RESTED AT THE INN - HP, MP & PP RESTORED! (-8g)";
-					playsfx("rest", g.walk);
-					game->save(g, savepath);
-					innkeeper(g, 1);
-				}
+				opencounter(g, "inn");
 				return;
 			}
 		}
@@ -2446,20 +2437,7 @@ handlestep(g: ref Game->State, step: ref Explore->Step)
 			mapdirty = 1;
 		}
 	}else if(step.kind == Explore->REST){
-		e := game->rest(g);
-		if(e != nil){
-			logmsg(e);
-			lastnotice = "NEED 8 GOLD TO REST AT THE INN";
-			innkeeper(g, 0);
-		}else{
-			logmsg("rested at the inn");
-			lastnotice = "RESTED AT THE INN - HP, MP & PP RESTORED! (-8g)";
-			playsfx("rest", g.walk);
-			e = game->save(g, savepath);
-			if(e != nil)
-				logmsg("autosave: "+e);
-			innkeeper(g, 1);
-		}
+		opencounter(g, "inn");
 	}else if(step.kind == Explore->LEVER){
 		if(step.item == "sealed"){
 			say("The way down is sealed. " + string step.count +
@@ -3375,63 +3353,79 @@ keepersay(g: ref Game->State, what: int, id: string)
 	keepersays = keepers->speak(towntrade, what, g.run.party, it, g.run.steps);
 }
 
-# A night at the inn, or the want of one, in the innkeeper's words.
-innkeeper(g: ref Game->State, rested: int)
-{
-	if(dialogmod == nil)
-		dialogmod = load Dialog Dialog->PATH;
-	if(dialogmod == nil)
-		return;
-	dlg = dialogmod->single(Keepers->INNKEEPER + ": " + keepers->inn(rested, g.run.steps));
-	dlgpage = 0;
-	pushscreen(DIALOG);
-}
-
 tradename(trade: string): string
 {
 	case trade {
 	"smith" =>	return "The Smithy - weapons & armor";
 	"relief" =>	return "The Relief Stall - cures & charms";
 	"camp" =>	return "Camp Trader - cures and gear for the road down";
+	"inn" =>	return "";
 	* =>		return "Threshold Goods - rings, amulets and oddments";
 	}
 }
 
-# At a shop door (or the counter inside): inside a shop
-# interior, open its shelf; outside, walk into the room.
+# At a shop's door: straight to its counter.
 shopdoor(g: ref Game->State)
 {
 	if(g == nil || g.walk == nil || g.walk.f == nil)
 		return;
-	fid := g.walk.f.id;
-	if(len fid > 5 && fid[0:5] == "shop-"){
-		towntrade = fid[5:];
-		townsel = 0;
-		townselling = 0;
-		townmsg = tradename(towntrade);
-		keepersay(g, Keepers->GREET, "");
-		pushscreen(TOWN);
+	id := g.walk.f.id;
+	if(len id > 5 && id[0:5] == "shop-"){
+		# A game saved in the days when a shop was a floor of its own.
+		opencounter(g, id[5:]);
 		return;
 	}
-	cell := g.walk.rows[g.walk.y][g.walk.x];
 	trade := "goods";
-	if(cell == 'W')
-		trade = "smith";
-	else if(cell == 'A')
-		trade = "relief";
-	else if(cell == 'S' && fid != "town")
-		trade = "camp";
-	e := game->enterinterior(g, trade);
+	case g.walk.rows[g.walk.y][g.walk.x] {
+	'W' =>	trade = "smith";
+	'A' =>	trade = "relief";
+	'S' =>
+		if(id != "town")
+			trade = "camp";
+	}
+	opencounter(g, trade);
+}
+
+opencounter(g: ref Game->State, trade: string)
+{
+	towntrade = trade;
+	townsel = 0;
+	townselling = 0;
+	townmsg = tradename(trade);
+	keepersay(g, Keepers->GREET, "");
+	pushscreen(TOWN);
+}
+
+# The counter's screen: over the room's picture when there is a view to
+# show it.  The inn has no shelf.
+counterlayout(g: ref Game->State, w, h: int): ref Screen->TownLayout
+{
+	if(towntrade == "inn"){
+		l := screenmod->roomLayout(w, h, -1);
+		l.room = use3d;
+		return l;
+	}
+	if(use3d)
+		return screenmod->roomLayout(w, h, len townlist(g));
+	return screenmod->townLayout(w, h, len townlist(g));
+}
+
+# A night at the inn, if the party can pay.
+staynight(g: ref Game->State)
+{
+	e := game->rest(g);
 	if(e != nil){
-		logmsg(e);
+		townmsg = "NOT ENOUGH GOLD";
+		keepersays = keepers->inn(0, g.run.steps);
 		return;
 	}
-	towntrade = trade;
-	lastnotice = "INSIDE: " + tradename(trade);
-	say("You step inside.  The counter is the row of stools; the door (X) leaves.");
-	screens = nil;
-	mode = EXPLORE;
-	mapdirty = 1;
+	logmsg("rested at the inn");
+	townmsg = "HP, MP & PP RESTORED";
+	keepersays = keepers->inn(1, g.run.steps);
+	playsfx("rest", g.walk);
+	e = game->save(g, savepath);
+	if(e != nil)
+		logmsg("autosave: "+e);
 }
 
 gototown(g: ref Game->State)
@@ -3472,7 +3466,7 @@ townTap(g: ref Game->State, x, y, w, h: int)
 {
 	items := townlist(g);
 	n := len items;
-	l := screenmod->townLayout(w, h, n);
+	l := counterlayout(g, w, h);
 	a := screenmod->tapTown(l, n, townsel, x, y);
 	if(a == nil)
 		return;
@@ -3485,6 +3479,10 @@ townTap(g: ref Game->State, x, y, w, h: int)
 		if(a.index >= 0 && a.index < n)
 			keepersay(g, Keepers->LOOK, items[a.index].id);
 	Screen->T_BUY =>
+		if(towntrade == "inn"){
+			staynight(g);
+			return;
+		}
 		if(townselling){
 			townselling = 0;
 			townsel = 0;
@@ -4066,9 +4064,15 @@ innTest(g: ref Game->State): int
 	stripdrawn = stripof(g);
 	if(stripstale(g))
 		return 0;
+	screens = nil;
 	handlestep(g, ref Explore->Step(Explore->REST, 0, 1, "", ""));
+	# The door only asks: nothing is paid or healed yet.
 	bits := 0;
-	if(c.hp == rules->charmaxhp(c))
+	if(mode == TOWN && towntrade == "inn" && c.hp == 1 && g.run.gold == 20)
+		bits |= 4;
+	l := counterlayout(g, 1024, 600);
+	townTap(g, l.buy.x + 2, l.buy.y + 2, 1024, 600);
+	if(c.hp == rules->charmaxhp(c) && g.run.gold == 12)
 		bits |= 1;
 	if(stripstale(g))
 		bits |= 2;
@@ -4412,8 +4416,28 @@ playsfx(tag: string, w: ref Explore->Walk)
 {
 	sfxseq++;
 	sfxtag = tag;
-	if(use3d && w != nil)
+	if(use3d && mode == TOWN)
+		writeroomscene();
+	else if(use3d && w != nil)
 		writescene(nil, w);
+}
+
+# What the view is told at a counter: whose room it is, and any sound.
+roomText(): string
+{
+	s := "kind shop-" + towntrade;
+	if(sfxseq > 0 && sfxtag != "")
+		s += ":" + sfxtag + ":" + string sfxseq;
+	return s + "\n";
+}
+
+writeroomscene()
+{
+	if(scenefd == nil)
+		return;
+	by := array of byte roomText();
+	if(sys->write(scenefd, by, len by) != len by)
+		sys->fprint(stderr, "vaultfall: scene: %r\n");
 }
 
 floorkind(f: ref Explore->Floor): string
@@ -4523,7 +4547,7 @@ shopTest(g: ref Game->State, trade: string, w, h: int, taps: list of string): st
 	townmsg = "";
 	pushscreen(TOWN);
 	for(; taps != nil; taps = tl taps){
-		l := screenmod->townLayout(w, h, len townlist(g));
+		l := counterlayout(g, w, h);
 		r := l.buy;
 		case hd taps {
 		"buy" =>	r = l.buy;
@@ -4538,6 +4562,17 @@ shopTest(g: ref Game->State, trade: string, w, h: int, taps: list of string): st
 		townTap(g, r.x + 2, r.y + 2, w, h);
 	}
 	return townmsg;
+}
+
+# Test-only: whose counter a step opens, or "", and what its keeper says.
+counterTest(g: ref Game->State, step: ref Explore->Step): (string, string)
+{
+	mode = EXPLORE;
+	screens = nil;
+	handlestep(g, step);
+	if(mode != TOWN)
+		return ("", "");
+	return (towntrade, keepersays);
 }
 
 stepTest(g: ref Game->State, step: ref Explore->Step): string
@@ -4723,6 +4758,8 @@ redraw(fd: ref Sys->FD, b: ref Draw9->Batch, g: ref Game->State, w, h: int)
 		writescene(g, g.walk);
 	else if(use3d && mode == BATTLE && g != nil && g.battle != nil)
 		writebattlescene(g);
+	else if(use3d && mode == TOWN)
+		writeroomscene();
 	stripdrawn = stripof(g);
 	if(b == nil || b.w != w || b.h != h)
 		b = draw9->new(w, h);
@@ -4760,7 +4797,7 @@ redraw(fd: ref Sys->FD, b: ref Draw9->Batch, g: ref Game->State, w, h: int)
 			uimod->drawMessage(b, l, hd says, tl says != nil);
 	}else if(mode == TOWN)
 		screenmod->drawTown(b,
-			screenmod->townLayout(w, h, len townlist(g)), townlist(g),
+			counterlayout(g, w, h), townlist(g),
 			townleft(g), g.run.bag, g.run.gold, townsel, g.run.complete,
 			townselling, townmsg, towntrade, keepers->name(towntrade), keepersays);
 	else if(mode == RUNEND)

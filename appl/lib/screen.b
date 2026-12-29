@@ -1393,7 +1393,48 @@ townLayout(w, h, items: int): ref TownLayout
 	sell := rect(buy.x + bw + 8, by, bw, 42);
 	retire := rect(sell.x + bw + 8, by, bw, 42);
 	return ref TownLayout(w, h, header, art, stock, detail, buy, sell,
-		retire, rows);
+		retire, rows, 0);
+}
+
+roomLayout(w, h, items: int): ref TownLayout
+{
+	inn := items < 0;
+	l := townLayout(w, h, items);
+	l.room = 1;
+	g := l.art.x;
+	th := clamp(h*22/100, 72, 140);
+	l.art = rect(g, l.buy.y - 8 - th, l.w - 2*g, th);
+	if(inn){
+		l.rows = array[0] of Rect;
+		l.stock = l.detail = l.sell = rect(0, 0, 0, 0);
+		l.buy.w = (l.art.w - 8) / 2;
+		l.retire.x = l.buy.x + l.buy.w + 8;
+		l.retire.w = l.buy.w;
+		return l;
+	}
+	dw := l.art.w * 48 / 100;
+	l.detail = rect(l.art.x + l.art.w - dw, l.art.y, dw, th);
+	top := l.header.h + 8;
+	sw := l.art.w * 48 / 100;
+	if(sw < 260)
+		sw = l.art.w;
+	rh := clamp((l.art.y - 8 - top) / len l.rows, 20, 32);
+	l.stock = rect(g, top, sw, rh * len l.rows);
+	for(i := 0; i < len l.rows; i++)
+		l.rows[i] = rect(g, top + i*rh, sw, rh - 2);
+	return l;
+}
+
+# Over a shop's door.
+shopsign(trade: string): string
+{
+	case trade {
+	"smith" =>	return "THE SMITHY";
+	"relief" =>	return "THE RELIEF STALL";
+	"camp" =>	return "CAMP TRADER";
+	"inn" =>	return "THE INN";
+	}
+	return "THRESHOLD GOODS";
 }
 
 # The first item of the page the selected one is on.
@@ -1498,17 +1539,45 @@ drawTown(b: ref d9->Batch, l: ref TownLayout, items: array of ref Rules->Item,
 	if(b == nil || l == nil)
 		return;
 	d9->rect(b, 0, 0, l.w, l.h, BG);
+	if(l.room){
+		# The room is seen through the screen.
+		d9->op(b, 0);
+		d9->rect(b, 0, l.header.h, l.w, l.h - l.header.h, int 16r00000000);
+	}
+	inn := len l.rows == 0;
+	title := shopsign(face);
 	if(selling)
-		drawHeader(b, l.w, l.header.h, "THRESHOLD  -  SELL");
-	else
-		drawHeader(b, l.w, l.header.h, "THRESHOLD  -  BUY");
+		title += "  -  SELL";
+	else if(!inn)
+		title += "  -  BUY";
+	drawHeader(b, l.w, l.header.h, title);
 	goldtext := string gold + " GOLD";
 	gw := d9->textwidth(goldtext, 1);
 	d9->text(b, l.w - 16 - gw, (l.header.h - 7)/2, 1, GOLD, goldtext);
-	drawKeeper(b, l.art, face, keeper, words);
+	if(l.room){
+		# The keeper is in the picture.
+		talk := l.art;
+		drawPanel(b, talk);
+		if(!inn)
+			talk.w = l.detail.x - talk.x;
+		d9->text(b, talk.x + 14, talk.y + 10, 2, GOLD, keeper);
+		drawwrapped(b, talk.x + 14, talk.y + 34, 2, FG, words,
+			talk.w - 26, talk.y + talk.h - 6);
+	}else
+		drawKeeper(b, l.art, face, keeper, words);
+	if(inn){
+		if(msg != "")
+			d9->text(b, l.art.x + l.art.w - 12 - d9->textwidth(msg, 1),
+				l.art.y + 12, 1, DIM, msg);
+		drawButtonHot(b, l.buy, "STAY THE NIGHT");
+		drawButton(b, l.retire, "LEAVE");
+		return;
+	}
 	drawPanel(b, l.stock);
 	drawPanel(b, l.detail);
 	my := l.detail.y + l.detail.h - 26;
+	if(l.room)
+		my = l.detail.y + l.detail.h - 14;
 	if(complete){
 		d9->text(b, l.detail.x + 12, my, 1, ACCENT,
 			"EXPEDITION COMPLETE");
@@ -1578,21 +1647,25 @@ drawTown(b: ref d9->Batch, l: ref TownLayout, items: array of ref Rules->Item,
 			l.rows[i].y + l.rows[i].h - 11, 1, DIM, own);
 	}
 	it := itemat(items, selected);
+	# Down the ware's window; it is a lower one over a room.
+	at := array[] of { 12, 38, 62, 82, 98 };
+	if(l.room)
+		at = array[] of { 10, 30, 56, 72, 88 };
 	if(it != nil){
-		drawItemIcon(b, l.detail.x + 12, l.detail.y + 12, 40, it);
-		d9->text(b, l.detail.x + 60, l.detail.y + 12, 2,
+		drawItemIcon(b, l.detail.x + 12, l.detail.y + at[0], 40, it);
+		d9->text(b, l.detail.x + 60, l.detail.y + at[0], 2,
 			raritycolor(it.rarity), it.name);
-		d9->text(b, l.detail.x + 60, l.detail.y + 38, 1, DIM,
+		d9->text(b, l.detail.x + 60, l.detail.y + at[1], 1, DIM,
 			"BUY " + string it.price + "G    SELL " +
 			string max(1, it.price/2) + "G");
-		d9->text(b, l.detail.x + 12, l.detail.y + 62, 1, FG,
+		d9->text(b, l.detail.x + 12, l.detail.y + at[2], 1, FG,
 			it.text);
 		if(it.slot == "weapon")
-			d9->text(b, l.detail.x + 12, l.detail.y + 82, 1, DIM,
+			d9->text(b, l.detail.x + 12, l.detail.y + at[3], 1, DIM,
 				"WEAPON   POWER " + string it.power +
 				"   SCALE " + string it.scale);
 		else if(it.slot != "")
-			d9->text(b, l.detail.x + 12, l.detail.y + 82, 1, DIM,
+			d9->text(b, l.detail.x + 12, l.detail.y + at[3], 1, DIM,
 				worth(it));
 		if(it.requires != nil){
 			need := "NEEDS";
@@ -1600,7 +1673,7 @@ drawTown(b: ref d9->Batch, l: ref TownLayout, items: array of ref Rules->Item,
 				(qs, qn) := hd ql;
 				need += "  " + qs + " " + string qn;
 			}
-			d9->text(b, l.detail.x + 12, l.detail.y + 98, 1, GOLD, need);
+			d9->text(b, l.detail.x + 12, l.detail.y + at[4], 1, GOLD, need);
 		}
 	}
 	# The list in use is the lit button; the other switches lists.

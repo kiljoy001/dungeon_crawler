@@ -915,6 +915,14 @@ init(nil: ref Draw->Context, nil: list of string)
 		t.assert(carried > could/6 && carried < could/2, "a camp carries some of the gear it may");
 		cd := game->instock(gs2, "camp", best);
 		t.assert(cd >= 1 && cd <= 2, "a deep shelf holds one or two of its best");
+		# The same shelf from the door as from inside.
+		back := gs2.returnwalk;
+		street := gs2.walk;
+		gs2.walk = back;
+		gs2.returnwalk = nil;
+		t.asserteq(game->instock(gs2, "camp", best), cd, "a camp's shelf is its floor's, from the door too");
+		gs2.walk = street;
+		gs2.returnwalk = back;
 		deepf.id = "deep-other";
 		game->buyfrom(gs2, "camp", best);
 		deepf.id = "deep-test";
