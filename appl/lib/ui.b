@@ -667,7 +667,49 @@ isopened(w: ref Explore->Walk, idx: int): int
 	return 0;
 }
 
+folkname: string;
+folkx, folky: int;
+
+nearby(name: string, x, y: int)
+{
+	folkname = "";
+	for(i := 0; i < len name; i++){
+		c := name[i];
+		if(c >= 'a' && c <= 'z')
+			c += 'A' - 'a';
+		folkname[i] = c;
+	}
+	folkx = x;
+	folky = y;
+}
+
+talkInfo(): (string, string, string)
+{
+	return ("TALK", folkname + " - CLICK TALK OR PRESS E", folkname);
+}
+
 contextInfo(w: ref Explore->Walk): (string, string, string)
+{
+	# Someone the party faces comes before anything else there; someone
+	# beside it, after all that is ahead.
+	if(w != nil && folkname != ""){
+		(ax, ay) := (w.x, w.y);
+		case w.facing {
+		Explore->NORTH => ay--;
+		Explore->EAST =>  ax++;
+		Explore->SOUTH => ay++;
+		Explore->WEST =>  ax--;
+		}
+		if(ax == folkx && ay == folky)
+			return talkInfo();
+	}
+	(verb, banner, sub) := placeInfo(w);
+	if(verb == "" && banner == "" && sub == "" && folkname != "")
+		return talkInfo();
+	return (verb, banner, sub);
+}
+
+placeInfo(w: ref Explore->Walk): (string, string, string)
 {
 	if(w == nil || w.f == nil || w.rows == nil)
 		return ("", "", "");
@@ -922,7 +964,10 @@ drawExploreStatus(b: ref d9->Batch, l: ref Layout, w: ref Explore->Walk,
 		d9->text(b, ax + 8, ay + 7, 1, DIM, "ACTION");
 		if(verb != ""){
 			d9->text(b, ax + 8, ay + 21, 1, GOLD, sub);
-			d9->text(b, ax + 8, ay + 35, 1, ACCENT, "CLICK " + verb + " / W");
+			key := " / W";
+			if(verb == "TALK")
+				key = " / E";
+			d9->text(b, ax + 8, ay + 35, 1, ACCENT, "CLICK " + verb + key);
 		}else if(sub != ""){
 			d9->text(b, ax + 8, ay + 21, 1, GOLD, sub);
 			d9->text(b, ax + 8, ay + 35, 1, DIM, "TURN A / D");
@@ -1191,6 +1236,8 @@ exploreTap(l: ref Layout, w: ref Explore->Walk, ev: ref Input->Event): ref Actio
 	# when facing one, or inspects otherwise.
 	if(inrect(centerRect(l), ev.x, ev.y)){
 		(verb, nil, nil) := contextInfo(w);
+		if(verb == "TALK")
+			return action(A_INSPECT);
 		if(verb != "")
 			return action(A_FORWARD);
 		return action(A_INSPECT);
@@ -1198,6 +1245,8 @@ exploreTap(l: ref Layout, w: ref Explore->Walk, ev: ref Input->Event): ref Actio
 	# Viewport bottom-center callout pill: clicking it triggers the action.
 	if(inrect(calloutRect(l), ev.x, ev.y)){
 		(verb, nil, nil) := contextInfo(w);
+		if(verb == "TALK")
+			return action(A_INSPECT);
 		if(verb != "")
 			return action(A_FORWARD);
 	}

@@ -709,35 +709,64 @@ rumortold(g: ref Game->State, npcid, topic: string): int
 # on their spot or a step beside it.
 TALKREACH: con 1;
 
+# Whose place in the town's streets is within a word of the party, the
+# one it faces before the others: the guards at the gate, the merchant by
+# the shop, the keeper in the square, the villager by the inn, where
+# game->townplaces puts them and the 3D town stands them.
+nearspot(g: ref Game->State): (string, int, int)
+{
+	best := "";
+	bx := by := -1;
+	bestd := 2 * TALKREACH + 1;
+	(fx, fy) := exploremod->deltas(g.walk.facing);
+	for(pl := game->townplaces(g.run.seed); pl != nil; pl = tl pl){
+		p := hd pl;
+		if(len p.name <= 4 || p.name[0:4] != "npc ")
+			continue;
+		dx := p.x - g.walk.x;
+		dy := p.y - g.walk.y;
+		d := dx;
+		if(d < 0)
+			d = -d;
+		if(dy < 0)
+			d -= dy;
+		else
+			d += dy;
+		d *= 2;
+		if(dx == fx && dy == fy)
+			d--;
+		if(d < bestd){
+			bestd = d;
+			(best, bx, by) = (p.name[4:], p.x, p.y);
+		}
+	}
+	return (best, bx, by);
+}
+
+# Tell the prompts who is near enough to talk to.
+seefolk(g: ref Game->State)
+{
+	if(uimod == nil)
+		return;
+	if(g != nil && g.walk != nil && g.walk.f.id == "town" && cat != nil){
+		(where, x, y) := nearspot(g);
+		if(where != ""){
+			npc := data->npcfor(cat, where);
+			if(npc != nil){
+				uimod->nearby(npc.name, x, y);
+				return;
+			}
+		}
+	}
+	uimod->nearby("", -1, -1);
+}
+
 picknpc(g: ref Game->State): ref Data->NPC
 {
 	if(g == nil || g.walk == nil || cat == nil)
 		return nil;
 	if(g.walk.f.id == "town"){
-		# Talk speaks to the real town NPC standing nearest
-		# you, where the town's streets put them (game->townplaces):
-		# the guards at the gate, the merchant by the shop, the
-		# keeper in the square, the villager by the inn.  The 3D
-		# town stands them in the same places.
-		spots: list of (string, int, int);
-		for(pl := game->townplaces(g.run.seed); pl != nil; pl = tl pl){
-			p := hd pl;
-			if(len p.name > 4 && p.name[0:4] == "npc ")
-				spots = (p.name[4:], p.x, p.y) :: spots;
-		}
-		best := "";
-		bestd := TALKREACH + 1;
-		for(; spots != nil; spots = tl spots){
-			(where, sx, sy) := hd spots;
-			dx := g.walk.x - sx;
-			if(dx < 0) dx = -dx;
-			dy := g.walk.y - sy;
-			if(dy < 0) dy = -dy;
-			if(dx + dy < bestd){
-				bestd = dx + dy;
-				best = where;
-			}
-		}
+		(best, nil, nil) := nearspot(g);
 		if(len best > 0)
 			return data->npcfor(cat, best);
 		# No one stands near enough to hear the party.
@@ -1161,6 +1190,15 @@ inspectat(g: ref Game->State)
 		if(ast != nil && ast.kind == Explore->DEEPPORTAL){
 			askconfirm("The portal shows a deeper dark.  " +
 				"Drop two floors?", CA_DEEPDROP);
+			return;
+		}
+	}
+	# Someone the prompt offers a talk with, even from a shop's step.
+	seefolk(g);
+	if(uimod != nil && g.walk.f.id == "town"){
+		(verb, nil, nil) := uimod->contextInfo(g.walk);
+		if(verb == "TALK"){
+			startrumor(g);
 			return;
 		}
 	}
@@ -2404,13 +2442,6 @@ handlestep(g: ref Game->State, step: ref Explore->Step)
 		else if(pc == 'P')
 			lastnotice = "VORTEX - INSPECT TO DROP";
 	}
-	if(step.kind == Explore->MOVED && g.walk.f.id == "town"){
-		near := picknpc(g);
-		if(near != nil)
-			lastnotice = "E / LOOK TO TALK TO " + near.name;
-		else if(len lastnotice > 14 && lastnotice[0:14] == "E / LOOK TO TA")
-			lastnotice = "";
-	}
 	if(step.kind == Explore->ENCOUNTER && g.walk.f.id == "town"){
 		# The town rolls no meetings; talk waits on the party.
 		;
@@ -2596,7 +2627,7 @@ handlestep(g: ref Game->State, step: ref Explore->Step)
 			who := "SOMEONE";
 			if(near != nil)
 				who = near.name;
-			lastnotice = who + " IS IN THE WAY - E / LOOK TO TALK";
+			lastnotice = who + " IS IN THE WAY";
 		}else
 			lastnotice = "BLOCKED";
 	}else if(step.kind == Explore->QUEST){
@@ -2677,6 +2708,7 @@ tap(g: ref Game->State, ev: ref Input->Event, w, h: int)
 	}
 	if(mode == EXPLORE){
 		l := uimod->exploreLayout(w, h, g.walk.f.width, g.walk.f.height);
+		seefolk(g);
 		a := uimod->exploreTap(l, g.walk, ev);
 		if(a == nil)
 			return;
@@ -4739,6 +4771,7 @@ redrawmap(fd: ref Sys->FD, b: ref Draw9->Batch, g: ref Game->State, w, h: int)
 		return;
 	draw9->reset(b);
 	l := uimod->exploreLayout(w, h, g.walk.f.width, g.walk.f.height);
+	seefolk(g);
 	uimod->drawExploreMap(b, l, g.walk);
 	uimod->drawExploreStatus(b, l, g.walk, lastnotice, use3d);
 	by := draw9->bytes(b);
@@ -4760,6 +4793,7 @@ redraw(fd: ref Sys->FD, b: ref Draw9->Batch, g: ref Game->State, w, h: int)
 		writebattlescene(g);
 	else if(use3d && mode == TOWN)
 		writeroomscene();
+	seefolk(g);
 	stripdrawn = stripof(g);
 	if(b == nil || b.w != w || b.h != h)
 		b = draw9->new(w, h);

@@ -75,6 +75,9 @@ Ui: module
 	# Hit-test only; the caller applies the action (Game owns movement).
 	exploreTap:	fn(l: ref Layout, w: ref Explore->Walk,
 			ev: ref Input->Event): ref Action;
+	# Who stands within a word of the party, and where: "" for no one.
+	# contextInfo offers the talk.
+	nearby:	fn(name: string, x, y: int);
 	# The context verb, banner and hint for the party's cell.
 	contextInfo:	fn(w: ref Explore->Walk): (string, string, string);
 	guide:	fn(w: ref Explore->Walk): (string, string);

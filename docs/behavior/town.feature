@@ -80,6 +80,16 @@ Feature: Town talk has a purpose
     # proves: dungeon_crawler/t/game_test.b :: stepping on the inn rests
     # proves: dungeon_crawler/t/game_test.b :: town x kept
 
+  Scenario: It is plain who in town can be talked to
+    Given one of the town's people a few steps down an open street
+    Then a speech mark hangs over their head, and none is seen through a house
+    When the party is a step from them
+    Then the middle button says TALK and a banner gives their name
+    # proves: dungeon_crawler/t/ui_test.b :: someone ahead can be talked to, and the button says so
+    # proves: dungeon_crawler/t/ui_test.b :: the banner says who and how
+    # proves: dungeon_crawler/t/ui_test.b :: a tap on TALK talks, and does not walk into them
+    # proves: Online_Resume/scripts/test_webgpu_modules.mjs :: town: those who can be talked to have a speech mark, in plain sight only
+
   Scenario: Talk in town is the party's to start, with whoever stands within a step
     Given a run's town and the places its streets give its people
     When the party walks the streets, even up to one of them
