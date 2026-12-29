@@ -3732,13 +3732,22 @@ shapecode(id, s: string, targeted: int): int
 	c := 'r';
 	case id {
 	"grout-rat" =>		c = 'r';
-	"briar-hound" or "bone-stalker" or "rust-tender" =>	c = 'h';
-	"glowmoth" or "cinder-wisp" or "lens-wisp" =>		c = 'm';
+	"briar-hound" or "bone-stalker" =>	c = 'h';
+	"glowmoth" or "cinder-wisp" =>		c = 'm';
 	"carrion-crow" or "ash-drake" =>	c = 'c';
 	"cistern-eel" or "mire-leech" =>	c = 'e';
-	"hollow-pilgrim" or "drowned-cantor" or "pale-attendant" =>	c = 'p';
+	"hollow-pilgrim" or "drowned-cantor" =>	c = 'p';
 	"vault-sentinel" or "iron-reaver" =>	c = 's';
-	"ash-warden" or "custodian" =>		c = 'w';
+	"ash-warden" =>		c = 'w';
+	"pen-whelp" =>		c = 'k';
+	"stitched-hound" =>	c = 'd';
+	"vat-born" =>		c = 'v';
+	"graft-mother" =>	c = 'g';
+	"first-litter" =>	c = 'l';
+	"rust-tender" =>	c = 't';
+	"lens-wisp" =>		c = 'o';
+	"pale-attendant" =>	c = 'a';
+	"custodian" =>		c = 'z';
 	* =>
 		case s {
 		"flyer" =>	c = 'm';
