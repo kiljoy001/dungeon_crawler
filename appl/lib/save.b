@@ -261,6 +261,15 @@ encode(r: ref Run): string
 		put(e, "amulet", c.amulet);
 		put(e, "innate", c.innate);
 		put(e, "abilities", joinlist(m.abilities));
+		eff := "";
+		for(el := c.effects; el != nil; el = tl el){
+			x := hd el;
+			if(eff != "")
+				eff += " ";
+			eff += sys->sprint("%s:%d:%d:%d:%d:%d", x.id, x.kind, x.stat, x.delta, x.magnitude, x.turns);
+		}
+		if(eff != "")
+			put(e, "effects", eff);
 		tab.entries = appendentry(tab.entries, e);
 	}
 
@@ -375,6 +384,32 @@ requirements(s: string): list of (string, int)
 	return out;
 }
 
+# What a drink has left in someone, until the next fight or a night's sleep.
+drunk(s: string): list of ref Rules->Applied
+{
+	out: list of ref Rules->Applied;
+	(nil, toks) := sys->tokenize(s, " ");
+	for(; toks != nil; toks = tl toks){
+		(n, f) := sys->tokenize(hd toks, ":");
+		if(n != 6)
+			continue;
+		v := array[5] of int;
+		id := hd f;
+		f = tl f;
+		for(i := 0; i < 5; i++){
+			v[i] = atoi(hd f);
+			f = tl f;
+		}
+		if(v[4] <= 0 || v[4] > 20)
+			continue;
+		out = ref Rules->Applied(id, v[0], v[1], v[2], v[3], v[4]) :: out;
+	}
+	back: list of ref Rules->Applied;
+	for(; out != nil; out = tl out)
+		back = hd out :: back;
+	return back;
+}
+
 decodechar(e: ref Vtab->Entry): (ref Member, string)
 {
 	stats := Rules->Stats(atoi(vtab->get(e, "physical")),
@@ -403,7 +438,7 @@ decodechar(e: ref Vtab->Entry): (ref Member, string)
 	c.gloves = vtab->get(e, "gloves");
 	c.ring = vtab->get(e, "ring");
 	c.amulet = vtab->get(e, "amulet");
-	c.effects = nil;
+	c.effects = drunk(vtab->get(e, "effects"));
 	c.guarding = 0;
 	rulesmod->clampcurrent(c);
 	return (ref Member(c, splitlist(vtab->get(e, "abilities"))), nil);

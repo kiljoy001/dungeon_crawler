@@ -399,7 +399,7 @@ doorkind(c: int): int
 	case c {
 	'H' =>	return TOWN;
 	'X' =>	return EXIT;
-	'S' or 'W' or 'A' =>	return SHOP;
+	'S' or 'W' or 'A' or 'I' =>	return SHOP;
 	'R' =>	return REST;
 	'G' =>	return GATE;
 	'Y' =>	return LOST;	# a sealed door to a lost place
@@ -545,7 +545,7 @@ move(w: ref Walk, dx, dy: int, roll: int): ref Step
 		(hid, nil) := hd w.f.encounters;
 		return step(FIXED, index, 1, "hunt", hid);
 	}
-	if((cell == 'g' || cell == 'v') && !opened(w, index)){
+	if((cell == 'g' || cell == 'v' || cell == 'b') && !opened(w, index)){
 		w.state.opened = index :: w.state.opened;
 		return step(QUEST, index, 1, "", "");
 	}

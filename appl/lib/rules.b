@@ -1,5 +1,8 @@
 implement Rules;
 
+include "sys.m";
+	sys: Sys;
+
 include "rules.m";
 
 MOD:	con big 4294967296;
@@ -729,4 +732,21 @@ spendpoint(c: ref Character, stat: int): int
 	c.psycho += charmaxpsycho(c) - oldpp;
 	clampcurrent(c);
 	return 1;
+}
+
+pour(itemuse: string): (int, int, list of string)
+{
+	if(sys == nil)
+		sys = load Sys Sys->PATH;
+	if(len itemuse <= 6 || itemuse[0:6] != "drink:")
+		return (0, 0, nil);
+	(n, l) := sys->tokenize(itemuse[6:], ":");
+	if(n < 2)
+		return (0, 0, nil);
+	mp := int hd l;
+	pp := int hd tl l;
+	effects: list of string;
+	if(n > 2)
+		(nil, effects) = sys->tokenize(hd tl tl l, ",");
+	return (mp, pp, effects);
 }

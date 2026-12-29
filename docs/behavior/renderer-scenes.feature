@@ -284,3 +284,24 @@ Feature: The renderer shows the right place, from the right seat
     # proves: Online_Resume/scripts/test_webgpu_modules.mjs :: attacks: a hero's limbs keep their length and the blow goes forward as it lands
     # proves: Online_Resume/scripts/test_webgpu_modules.mjs :: attacks: who steps out to strike goes whole, and the blow waits for the swing
     # proves: Online_Resume/scripts/test_webgpu_modules.mjs :: attacks: a hero holds what they have equipped
+
+  Scenario: From one table to the next the picture sweeps over
+    Given the party at the public house's bar
+    When it sits down with a regular
+    Then the regular's picture is drawn over the last from left to right, a column at a time
+    And coming in from the street does not sweep
+    # proves: Online_Resume/scripts/test_webgpu_modules.mjs :: rooms: from one table to the next the picture sweeps over from the left
+
+  Scenario: The town's houses stand in their quarter's style, under true roofs
+    Given a town whose places name its quarters' styles
+    When it is drawn
+    Then each house has its quarter's walls and front
+    And its roof slopes, covers the house whatever its shape, and hangs over it no further than its eaves
+    # proves: Online_Resume/scripts/test_webgpu_modules.mjs :: town: each quarter is built in its own style, under roofs that fit its houses
+
+  Scenario: The town is built of modelled fronts
+    Given a town whose quarters have their styles
+    When it is drawn once the town's models are in
+    Then its houses, its wall and the shops, inn and public house have modelled fronts, each shop its own
+    And the town stays inside what the renderer can hold, whichever style it is in
+    # proves: Online_Resume/scripts/test_webgpu_modules.mjs :: town: every front and shop front is in the kit, and a town built of it stays inside the budget

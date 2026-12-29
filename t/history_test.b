@@ -72,6 +72,7 @@ init(nil: ref Draw->Context, nil: list of string)
 		r := hd l2;
 		t.assert(r != nil && len r.name > 0, "relic named");
 		t.assert(r != nil && len r.place > 0, "relic has a place");
+		t.assert(r != nil && (len r.place < 4 || (r.place[0:4] != "Thre" && r.place != "The Smithy" && r.place != "The Relief Stall" && r.place != "A Camp Trader")), "and it is not a shop");
 	}
 	for(l3 := ch.events; l3 != nil; l3 = tl l3)
 		t.assert(len (hd l3) > 0, "event text");
@@ -182,7 +183,7 @@ init(nil: ref Draw->Context, nil: list of string)
 	found := 0;
 	for(l4 := ch.relics; l4 != nil; l4 = tl l4){
 		r := hd l4;
-		if(findsub(text1, r.name) >= 0 && findsub(text1, r.place) >= 0)
+		if(findsub(text1, r.name) >= 0 && findsub(text1, hist->midplace(r.place)) >= 0)
 			found = 1;
 	}
 	t.assert(found, "lead names a relic and its place");

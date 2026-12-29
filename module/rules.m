@@ -147,6 +147,10 @@ Rules: module
 	giveamount:	fn(c, target: ref Character, e: ref Effect): int;
 	# How much of a fallen hero's health an item's use brings back, in a
 	# hundred ("revive" is 25, "revive:60" is 60), or 0 if it raises no one.
+	# What a drink gives back and does to the drinker ("drink:8:4:heavy,
+	# fuddled"): magic, psycho and the effects' ids.  (0, 0, nil) for a
+	# thing that is not a drink.
+	pour:	fn(itemuse: string): (int, int, list of string);
 	raising:	fn(itemuse: string): int;
 	unfit:	fn(c: ref Character, it: ref Item): string;
 	rawdamage:	fn(actor: ref Character, target: ref Character, a: ref Ability): int;

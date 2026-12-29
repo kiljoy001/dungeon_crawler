@@ -141,12 +141,45 @@ pickfloor(cat: ref Data->Catalog, rng: ref Rng->State): ref Data->Floor
 	if(n == 0)
 		return nil;
 	k := rngmod->range(rng, n);
-	for(l2 := cat.floors; l2 != nil; l2 = tl l2){
-		if(k == 0)
-			return hd l2;
-		k--;
+	f := nthfloor(cat, k, 0);
+	# No seal was ever set in a shop: a floor of the vault, by the same draw.
+	if(f != nil && f.depth < 1){
+		n = 0;
+		for(l = cat.floors; l != nil; l = tl l)
+			if((hd l).depth > 0)
+				n++;
+		if(n > 0)
+			f = nthfloor(cat, k % n, 1);
+	}
+	return f;
+}
+
+nthfloor(cat: ref Data->Catalog, k, deep: int): ref Data->Floor
+{
+	for(l := cat.floors; l != nil; l = tl l){
+		if(deep && (hd l).depth < 1)
+			continue;
+		if(k-- == 0)
+			return hd l;
 	}
 	return nil;
+}
+
+# "Aldelus's White staff", but "the Iron elbow".
+called(name: string): string
+{
+	for(i := 0; i + 3 <= len name; i++)
+		if(name[i:i + 3] == "'s ")
+			return name;
+	return "the " + name;
+}
+
+# A floor's name as it is said in the middle of a sentence.
+midplace(s: string): string
+{
+	if(len s > 4 && s[0:4] == "The ")
+		return "the " + s[4:];
+	return s;
 }
 
 pickenemyname(cat: ref Data->Catalog, rng: ref Rng->State): string
@@ -793,7 +826,7 @@ generate(cat: ref Data->Catalog, seed: big): ref Chronicle
 	eyear -= 20 + rngmod->range(rng, 40);
 	if(relics != nil){
 		r := hd relics;
-		events = (string eyear + ": the " + r.name + " lies in the " +
+		events = (string eyear + ": " + called(r.name) + " lies in the " +
 			"seal in " + r.place + ", and no party has brought " +
 			"it home.") :: events;
 	}
@@ -864,20 +897,20 @@ lead(ch: ref Chronicle, rng: ref Rng->State): (string, string)
 	text: string;
 	case rngmod->range(rng, 4) {
 	0 =>
-		text = "They say the " + r.name + " sleeps in " + r.place +
+		text = "They say " + called(r.name) + " sleeps in " + midplace(r.place) +
 			".  No one here can say where on that floor it lies.";
 	1 =>
-		text = "The " + r.name + " was set in a seal in " +
-			r.place + " before my time.  Bring it home and " +
+		text = capital(called(r.name)) + " was set in a seal in " +
+			midplace(r.place) + " before my time.  Bring it home and " +
 			ch.town + " will remember your names.";
 	2 =>
-		text = "Every seal in " + r.place + " had a keeper, " +
-			"and every keeper a tool.  The " + r.name +
+		text = "Every seal in " + midplace(r.place) + " had a keeper, " +
+			"and every keeper a tool.  " + capital(called(r.name)) +
 			" is one of them, and it is still down there.";
 	* =>
-		text = "Ask the old maps about " + r.place +
+		text = "Ask the old maps about " + midplace(r.place) +
 			".  They go quiet in one spot, and that spot " +
-			"is where the " + r.name + " waits.";
+			"is where " + called(r.name) + " waits.";
 	}
 	return ("relic:" + r.name, text);
 }
@@ -977,6 +1010,53 @@ problemslug(ch: ref Chronicle): string
 		if(problems[i] == ch.problem)
 			return problemslugs[i];
 	return "";
+}
+
+# What each age taught the town to build of, by the burden it sealed.
+quarterstyles := array[] of { "timber", "cob", "plank", "brick", "iron", "lamp" };
+quarterwords := array[] of {
+	"Look at the old timber quarter: pegs, all of it, and not one nail.  After {burden}, nobody would have iron in the house.  {keeper} bound it in the year {year}, and still nobody will.",
+	"The cob houses are round at the corners, you'll have noticed.  {burden} nested in corners.  {keeper} saw it sealed in {year}, and the builders took no chances.",
+	"The plank houses are tarred, like boats, and there are boats under some of them.  {burden} brought the water up.  {keeper} sent it down again in {year}.  They kept the tar.",
+	"The quarter with the red brick burned down first.  {burden} saw to that.  {keeper} sealed it in {year}, and the by-law about brick is from the same week.",
+	"Those iron-plated houses were made from {burden}'s own hide, cut up when {keeper} sealed it in {year}.  They hum a little when it thunders.  The rent is low.",
+	"Why so many windows on that side of town?  {burden} came for whoever sat in the dark.  {keeper} sealed it in {year}, but they still burn a lamp in every one.",
+};
+
+quarter(ch: ref Chronicle, n: int): (string, string)
+{
+	if(ch == nil || n < 0 || n >= QUARTERS)
+		return ("", "");
+	if(n == QUARTERS - 1)
+		return ("stone", "The stone round the square is the " + ch.faction +
+			"'s.  It is there to look as if it had always been there.  I have the invoices.");
+	# the first age is the elves', who built nothing up here
+	l := ch.sealers;
+	for(n++; l != nil && n > 0; n--)
+		l = tl l;
+	if(l == nil)
+		return ("", "");
+	s := hd l;
+	for(i := 0; i < len burdens; i++)
+		if(burdens[i] == s.burden){
+			year := 0;
+			for(gl := s.gospels; gl != nil; gl = tl gl)
+				year = (hd gl).year;
+			b := s.burden;
+			if(quarterwords[i][0:8] == "{burden}" || strin(quarterwords[i], ".  {burden}") || strin(quarterwords[i], "?  {burden}"))
+				b[0] = 'T';
+			return (quarterstyles[i], fill(quarterwords[i], array[] of {
+				("{burden}", b), ("{keeper}", s.name), ("{year}", string year) }));
+		}
+	return ("", "");
+}
+
+strin(s, t: string): int
+{
+	for(i := 0; i + len t <= len s; i++)
+		if(s[i:i + len t] == t)
+			return 1;
+	return 0;
 }
 
 beastfirst := array[] of { "Old", "Mother", "Blind", "Long", "Hollow", "Patient", "Grey", "Sour", "Widow", "Quiet" };
@@ -1337,4 +1417,11 @@ slug(s: string): string
 		out[len out] = c;
 	}
 	return out;
+}
+
+capital(s: string): string
+{
+	if(s != "" && s[0] >= 'a' && s[0] <= 'z')
+		s[0] += 'A' - 'a';
+	return s;
 }

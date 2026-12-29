@@ -737,6 +737,7 @@ placeInfo(w: ref Explore->Walk): (string, string, string)
 		if(aheadwall){
 			case cur {
 			'S' => return ("SHOP", "SHOP DOOR - CLICK SHOP OR PRESS W", "ENTER SHOP");
+			'I' => return ("PUB", "THE LOW LANTERN - CLICK PUB OR PRESS W", "ENTER PUB");
 			'R' => return ("INN", "INN DOOR - CLICK INN OR PRESS W", "ENTER INN");
 			'G' => return ("GATE", "TOWN GATE - CLICK GATE OR PRESS W", "EXIT GATE");
 			'H' => return ("TOWN", "TOWN GATE - CLICK TOWN OR PRESS W", "ENTER TOWN");
@@ -745,6 +746,7 @@ placeInfo(w: ref Explore->Walk): (string, string, string)
 		}else{
 			case cur {
 			'S' => return ("", "AT SHOP - TURN TO FACE DOOR", "FACE SHOP");
+			'I' => return ("", "AT THE LOW LANTERN - TURN TO FACE DOOR", "FACE PUB");
 			'R' => return ("", "AT INN - TURN TO FACE DOOR", "FACE INN");
 			'G' => return ("", "AT GATE - TURN TO FACE GATE", "FACE GATE");
 			'H' => return ("", "AT TOWN - TURN TO FACE GATE", "FACE TOWN");

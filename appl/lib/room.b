@@ -49,7 +49,7 @@ cellat(rows: array of string, x, y: int): int
 isopen(c: int): int
 {
 	case c {
-	'.' or '+' or 'E' or 'H' or 'X' or 'C' or 'T' or '!' or '>' or 'B' or 'S' or 'R' or 'G' or '=' or 'J' or 'M' or 'Q' or 'Z' or 'h' or 'g' or 'v' or ',' or '1' to '4' =>
+	'.' or '+' or 'E' or 'H' or 'X' or 'C' or 'T' or '!' or '>' or 'B' or 'S' or 'R' or 'G' or '=' or 'J' or 'M' or 'Q' or 'Z' or 'h' or 'g' or 'v' or 'b' or 'I' or ',' or '1' to '4' =>
 		return 1;
 	}
 	return 0;

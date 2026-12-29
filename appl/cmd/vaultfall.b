@@ -12,6 +12,8 @@ include "rumor.m";
 
 include "history.m";
 include "spice.m";
+include "pub.m";
+	pubmod: Pub;
 
 spice: Spice;
 rngmod: Rng;
@@ -70,6 +72,7 @@ Vaultfall: module {
 	turnsTest: fn(g: ref Game->State, w, h: int): string;
 	shownTest: fn(g: ref Game->State, w, h: int): string;
 	innTest: fn(g: ref Game->State): int;
+	pubTest: fn(g: ref Game->State, dir: string): string;
 	ambushTest: fn(g: ref Game->State): string;
 	wipedTest: fn(g: ref Game->State, dir: string, w, h: int): int;
 };
@@ -260,6 +263,7 @@ init(nil: ref Draw->Context, args: list of string)
 	screenmod = load Screen Screen->PATH;
 	icons = load Icons Icons->PATH;
 	keepers = load Keepers Keepers->PATH;
+	pubmod = load Pub Pub->PATH;
 	rumor = load Rumor Rumor->PATH;
 	history = load History History->PATH;
 	spice = load Spice Spice->PATH;
@@ -865,9 +869,9 @@ npcpurpose(g: ref Game->State, npc: ref Data->NPC): (string, string, int)
 				if(it != nil)
 					reward += it.price / 2;
 				g.run.gold += reward;
-				return ("You brought back the " + r.name +
+				return ("You brought back " + history->called(r.name) +
 					".  It was " + r.sealer +
-					"'s, lost in " + r.place +
+					"'s, lost in " + history->midplace(r.place) +
 					".  Take this reward, and our thanks.",
 					"turnin:" + r.name, 1);
 			}
@@ -882,8 +886,8 @@ npcpurpose(g: ref Game->State, npc: ref Data->NPC): (string, string, int)
 			if(len rr.itemid > 0 &&
 				!marked(g, "relic", rr.name) &&
 				!rumortold(g, npc.id, "relic:" + rr.name))
-				return ("The " + rr.name + " sleeps in " +
-					rr.place + ".  Bring it back to me " +
+				return ("Down there still: " + history->called(rr.name) + ", in " +
+					history->midplace(rr.place) + ".  Bring it back to me " +
 					"and I will pay 40 gold and half " +
 					"its price.", "relic:" + rr.name, 1);
 		}
@@ -1226,7 +1230,7 @@ inspectat(g: ref Game->State)
 		startrumor(g);
 	}else if(y >= 0 && y < len g.walk.rows && x >= 0 &&
 		x < len g.walk.rows[y] &&
-		(g.walk.rows[y][x] == 'S' || g.walk.rows[y][x] == 'W' ||
+		(g.walk.rows[y][x] == 'S' || g.walk.rows[y][x] == 'W' || g.walk.rows[y][x] == 'I' ||
 		 (g.walk.rows[y][x] == 'A' && g.walk.f.id == "town"))){
 		# A shop door (town or dungeon stall): walk into the
 		# room; at the counter inside, open its shelf.
@@ -1703,6 +1707,8 @@ uiTest(w, h: int): int
 		icons = load Icons Icons->PATH;
 	if(keepers == nil)
 		keepers = load Keepers Keepers->PATH;
+	if(pubmod == nil)
+		pubmod = load Pub Pub->PATH;
 	if(uimod == nil || screenmod == nil)
 		return 0;
 	if(uimod->exploreLayout(w, h, 11, 7) == nil)
@@ -2639,6 +2645,22 @@ handlestep(g: ref Game->State, step: ref Explore->Step)
 				say(q.name + " is here, thin and blinking at your light.  You point out the way back, and stay until the footsteps fade upward.  The town board will want to know.");
 			lastnotice = "FOUND: " + q.name;
 			playsfx("chest", g.walk);
+		}else{
+			(truth, it) := game->cachefound(g, step.index);
+			if(truth == 1){
+				got := "a purse";
+				if(it != nil)
+					got = it.name;
+				say("Bones, a dead lamp, and a pack nobody came back for.  The tale was true.  You put stones over them, and take " +
+					got + " and " + string (10 * g.walk.f.depth) + " gold.");
+				lastnotice = "FOUND: " + got;
+				playsfx("chest", g.walk);
+				mapdirty = 1;
+			}else if(truth == 0){
+				say("An empty crate, with a playing card pinned to it: the two of cups.  There was never anything here.  Somebody at the Low Lantern is laughing.");
+				lastnotice = "NOTHING HERE BUT A CARD";
+				mapdirty = 1;
+			}
 		}
 	}else if(step.kind == Explore->SPIN){
 		lastnotice = "THE FLOOR TURNS UNDER YOU";
@@ -3392,6 +3414,7 @@ tradename(trade: string): string
 	"relief" =>	return "The Relief Stall - cures & charms";
 	"camp" =>	return "Camp Trader - cures and gear for the road down";
 	"inn" =>	return "";
+	"pub" =>	return "Good for the spirit.  Less so for the feet.";
 	* =>		return "Threshold Goods - rings, amulets and oddments";
 	}
 }
@@ -3409,6 +3432,7 @@ shopdoor(g: ref Game->State)
 	}
 	trade := "goods";
 	case g.walk.rows[g.walk.y][g.walk.x] {
+	'I' =>	trade = "pub";
 	'W' =>	trade = "smith";
 	'A' =>	trade = "relief";
 	'S' =>
@@ -3424,16 +3448,153 @@ opencounter(g: ref Game->State, trade: string)
 	townsel = 0;
 	townselling = 0;
 	townmsg = tradename(trade);
+	pubtables = 0;
+	pubwho = "";
 	keepersay(g, Keepers->GREET, "");
 	pushscreen(TOWN);
+}
+
+# ---- the public house ---------------------------------------------
+
+pubtables: int;	# the party is among the tables, not at the bar
+pubwho: string;	# the regular they sit with, or ""
+
+pubhere(g: ref Game->State): array of string
+{
+	l := pubmod->present(g.run.seed, game->restocks(g));
+	a := array[len l] of string;
+	for(i := 0; l != nil; l = tl l)
+		a[i++] = hd l;
+	return a;
+}
+
+pubseat(g: ref Game->State): int
+{
+	a := pubhere(g);
+	for(i := 0; i < len a; i++)
+		if(a[i] == pubwho)
+			return i;
+	return -1;
+}
+
+pubnames(g: ref Game->State): array of string
+{
+	a := pubhere(g);
+	for(i := 0; i < len a; i++)
+		a[i] = pubmod->name(a[i]);
+	return a;
+}
+
+# They tell it: said, logged, and kept with the run.
+pubtell(g: ref Game->State, t: ref Pub->Tale)
+{
+	keepersays = t.text;
+	logmsg(pubmod->name(pubwho) + ": " + t.text);
+	e := game->save(g, savepath);
+	if(e != nil)
+		townmsg = "save: " + e;
+}
+
+pubsit(g: ref Game->State, id: string)
+{
+	pubwho = id;
+	townmsg = "";
+	keepersays = pubmod->greet(id, g.run.party, g.run.steps);
+	t := pubmod->sit(cat, chronicle(g), g.run, id, pubmod->loaddeeds(savepath), game->restocks(g));
+	if(t != nil){
+		townmsg = "OVERHEARD AS YOU SIT DOWN";
+		pubtell(g, t);
+	}
+	playsfx("chair", g.walk);
+}
+
+pubround(g: ref Game->State)
+{
+	(t, e) := pubmod->treat(cat, chronicle(g), g.run, pubwho, pubmod->loaddeeds(savepath), game->restocks(g));
+	if(t == nil){
+		townmsg = e;
+		if(e == "")
+			keepersays = pubmod->spent(pubwho);
+		return;
+	}
+	townmsg = "";
+	pubtell(g, t);
+	playsfx("mugs", g.walk);
+}
+
+pubTap(g: ref Game->State, a: ref Screen->TownAction)
+{
+	case a.kind {
+	Screen->T_SELECT =>
+		here := pubhere(g);
+		if(a.index >= 0 && a.index < len here && here[a.index] != pubwho)
+			pubsit(g, here[a.index]);
+	Screen->T_BUY =>
+		if(pubwho != "")
+			pubround(g);
+		else
+			townmsg = "CHOOSE SOMEONE TO SIT WITH";
+	Screen->T_SELL =>
+		pubtables = 0;
+		pubwho = "";
+		townmsg = tradename("pub");
+		keepersay(g, Keepers->BUYING, "");
+		playsfx("chair", g.walk);
+	}
+}
+
+# What the party did, or what became of it, for others to tell.
+recorddeed(g: ref Game->State, res: int)
+{
+	if(g == nil || g.run == nil || g.battle == nil || g.walk == nil || g.walk.f == nil ||
+		g.walk.f.depth < 1 || len g.run.party == 0)
+		return;
+	foe := "";
+	best := -1;
+	boss := 0;
+	for(i := 0; i < len g.battle.units; i++){
+		u := g.battle.units[i];
+		if(u == nil || u.c == nil || u.side != Battle->ENEMY)
+			continue;
+		if(u.boss)
+			boss = 1;
+		if(u.maxhp + 100000 * u.boss > best){
+			best = u.maxhp + 100000 * u.boss;
+			foe = u.c.name;
+		}
+	}
+	up := 0;
+	for(i = 0; i < len g.run.party; i++)
+		if(g.run.party[i].c.hp > 0)
+			up++;
+	kind := Pub->FELL;
+	if(res == Battle->VICTORY){
+		if(!boss)
+			return;
+		kind = Pub->SLEW;
+	}else if(res == Battle->FLED){
+		if(!boss && up == len g.run.party)
+			return;	# nobody sings of a strategic withdrawal
+		kind = Pub->FLED;
+	}else
+		up = 0;
+	seed := (int g.run.playtime ^ g.run.steps * 7919 ^ g.run.trailseed) & 16r3FFFFFFF;
+	e := pubmod->adddeed(savepath, ref Pub->Deed(kind, seed + 1, g.run.party[0].c.name,
+		len g.run.party, up, g.walk.f.depth, foe, 1, game->restocks(g)));
+	if(e != nil)
+		logmsg("deeds: " + e);
 }
 
 # The counter's screen: over the room's picture when there is a view to
 # show it.  The inn has no shelf.
 counterlayout(g: ref Game->State, w, h: int): ref Screen->TownLayout
 {
-	if(towntrade == "inn"){
-		l := screenmod->roomLayout(w, h, -1);
+	if(towntrade == "inn" || (towntrade == "pub" && pubtables)){
+		l: ref Screen->TownLayout;
+		if(towntrade == "inn")
+			l = screenmod->roomLayout(w, h, -1);
+		else
+			l = screenmod->tableLayout(w, h, len pubhere(g));
 		l.room = use3d;
 		return l;
 	}
@@ -3499,9 +3660,25 @@ townTap(g: ref Game->State, x, y, w, h: int)
 	items := townlist(g);
 	n := len items;
 	l := counterlayout(g, w, h);
+	if(towntrade == "pub" && pubtables)
+		n = len pubhere(g);
 	a := screenmod->tapTown(l, n, townsel, x, y);
 	if(a == nil)
 		return;
+	if(towntrade == "pub" && a.kind != Screen->T_LEAVE){
+		if(pubtables){
+			pubTap(g, a);
+			return;
+		}
+		if(a.kind == Screen->T_SELL){
+			pubtables = 1;
+			pubwho = "";
+			townsel = 0;
+			townmsg = "";
+			keepersays = "Sit where you like.  They'll talk if you're lucky, and they'll talk if you're buying.";
+			return;
+		}
+	}
 	id := "";
 	if(townsel >= 0 && townsel < n)
 		id = items[townsel].id;
@@ -3649,6 +3826,7 @@ showresults(g: ref Game->State)
 	if(g == nil || g.battle == nil)
 		return;
 	res := battlemod->result(g.battle);
+	recorddeed(g, res);
 	resulttitle = "VICTORY";
 	if(res == Battle->DEFEAT)
 		resulttitle = "GAME OVER";
@@ -4059,6 +4237,57 @@ ambushTest(g: ref Game->State): string
 	return modename(mode);
 }
 
+# An evening at the public house, by its buttons: "" if it went as it should.
+pubTest(g: ref Game->State, dir: string): string
+{
+	savepath = dir;
+	if(game->entertown(g) != nil)
+		return "no town";
+	for(pl := game->townplaces(g.run.seed); pl != nil; pl = tl pl)
+		if((hd pl).name == "pub"){
+			g.walk.x = (hd pl).x;
+			g.walk.y = (hd pl).y;
+		}
+	mode = EXPLORE;
+	screens = nil;
+	shopdoor(g);
+	if(mode != TOWN || towntrade != "pub" || roomText()[0:13] != "kind shop-pub")
+		return "the door does not open";
+	if(len townlist(g) != 5)
+		return "the bar sells " + string len townlist(g);
+	l := counterlayout(g, 1024, 600);
+	g.run.gold = 100;
+	townTap(g, l.buy.x + 2, l.buy.y + 2, 1024, 600);
+	if(g.run.gold >= 100)
+		return "no drink bought";
+	townTap(g, l.sell.x + 2, l.sell.y + 2, 1024, 600);
+	if(!pubtables)
+		return "no tables";
+	l = counterlayout(g, 1024, 600);
+	here := pubhere(g);
+	gold := g.run.gold;
+	townTap(g, l.buy.x + 2, l.buy.y + 2, 1024, 600);
+	if(g.run.gold != gold)
+		return "a round for nobody";
+	for(i := 0; i < len here; i++){
+		townTap(g, l.rows[i].x + 2, l.rows[i].y + 2, 1024, 600);
+		want := "kind shop-pub-" + here[i];
+		if(pubwho != here[i] || roomText()[0:len want] != want || g.run.gold != gold)
+			return "not sitting with " + here[i];
+	}
+	n := len g.run.rumors;
+	townTap(g, l.buy.x + 2, l.buy.y + 2, 1024, 600);
+	if(g.run.gold >= gold || len g.run.rumors != n + 1 || keepersays != (hd g.run.rumors).text)
+		return "the round bought nothing";
+	townTap(g, l.sell.x + 2, l.sell.y + 2, 1024, 600);
+	if(pubtables || pubwho != "" || towntrade != "pub")
+		return "not back at the bar";
+	townTap(g, l.retire.x + 2, l.retire.y + 2, 1024, 600);
+	if(mode != EXPLORE)
+		return "still inside";
+	return "";
+}
+
 # CONTINUE on the title with a party that fell: how many of the run it
 # goes on with are alive.
 wipedTest(g: ref Game->State, dir: string, w, h: int): int
@@ -4458,6 +4687,8 @@ playsfx(tag: string, w: ref Explore->Walk)
 roomText(): string
 {
 	s := "kind shop-" + towntrade;
+	if(towntrade == "pub" && pubwho != "")
+		s += "-" + pubwho;
 	if(sfxseq > 0 && sfxtag != "")
 		s += ":" + sfxtag + ":" + string sfxseq;
 	return s + "\n";
@@ -4622,6 +4853,34 @@ lookTest(g: ref Game->State): string
 	return lastnotice;
 }
 
+# How each part of the town is built: "place build:brick 0 0 11 8", the
+# first that covers a house being the one it is in.
+quarterlines(g: ref Game->State, w, h: int): string
+{
+	ch := chronicle(g);
+	if(ch == nil)
+		return "";
+	sq, gate: ref Game->TownPlace;
+	for(pl := game->townplaces(g.run.seed); pl != nil; pl = tl pl)
+		case (hd pl).name {
+		"square" =>	sq = hd pl;
+		"gate" =>	gate = hd pl;
+		}
+	if(sq == nil || gate == nil)
+		return "";
+	mx := gate.x;
+	my := (sq.y + sq.y2) / 2;
+	(x, y, x2, y2) := (array[] of { 0, mx, 0, mx, sq.x - 1 }, array[] of { 0, 0, my, my, sq.y - 1 },
+		array[] of { mx, w - 1, mx, w - 1, sq.x2 + 1 }, array[] of { my, my, h - 1, h - 1, sq.y2 + 1 });
+	out := "";
+	for(n := History->QUARTERS - 1; n >= 0; n--){
+		(style, nil) := history->quarter(ch, n);
+		if(style != "")
+			out += sys->sprint("place build:%s %d %d %d %d\n", style, x[n], y[n], x2[n], y2[n]);
+	}
+	return out;
+}
+
 sceneText(g: ref Game->State, w: ref Explore->Walk): string
 {
 	kind := floorkind(w.f);
@@ -4716,6 +4975,8 @@ sceneText(g: ref Game->State, w: ref Explore->Walk): string
 					nm[i] = ':';
 			bline += sys->sprint("place %s %d %d %d %d\n", nm, p.x, p.y, p.x2, p.y2);
 		}
+	if(w.f.id == "town" && g != nil && g.run != nil)
+		bline += quarterlines(g, w.f.width, w.f.height);
 	text := "kind " + kline + "\n" + scenemap + scenedrop + bline +
 		sys->sprint("camera %d 1600 %d %d 0\n", cx, cz, yaw) +
 		sys->sprint("light %d 2400 %d 1000 700 350 1000\n", cx, cz);
@@ -4829,6 +5090,16 @@ redraw(fd: ref Sys->FD, b: ref Draw9->Batch, g: ref Game->State, w, h: int)
 		uimod->drawExploreStatus(b, l, g.walk, lastnotice, use3d);
 		if(says != nil)
 			uimod->drawMessage(b, l, hd says, tl says != nil);
+	}else if(mode == TOWN && towntrade == "pub" && pubtables){
+		who := pubwho;
+		face := "";
+		treat := "";
+		if(who != "")
+			treat = "A ROUND  " + string pubmod->round(pubmod->levelof(g.run)) + "G";
+		else
+			face = "merchant";
+		screenmod->drawTables(b, counterlayout(g, w, h), pubnames(g), pubseat(g),
+			g.run.gold, treat, townmsg, face, pubmod->name(who), keepersays);
 	}else if(mode == TOWN)
 		screenmod->drawTown(b,
 			counterlayout(g, w, h), townlist(g),
@@ -5315,7 +5586,7 @@ sceneRow(w: ref Explore->Walk, y: int): string
 			out += "-";
 		else if(c == '=' && opened)
 			out += "_";
-		else if((c == 'g' || c == 'v') && opened)
+		else if((c == 'g' || c == 'v' || c == 'b') && opened)
 			out += ".";
 		else if(c == 'h' && battlewon(w, y * w.f.width + x))
 			out += ".";

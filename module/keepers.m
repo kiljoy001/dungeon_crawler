@@ -16,6 +16,7 @@ Keepers: module
 	# What the innkeeper says when the party has rested, or cannot pay to.
 	inn:	fn(rested: int, n: int): string;
 	INNKEEPER: con "Maren of Threshold";
+	PUBLICAN: con "Corm of the Low Lantern";
 
 	# Whose portrait goes with a name in the talk window, or "".
 	faceof:	fn(name: string): string;

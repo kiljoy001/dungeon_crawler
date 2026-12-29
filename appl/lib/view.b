@@ -369,7 +369,7 @@ props(s: ref Scene, w: ref Explore->Walk, npcid: string):
 					kind = "stairs";
 			'H' =>
 				kind = "town";
-			'S' =>
+			'S' or 'I' =>
 				kind = "shop";
 			'R' =>
 				kind = "inn";
@@ -1333,7 +1333,7 @@ mapcells(b: ref Draw9->Batch, cell, mx, my: int, walk: ref Explore->Walk, x0, y0
 				colr = int 16r4CC8F0FF;
 			'^' or 'Z' =>
 				colr = int 16rD84A38FF;
-			'>' or '<' or 'T' or '!' or 'B' or 'H' or 'X' or 'C' or 'S' or 'R' or 'G' or 'A' or 'J' or 'M' or 'Q' or 'h' or 'g' or 'v' =>
+			'>' or '<' or 'T' or '!' or 'B' or 'H' or 'X' or 'C' or 'S' or 'R' or 'G' or 'A' or 'J' or 'M' or 'Q' or 'h' or 'g' or 'v' or 'b' or 'I' =>
 				colr = MAPFEAT;
 			}
 			d9->rect(b, mx + xx*cell, my + yy*cell,

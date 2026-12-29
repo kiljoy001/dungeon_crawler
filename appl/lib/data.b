@@ -753,7 +753,7 @@ checktown(t: ref Town): string
 		for(x = 0; x < len row; x++){
 			case row[x] {
 			'E' =>	e++;
-			'S' or 'W' or 'A' =>	shop++;
+			'S' or 'W' or 'A' or 'I' =>	shop++;
 			'R' =>	rest++;
 			'G' =>	gate++;
 			'#' or '.' or 'K' or 'O' =>

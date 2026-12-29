@@ -1,11 +1,18 @@
 implement Game;
 
+include "sys.m";
+	sys: Sys;
+
 include "game.m";
 
 include "loot.m";
 include "rumor.m";
 
 include "trail.m";
+
+include "history.m";
+
+include "pub.m";
 
 savemod: Save;
 datamod: Data;
@@ -17,12 +24,15 @@ flowmod: Flow;
 trailmod: Trail;
 lootmod: Loot;
 rumormod: Rumor;
+pubmod: Pub;
 
 TRAILW: con 21;
 TRAILH: con 15;
 
 inits()
 {
+	if(sys == nil)
+		sys = load Sys Sys->PATH;
 	if(savemod == nil)
 		savemod = load Save Save->PATH;
 	if(datamod == nil)
@@ -43,6 +53,8 @@ inits()
 		lootmod = load Loot Loot->PATH;
 	if(rumormod == nil)
 		rumormod = load Rumor Rumor->PATH;
+	if(pubmod == nil)
+		pubmod = load Pub Pub->PATH;
 }
 
 # Parse dynamic floor id "<biome>" or "<biome>:<subfloor>"
@@ -333,6 +345,36 @@ maketown(seed: big): (string, int, int, list of ref TownPlace)
 	if(b0x >= 0)
 		places = ref TownPlace("barn", b0x, b0y, b0x + 1, b0y + 1) :: places;
 
+	# The public house, off the square where the drinkers wake nobody.  It
+	# has dice of its own, so the towns of runs begun before it was there
+	# are otherwise as they were.
+	pr := rngmod->new(seed * big 40503 + big 71);
+	px := -1;
+	py := -1;
+	pbest := -1000;
+	for(y = 2; y < h - 1; y++)
+		for(x = 1; x < w - 1; x++){
+			if(g[y][x] != byte '.' || x == gx || y == cy || towntaken(places, x, y) ||
+				!townhouse(g, w, h, x, y) || townbarn(b0x, b0y, x, y))
+				continue;
+			near := townnear(x, y, sx0, sy0, sx1, sy1);
+			score := rngmod->range(pr, 4) - 3 * townabs(near - 2);
+			for(gl = got; gl != nil; gl = tl gl){
+				(ox, oy) := hd gl;
+				if(townabs(ox - x) + townabs(oy - y) < 3)
+					score -= 20;
+			}
+			if(score > pbest){
+				pbest = score;
+				px = x;
+				py = y;
+			}
+		}
+	if(px >= 0){
+		g[py][px] = byte 'I';
+		places = ref TownPlace("pub", px, py, px, py) :: places;
+	}
+
 	m := "";
 	for(y = 0; y < h; y++){
 		if(y > 0)
@@ -401,6 +443,12 @@ townrecess(g: array of array of byte, rng: ref Rng->State, x0, y0, x1, y1, w, h:
 			return;
 		}
 	}
+}
+
+# Whether the cell is against the tithe barn at bx, by.
+townbarn(bx, by, x, y: int): int
+{
+	return bx >= 0 && x >= bx - 1 && x <= bx + 2 && y >= by - 1 && y <= by + 2;
 }
 
 townabs(n: int): int
@@ -1929,24 +1977,7 @@ questplaces(run: ref Save->Run, f: ref Explore->Floor): list of (int, ref Save->
 			if(dist == nil)
 				return nil;
 		}
-		far := 0;
-		for(i := 0; i < len dist; i++)
-			if(dist[i] > far)
-				far = dist[i];
-		r := rngmod->new(big q.seed);
-		n := 0;
-		at := -1;
-		for(ends := 1; ends >= 0 && at < 0; ends--)
-			for(i = w; i < w * (f.height - 1); i++){
-				x := i % w;
-				y := i / w;
-				if(x < 1 || x > w - 2 || rows[y][x] != '.' || dist[i] * 2 < far ||
-					(ends && !deadend(rows, x, y)))
-					continue;
-				n++;
-				if(rngmod->range(r, n) == 0)
-					at = i;
-			}
+		at := farcell(rows, dist, w, f.height, q.seed);
 		if(at < 0)
 			continue;
 		rows[at / w][at % w] = '*';	# taken
@@ -1955,7 +1986,126 @@ questplaces(run: ref Save->Run, f: ref Explore->Floor): list of (int, ref Save->
 	return out;
 }
 
+# A plain cell in the far half of what is reached on foot, off by itself
+# where there is such a place; -1 with none.
+farcell(rows: array of string, dist: array of int, w, h, seed: int): int
+{
+	far := 0;
+	for(i := 0; i < len dist; i++)
+		if(dist[i] > far)
+			far = dist[i];
+	r := rngmod->new(big seed);
+	n := 0;
+	at := -1;
+	for(ends := 1; ends >= 0 && at < 0; ends--)
+		for(i = w; i < w * (h - 1); i++){
+			x := i % w;
+			y := i / w;
+			if(x < 1 || x > w - 2 || rows[y][x] != '.' || dist[i] * 2 < far ||
+				(ends && !deadend(rows, x, y)))
+				continue;
+			n++;
+			if(rngmod->range(r, n) == 0)
+				at = i;
+		}
+	return at;
+}
+
+# What the public house has told the party lies on a floor: "cache", the
+# depth, and the seed of the party that left it.  A true tale's truth is 1
+# until it is dug up, then the dungeon it was dug up in, whose floors keep
+# the place; a liar's is 0 and then less than nothing.
+cacheon(run: ref Save->Run, f: ref Explore->Floor, m: ref Save->Rumor): int
+{
+	(n, l) := sys->tokenize(m.topic, ":");
+	if(n != 3 || hd l != "cache" || int hd tl l != f.depth)
+		return 0;
+	if(m.truth != 0 && m.truth != 1 && m.truth != run.trailseed && m.truth != -run.trailseed)
+		return 0;
+	return int hd tl tl l;
+}
+
+# The cells of a floor's caches, by the rumour: a map with its quests put in.
+cacheplaces(run: ref Save->Run, f: ref Explore->Floor, map: string): list of (int, ref Save->Rumor)
+{
+	if(run == nil || f == nil || run.trailseed == 0 || f.id == "town" || f.outdoor || f.depth < 1)
+		return nil;
+	out: list of (int, ref Save->Rumor);
+	rows: array of string;
+	dist: array of int;
+	for(l := run.rumors; l != nil; l = tl l){
+		seed := cacheon(run, f, hd l);
+		if(seed <= 0)
+			continue;
+		if(rows == nil){
+			rows = splitmap(map);
+			for(y := 0; y < len rows && dist == nil; y++)
+				for(x := 0; x < len rows[y]; x++)
+					if(rows[y][x] == 'E'){
+						dist = walkdist(rows, f.width, f.height, x, y);
+						break;
+					}
+			if(dist == nil)
+				return nil;
+		}
+		at := farcell(rows, dist, f.width, f.height, seed);
+		if(at < 0)
+			continue;
+		rows[at / f.width][at % f.width] = '*';
+		out = (at, hd l) :: out;
+	}
+	return out;
+}
+
+cachefound(g: ref State, index: int): (int, ref Rules->Item)
+{
+	inits();
+	if(g == nil || g.run == nil || g.walk == nil)
+		return (-1, nil);
+	f := g.walk.f;
+	m := f.map;
+	for(i := 0; i < len m; i++)
+		if(m[i] == 'b')
+			m[i] = '.';
+	for(l := cacheplaces(g.run, f, m); l != nil; l = tl l){
+		(at, tale) := hd l;
+		if(at != index)
+			continue;
+		if(tale.truth == 0){
+			tale.truth = -g.run.trailseed;
+			return (0, nil);
+		}
+		if(tale.truth != 1)
+			return (-1, nil);
+		tale.truth = g.run.trailseed;
+		it := pubmod->prize(g.cat, cacheon(g.run, f, tale), f.depth);
+		if(it != nil)
+			g.run.bag = bagadd(g.run.bag, it.id, 1);
+		g.run.gold += 10 * f.depth;
+		return (1, it);
+	}
+	return (-1, nil);
+}
+
 questcells(run: ref Save->Run, f: ref Explore->Floor): ref Explore->Floor
+{
+	nf := questsonly(run, f);
+	if(nf == nil)
+		return nil;
+	cl := cacheplaces(run, nf, nf.map);
+	if(cl == nil)
+		return nf;
+	rows := splitmap(nf.map);
+	for(; cl != nil; cl = tl cl){
+		(at, nil) := hd cl;
+		rows[at / nf.width][at % nf.width] = 'b';
+	}
+	nf = ref *nf;
+	nf.map = joinmap(rows);
+	return nf;
+}
+
+questsonly(run: ref Save->Run, f: ref Explore->Floor): ref Explore->Floor
 {
 	pl := questplaces(run, f);
 	if(pl == nil)
@@ -1984,7 +2134,7 @@ questat(run: ref Save->Run, f: ref Explore->Floor, index: int): ref Save->Quest
 	bare := ref *f;
 	m := f.map;
 	for(i := 0; i < len m; i++)
-		if(m[i] == 'h' || m[i] == 'g' || m[i] == 'v')
+		if(m[i] == 'h' || m[i] == 'g' || m[i] == 'v' || m[i] == 'b')
 			m[i] = '.';
 	bare.map = m;
 	for(l := questplaces(run, bare); l != nil; l = tl l){
@@ -2485,6 +2635,15 @@ use(g: ref State, member: int, item: string): string
 			return "cannot restore a downed member";
 		n := datamod->parseint(it.use[15:], 0);
 		c.psycho = rulesmod->clamp(c.psycho + n, 0, rulesmod->charmaxpsycho(c));
+	}else if(len it.use > 6 && it.use[0:6] == "drink:"){
+		if(c.hp <= 0)
+			return "cannot pour it into a downed member";
+		(mp, pp, after) := rulesmod->pour(it.use);
+		c.magic = rulesmod->clamp(c.magic + mp, 0, rulesmod->charmaxmagic(c));
+		c.psycho = rulesmod->clamp(c.psycho + pp, 0, rulesmod->charmaxpsycho(c));
+		# It is still in them at the next fight, unless they sleep it off.
+		for(; after != nil; after = tl after)
+			rulesmod->addeffect(c, datamod->findeffect(g.cat, hd after));
 	}else if(it.use == "cleanse"){
 		if(c.hp <= 0)
 			return "cannot cleanse a downed member";
@@ -3012,7 +3171,7 @@ stocks(g: ref State, trade: string, it: ref Rules->Item): int
 	if(trade == "camp"){
 		t := itemtier(it);
 		if(it.use != "")
-			return t <= best;
+			return t <= best && shoptrade(g.cat, it.id) != "pub";
 		return it.slot != "" && t <= best && t >= best - 1 && best > 1;
 	}
 	if(shoptrade(g.cat, it.id) != trade)
@@ -3788,6 +3947,8 @@ shoptrade(cat: ref Data->Catalog, item: string): string
 	   it.slot == "helm" || it.slot == "boots" ||
 	   it.slot == "gloves")
 		return "smith";
+	if(len it.use > 6 && it.use[0:6] == "drink:")
+		return "pub";
 	if(it.use != "" || it.slot == "charm")
 		return "relief";
 	return "goods";

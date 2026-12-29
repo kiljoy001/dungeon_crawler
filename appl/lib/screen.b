@@ -315,7 +315,17 @@ drawBag(b: ref d9->Batch, l: ref BagLayout, bag: list of (string, int),
 				sub = "EQUIP SLOT: " + it.slot;
 			else if((up := rulesmod->raising(it.use)) > 0)
 				sub = "USE: raises the fallen, " + string up + "% HP";
-			else if(it.use != "")
+			else if(len it.use > 6 && it.use[0:6] == "drink:"){
+				(mp, pp, after) := rulesmod->pour(it.use);
+				sub = "A DRINK:";
+				if(mp > 0)
+					sub += " +" + string mp + " MP";
+				if(pp > 0)
+					sub += " +" + string pp + " PP";
+				for(; after != nil; after = tl after)
+					if((de := datamod->findeffect(cat, hd after)) != nil)
+						sub += "  " + de.name;
+			}else if(it.use != "")
 				sub = "USE: " + it.use;
 			d9->text(b, l.detail.x + 48, l.detail.y + 30, 1, ACCENT, sub);
 			cmp := "";
@@ -1433,6 +1443,7 @@ shopsign(trade: string): string
 	"relief" =>	return "THE RELIEF STALL";
 	"camp" =>	return "CAMP TRADER";
 	"inn" =>	return "THE INN";
+	"pub" =>	return "THE LOW LANTERN";
 	}
 	return "THRESHOLD GOODS";
 }
@@ -1682,8 +1693,59 @@ drawTown(b: ref d9->Batch, l: ref TownLayout, items: array of ref Rules->Item,
 		drawButtonHot(b, l.sell, "SELL");
 	}else{
 		drawButtonHot(b, l.buy, "BUY");
-		drawButton(b, l.sell, "SELL");
+		if(face == "pub")
+			drawButton(b, l.sell, "THE TABLES");
+		else
+			drawButton(b, l.sell, "SELL");
 	}
+	drawButton(b, l.retire, "LEAVE");
+}
+
+tableLayout(w, h, people: int): ref TownLayout
+{
+	l := roomLayout(w, h, people);
+	l.detail = rect(0, 0, 0, 0);
+	return l;
+}
+
+drawTables(b: ref d9->Batch, l: ref TownLayout, people: array of string, selected, gold: int,
+	treat, msg, face, who, words: string)
+{
+	inits();
+	if(b == nil || l == nil)
+		return;
+	d9->rect(b, 0, 0, l.w, l.h, BG);
+	if(l.room){
+		d9->op(b, 0);
+		d9->rect(b, 0, l.header.h, l.w, l.h - l.header.h, int 16r00000000);
+	}
+	drawHeader(b, l.w, l.header.h, shopsign("pub") + "  -  WHO IS IN");
+	goldtext := string gold + " GOLD";
+	d9->text(b, l.w - 16 - d9->textwidth(goldtext, 1), (l.header.h - 7)/2, 1, GOLD, goldtext);
+	if(l.room){
+		drawPanel(b, l.art);
+		d9->text(b, l.art.x + 14, l.art.y + 10, 2, GOLD, who);
+		drawwrapped(b, l.art.x + 14, l.art.y + 34, 2, FG, words,
+			l.art.w - 26, l.art.y + l.art.h - 6);
+	}else
+		drawKeeper(b, l.art, face, who, words);
+	if(msg != "")
+		d9->text(b, l.art.x + l.art.w - 12 - d9->textwidth(msg, 1),
+			l.art.y + 14, 1, DIM, msg);
+	for(i := 0; i < len l.rows && i < len people; i++){
+		r := l.rows[i];
+		if(i == selected){
+			d9->rect(b, r.x, r.y, r.w, r.h, CARD2);
+			d9->rect(b, r.x, r.y, 3, r.h, ACCENT);
+		}else
+			d9->rect(b, r.x, r.y, r.w, r.h, CARD);
+		d9->text(b, r.x + 14, r.y + (r.h - 14)/2, 2, FG, people[i]);
+	}
+	if(selected >= 0)
+		drawButtonHot(b, l.buy, treat);
+	else
+		drawButton(b, l.buy, "SIT WITH SOMEONE");
+	drawButton(b, l.sell, "THE BAR");
 	drawButton(b, l.retire, "LEAVE");
 }
 

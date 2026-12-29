@@ -67,6 +67,9 @@ Game: module
 	takequest:	fn(g: ref State, q: ref Save->Quest);
 	questhere:	fn(g: ref State): list of ref Save->Quest;
 	questfound:	fn(g: ref State, index: int): ref Save->Quest;
+	# Dig where a tale from the public house said to: (1, the prize) for
+	# a true one, (0, nil) for a lie, (-1, nil) where there is no such place.
+	cachefound:	fn(g: ref State, index: int): (int, ref Rules->Item);
 	payquests:	fn(g: ref State): list of (ref Save->Quest, string);
 	mazemap:	fn(w, h, depth, seed: int): string;
 	pensfloor:	fn(cat: ref Data->Catalog, outer: ref Explore->Floor): ref Explore->Floor;
@@ -75,6 +78,8 @@ Game: module
 	expedition:	fn(g: ref State): string;
 	returnTrail:	fn(g: ref State, complete: int): string;
 	entertown:	fn(g: ref State): string;
+	# How often the town has restocked: the days of the party's life there.
+	restocks:	fn(g: ref State): int;
 	rest:	fn(g: ref State): string;
 	recallskill:	fn(g: ref State): string;
 	# Shops' shelves: what a trade sets out when it restocks, what is

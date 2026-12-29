@@ -204,3 +204,58 @@ Feature: Town talk has a purpose
     # proves: dungeon_crawler/t/keepers_test.b :: and does not say so of one who cannot
     # proves: dungeon_crawler/t/keepers_test.b :: a keeper sees who is down
     # proves: dungeon_crawler/t/keepers_test.b :: the innkeeper knows who has paid
+
+  Scenario: The public house has its regulars, and they talk
+    Given the public house, the Low Lantern, open in every town
+    When the party goes in on any day
+    Then three or four of its five regulars are at the tables, and which of them changes with the day
+    And sitting down with one is free, and now and then a tale is overheard for nothing
+    And a round costs gold and buys a tale, two a visit at most, and is not paid for when there is nothing left to tell
+    # proves: dungeon_crawler/t/pub_test.b :: three or four regulars are in on any day
+    # proves: dungeon_crawler/t/pub_test.b :: a round is paid for only when it buys a tale, and only two a visit
+    # proves: dungeon_crawler/t/pub_test.b :: now and then one is overheard for nothing
+    # proves: dungeon_crawler/t/pub_test.b :: nothing is told twice
+    # proves: dungeon_crawler/t/pub_test.b :: no gold, no round
+    # proves: dungeon_crawler/t/app_test.b :: an evening at the public house, by its buttons
+
+  Scenario: The tales are of heroes' deeds, the player's own among them
+    Given a party that fell, won or fled, and the news of other parties of these days
+    When a regular tells a tale
+    Then it may be of a victory, a death, a flight or a hoard, each with its leader, foe, floor and prize
+    And the news of a day is the same however often it is asked
+    And the singer has heard what became of the player's own party
+    # proves: dungeon_crawler/t/pub_test.b :: every party in the news has a leader, a foe, a floor and a prize
+    # proves: dungeon_crawler/t/pub_test.b :: the news of a day is the same however often it is asked
+    # proves: dungeon_crawler/t/pub_test.b :: the singer has heard what became of the party
+
+  Scenario: A tale of treasure can be followed, and the gambler lies
+    Given two tales of what a party left on a floor, one of them the gambler's lie
+    When the party goes to the places they told of
+    Then the true one's prize is found there, once, and some gold with it
+    And the false one's place is bare
+    And the same dungeon keeps those places where they were, and the next has neither
+    # proves: dungeon_crawler/t/pub_test.b :: only the gambler lies, and not always
+    # proves: dungeon_crawler/t/pub_test.b :: the true one's prize is in the bag
+    # proves: dungeon_crawler/t/pub_test.b :: one true, one not
+    # proves: dungeon_crawler/t/pub_test.b :: the same dungeon keeps the places where they were
+
+  Scenario: A drink gives back magic and psycho, and slows the drinker
+    Given a drink from the public house in the party's bag
+    When a hero drinks it
+    Then magic and psycho come back, and the drink's own effect stays on the drinker
+    And saving and loading does not sober them, but a night's sleep does
+    And nothing is poured into the fallen
+    # proves: dungeon_crawler/t/pub_test.b :: and gives back magic and psycho
+    # proves: dungeon_crawler/t/pub_test.b :: and slows the drinker
+    # proves: dungeon_crawler/t/pub_test.b :: a saved game does not sober them up
+    # proves: dungeon_crawler/t/pub_test.b :: a night's sleep does
+    # proves: dungeon_crawler/t/pub_test.b :: nothing is poured into the fallen
+
+  Scenario: Each quarter is built as its history left it
+    Given a town and the chronicle of what happened to it
+    When the town is laid out
+    Then its square is of stone and each quarter has a style of its own, with the reason in the history
+    And another history builds another town
+    # proves: dungeon_crawler/t/pub_test.b :: every quarter of a town is built its own way, and the square of stone
+    # proves: dungeon_crawler/t/pub_test.b :: and its history says why
+    # proves: dungeon_crawler/t/pub_test.b :: another history builds another town

@@ -56,6 +56,7 @@ Cmd: module {
 	turnsTest: fn(g: ref Game->State, w, h: int): string;
 	shownTest: fn(g: ref Game->State, w, h: int): string;
 	innTest: fn(g: ref Game->State): int;
+	pubTest: fn(g: ref Game->State, dir: string): string;
 	ambushTest: fn(g: ref Game->State): string;
 	wipedTest: fn(g: ref Game->State, dir: string, w, h: int): int;
 };
@@ -552,7 +553,10 @@ init(nil: ref Draw->Context, nil: list of string)
 				"defeat results dismiss to a clean mode");
 			tst := ref Explore->Step(Explore->FIXED, 0, 1, "", "stair-ambush");
 			(ag, nil) := game->newrun(rg2.cat, big 9);
+			sys->create("/tmp/pubapp", Sys->OREAD, Sys->DMDIR | 8r755);
 			t.assertseq(cmd->ambushTest(ag), "explore", "a trap's ambush, won, goes back to the floor");
+			(pg, nil) := game->newrun(rg2.cat, big 31);
+			t.assertseq(cmd->pubTest(pg, "/tmp/pubapp"), "", "an evening at the public house, by its buttons");
 			in2 := cmd->innTest(rg2);
 			t.asserteq(in2 & 3, 3, "a night at the inn shows on the party's bars");
 			t.asserteq(in2 & 4, 4, "the inn asks before it takes the gold");

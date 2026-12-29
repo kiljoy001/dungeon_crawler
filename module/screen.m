@@ -189,6 +189,11 @@ Screen: module
 			items: array of ref Rules->Item, left: array of int,
 			bag: list of (string, int),
 			gold, selected, complete, selling: int, msg, face, keeper, words: string);
+	# The public house's tables: who is in (the selected one sat with, or
+	# -1), and what they are saying.  treat is what the first button says.
+	tableLayout:	fn(w, h, people: int): ref TownLayout;
+	drawTables:	fn(b: ref Draw9->Batch, l: ref TownLayout, people: array of string,
+			selected, gold: int, treat, msg, face, who, words: string);
 	tapTown:	fn(l: ref TownLayout, items, selected, x, y: int): ref TownAction;
 
 	battleLayout:	fn(w, h: int): ref BattleLayout;

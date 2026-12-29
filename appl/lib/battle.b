@@ -1292,6 +1292,18 @@ useitem(st: ref State, actor: int, a: ref Action): list of ref Event
 			return msg(st, "revive needs a downed ally");
 		tu.c.hp = max(1, rulesmod->charmaxhp(tu.c) * up / 100);
 		out = ev(EVHEAL, actor, t, tu.c.hp, it.name) :: nil;
+	}else if(hasprefix(it.use, "drink:")){
+		if(tu.c.hp <= 0 || tu.side != u.side)
+			return msg(st, "a drink needs a living ally");
+		(mp, pp, after) := rulesmod->pour(it.use);
+		tu.c.magic = min(rulesmod->charmaxmagic(tu.c), tu.c.magic + mp);
+		tu.c.psycho = min(rulesmod->charmaxpsycho(tu.c), tu.c.psycho + pp);
+		out = ev(EVRESOURCE, actor, t, mp + pp, it.name) :: nil;
+		for(; after != nil; after = tl after)
+			if((de := datamod->findeffect(st.cat, hd after)) != nil){
+				rulesmod->addeffect(tu.c, de);
+				out = appendel(out, ev(EVEFFECT, actor, t, de.turns, de.id) :: nil);
+			}
 	}else if(it.use == "cleanse"){
 		if(tu.c.hp <= 0 || tu.side != u.side)
 			return msg(st, "cleanse needs a living ally");

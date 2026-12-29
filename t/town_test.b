@@ -137,7 +137,7 @@ checkone(m: string, w, h: int, pl: list of ref TownPlace): string
 		if(rows[y][0] != '#' || rows[y][w-1] != '#')
 			return "the east or west wall has a hole";
 	# one of each door, each with a wall to walk into
-	for(dl := "SWARGEK"; dl != ""; dl = dl[1:]){
+	for(dl := "SWARGIEK"; dl != ""; dl = dl[1:]){
 		n := 0;
 		for(y = 0; y < h; y++)
 			for(x = 0; x < w; x++)
@@ -171,7 +171,7 @@ checkone(m: string, w, h: int, pl: list of ref TownPlace): string
 				}
 	# its places
 	need := array[] of { "npc town-gate", "npc town-shop", "npc town", "npc town-inn",
-		"gate", "stair", "square", "hatch", "well", "barn", "lowstreet" };
+		"gate", "stair", "square", "hatch", "well", "barn", "lowstreet", "pub" };
 	for(i := 0; i < len need; i++){
 		n := 0;
 		for(l := pl; l != nil; l = tl l)

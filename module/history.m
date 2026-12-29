@@ -63,6 +63,11 @@ History: module
 	# One line of town identity for the town entry message.
 	townline:	fn(ch: ref Chronicle): string;
 
+	# A relic as it is spoken of: "Aldelus's White staff", but "the Iron
+	# elbow"; and a floor's name inside a sentence: "the upper stair".
+	called:	fn(name: string): string;
+	midplace:	fn(place: string): string;
+
 	# A rumor hook: (topic, text).  The text names a lost relic and
 	# the floor it sleeps on, but not where on that floor.
 	lead:		fn(ch: ref Chronicle, rng: ref Rng->State): (string, string);
@@ -97,6 +102,14 @@ History: module
 	# with no such stories, it is notice's.
 	STORYSIGNS:	con 4;
 	sign:	fn(cat: ref Data->Catalog, ch: ref Chronicle, place: string, depth, k, n: int): string;
+
+	# How the n-th part of the town is built, and why: (style, words).
+	# 0 to 3 are its quarters, each put up after one of the human ages
+	# and by what that age had learned; 4 is the square, which the
+	# ruling faction built.  The styles are timber, cob, plank, brick,
+	# iron, lamp and stone.
+	QUARTERS:	con 5;
+	quarter:	fn(ch: ref Chronicle, n: int): (string, string);
 
 	# The town's trouble as a slug for the screen ("ash-well",
 	# "wolves", "burned-barn", "flood", "blue-lamps",

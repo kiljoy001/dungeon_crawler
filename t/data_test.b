@@ -76,8 +76,8 @@ init(nil: ref Draw->Context, nil: list of string)
 	}
 	t.assert(cat != nil, "catalog not nil");
 	t.asserteq(len cat.abilities, 115, "a hundred and fifteen abilities");
-	t.asserteq(len cat.effects, 12, "twelve effects");
-	t.asserteq(len cat.items, 128, "every item is read");
+	t.asserteq(len cat.effects, 15, "fifteen effects");
+	t.asserteq(len cat.items, 133, "every item is read");
 	t.asserteq(len cat.enemies, 23, "twenty-three enemies");
 	t.asserteq(len cat.floors, 9, "nine floors");
 	t.asserteq(len cat.encounters, 4, "four fixed encounters");

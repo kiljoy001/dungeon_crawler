@@ -20,6 +20,7 @@ name(trade: string): string
 	"relief" =>	return "Linnet of the Relief Stall";
 	"camp" =>	return "Wick the Trader";
 	"inn" =>	return INNKEEPER;
+	"pub" =>	return PUBLICAN;
 	* =>		return "Old Tobin";
 	}
 }
@@ -31,6 +32,7 @@ faceof(who: string): string
 	"Bramwell the Merchant" =>	return "merchant";
 	"The threshold keeper" =>	return "keeper";
 	INNKEEPER =>	return "inn";
+	PUBLICAN =>	return "merchant";
 	}
 	return "";
 }
@@ -114,6 +116,7 @@ look(trade: string, party: array of ref Save->Member, it: ref Rules->Item): stri
 		return "";
 	if(it.slot == "")
 		case trade {
+		"pub" =>	return it.text;
 		"smith" =>	return "The " + it.name + "?  Not my work, but it's sound.";
 		"relief" =>	return "The " + it.name + ".  It does what it says, and I say so myself.";
 		"camp" =>	return it.name + ".  You'll be glad of it one floor from now.";
@@ -144,6 +147,7 @@ speak(trade: string, what: int, party: array of ref Save->Member, it: ref Rules-
 	"smith" =>	t = 0;
 	"relief" =>	t = 1;
 	"camp" =>	t = 2;
+	"pub" =>	t = 4;
 	}
 	case what {
 	GREET =>	return greet(trade, party, n);
@@ -151,28 +155,31 @@ speak(trade: string, what: int, party: array of ref Save->Member, it: ref Rules-
 	BOUGHT =>
 		return (array[] of { "Good choice.  Bring it back in one piece.",
 			"Keep it where you can reach it.", "Yours.  No returns.",
-			"A pleasure!  Anything else?" })[t];
+			"A pleasure!  Anything else?",
+			"Slowly, now.  The first one is always free of regret." })[t];
 	SOLD =>
 		return (array[] of { "I'll melt it down, or mend it.  Here's your gold.",
 			"Someone will need it.  Thank you.", "Heavier purse, lighter pack.  Smart.",
-			"Oh, I know just the person for this!" })[t];
+			"Oh, I know just the person for this!", "I only buy barrels." })[t];
 	POOR =>
 		return (array[] of { "That's not enough gold.  Steel isn't free, and nor am I.",
 			"I'm sorry, that isn't enough.  I have to buy the jars too.",
 			"Come back when you're richer.  Or luckier.",
-			"Ah.  A little short, are we?" })[t];
+			"Ah.  A little short, are we?",
+			"I don't keep a slate.  The people who owed me went downstairs." })[t];
 	NONELEFT =>
 		return (array[] of { "Sold the last one.  I'll have more forged when you're back.",
 			"I've none left.  Try again after your next trip.", "Gone.  You were slow.",
-			"The last one went this morning!  Try me after your next trip." })[t];
+			"The last one went this morning!  Try me after your next trip.",
+			"Barrel's dry.  There'll be more when you're back." })[t];
 	SELLING =>
 		return (array[] of { "Let's see it, then.  Half what it's worth, and I say what it's worth.",
 			"If you don't need it, somebody will.  I pay half.", "Show me.  Half price, no story needed.",
-			"Selling?  I pay half, and I throw in a smile." })[t];
+			"Selling?  I pay half, and I throw in a smile.", "I only buy barrels." })[t];
 	NOTHING =>
-		return (array[] of { "Point at something.", "Which one, dear?", "Pick.", "Which one takes your fancy?" })[t];
+		return (array[] of { "Point at something.", "Which one, dear?", "Pick.", "Which one takes your fancy?", "Name your poison." })[t];
 	}
-	return (array[] of { "What'll it be?", "What do you need?", "Well?", "What will you have?" })[t];
+	return (array[] of { "What'll it be?", "What do you need?", "Well?", "What will you have?", "What'll it be?" })[t];
 }
 
 # At the inn's desk, before the party has said whether it stays.
