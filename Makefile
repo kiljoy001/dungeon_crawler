@@ -5,7 +5,11 @@ MODULES := rng vtab rules data battle explore material room view creature trail 
 TESTS := spice_test rng_test vtab_test rules_test data_test battle_test explore_test material_test room_test view_test creature_test trail_test loot_test save_test input_test draw9_test ui_test screen_test game_test flow_test content_test app_test dialog_test battleui_test rumor_test talk_test trail_return_test history_test dungeon_test town_test keepers_test
 PRECIOUS := $(MODULES:%=$(ROOT)/module/%.m) $(TESTS:%=$(ROOT)/t/%.b)
 
-.PHONY: all check soak root dis clean FORCE
+# The same source for a 32-bit machine (the C Dis VM in a browser): dis32
+LIMBO32 ?= /home/scott/Repo/purgatorio/Linux/386/bin/limbo
+MODULE32 ?= /home/scott/Repo/purgatorio/module
+
+.PHONY: all check soak root dis dis32 clean FORCE
 .SECONDARY: $(PRECIOUS)
 
 all: check
@@ -54,6 +58,12 @@ $(ROOT)/t/%.b: t/%.b $(ROOT)/.stamp
 app: root dis
 	mkdir -p $(ROOT)/dis/vault
 	$(LIMBO) -I module -I $(EMUROOT)/module -o $(ROOT)/dis/vault/vaultfall.dis appl/cmd/vaultfall.b
+
+dis32:
+	@mkdir -p build/dis32/lib
+	@for m in $(MODULES); do \
+		$(LIMBO32) -I module -I $(MODULE32) -o build/dis32/lib/$$m.dis appl/lib/$$m.b || exit 1; done
+	$(LIMBO32) -I module -I $(MODULE32) -o build/dis32/vaultfall.dis appl/cmd/vaultfall.b
 
 FORCE:
 
