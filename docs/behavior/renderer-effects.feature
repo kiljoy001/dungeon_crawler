@@ -142,6 +142,23 @@ Feature: Spells, hits, and places sound and look like themselves
     And the second member adds the bass, the third the harmony, and the fourth the drums
     # proves: Online_Resume/scripts/test_webgpu_modules.mjs :: fm-bgm: field layers grow with the party, Phantasy Star III style
 
+  Scenario: What is sealed on a floor is heard there
+    Given a floor whose scene names its burden
+    When the party walks it
+    Then the floor's own song and the burden's take turns
+    And a song a fight broke into goes on from the bar it was in
+    And the burden is heard in the party's steps, and now and then from far off
+    # proves: Online_Resume/scripts/test_webgpu_modules.mjs :: burden songs: every burden has a song to walk to and one to fight to
+    # proves: Online_Resume/scripts/test_webgpu_modules.mjs :: burden songs: a floor's songs take turns, and go on from where a fight broke in
+    # proves: Online_Resume/scripts/test_webgpu_modules.mjs :: burden sounds: steps, a fight's opening and far-off sounds are each burden's own
+
+  Scenario: No two fights running have the same song
+    Given the party has fought once
+    When another fight begins, on any floor or on the trail
+    Then its song is not the last fight's
+    And a burden's floor, and the trail, has a battle song of its own among them
+    # proves: Online_Resume/scripts/test_webgpu_modules.mjs :: burden songs: every burden has a song to walk to and one to fight to
+
   Scenario: The battle song changes as the fight turns
     Given a fight has started with its opening sting and the normal battle song
     When the party falls below about a third of its health, or loses a member while half hurt
