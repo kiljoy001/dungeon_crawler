@@ -537,6 +537,9 @@ init(nil: ref Draw->Context, nil: list of string)
 				"", "grout-rat");
 			t.assert(game->startbattle(rg2, kst) == nil,
 				"results battle starts");
+			# No one is to gain a level by it.
+			for(xi := 0; xi < len rg2.run.party; xi++)
+				rg2.run.party[xi].c.level = 9;
 			t.asserteq(cmd->resultsTest(rg2, 1024, 600), 7,
 				"kill plays, results show, dismiss returns");
 			t.assert(game->startbattle(rg2, kst) == nil,

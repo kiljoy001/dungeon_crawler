@@ -513,9 +513,11 @@ willpower for a heal of charisma.  In battle it is critical, for half as
 much again, `3% + 35% of the heal's stat + 15% of the supporting stat`
 of the time, 8% more for a mender and never past half.
 
-Enemies have a level: a floor `d` deep breeds level `1 + 2(d-1)`, and
-never less than the party's.  `Battle.grown` makes one of its level from
-`enemies.tab`, hardier when it stands with fewer others.  Its constants
+Enemies have a level: a floor `d` deep breeds levels `2(d-1)` to
+`2d` (1 or 2 on the first), each monster's its own and a boss's the
+middle one, whatever the party's; levels gained past a floor make it
+easier, and floors are sized by their depth alone.  `Battle.grown` makes
+one of its level from `enemies.tab`, hardier when it stands with fewer others.  Its constants
 are set by simulated fights so that a full-health party of four in gear
 of its level wins about 60% of fights by plain attacks alone, and more
 at the start (90% at level 1, 74% at level 3); skills are what wins the

@@ -70,7 +70,7 @@ Game: module
 	payquests:	fn(g: ref State): list of (ref Save->Quest, string);
 	mazemap:	fn(w, h, depth, seed: int): string;
 	pensfloor:	fn(cat: ref Data->Catalog, outer: ref Explore->Floor): ref Explore->Floor;
-	dungeonfloor:	fn(cat: ref Data->Catalog, id: string, trailseed, plv, ow, oh: int): ref Explore->Floor;
+	dungeonfloor:	fn(cat: ref Data->Catalog, id: string, trailseed, ow, oh: int): ref Explore->Floor;
 	addpensdoor:	fn(m: string, w, h, fseed, bdepth, isboss: int): string;
 	expedition:	fn(g: ref State): string;
 	returnTrail:	fn(g: ref State, complete: int): string;

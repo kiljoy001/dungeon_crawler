@@ -187,19 +187,18 @@ Feature: Callings shape what each party companion can do
     # proves: dungeon_crawler/t/screen_test.b :: pp bar inside the panel
     # proves: dungeon_crawler/t/screen_test.b :: party tab tap
 
-  Scenario: A hero can grow to level one hundred, and the monsters with them
+  Scenario: A hero can grow to level one hundred, and the monsters with the floors
     Given a hero at level one
     When enough is learned for ninety-nine more levels
     Then the hero is level one hundred, with two points to train for each, and goes no further
     And training raises a stat as far as ninety-nine, and gear can take it further
-    And monsters are harder on each deeper floor, and never of a lower level than the party
+    And monsters are harder on each deeper floor, whatever the level of the party
     # proves: dungeon_crawler/t/rules_test.b :: a hero can reach level 100
     # proves: dungeon_crawler/t/rules_test.b :: two points for each level
     # proves: dungeon_crawler/t/rules_test.b :: and no further
     # proves: dungeon_crawler/t/rules_test.b :: training goes to 99
-    # proves: dungeon_crawler/t/battle_test.b :: deeper is harder
-    # proves: dungeon_crawler/t/battle_test.b :: monsters keep up with the party
     # proves: dungeon_crawler/t/battle_test.b :: a grown monster is stronger and pays more
+    # proves: dungeon_crawler/t/battle_test.b :: each floor has its range of monster levels
 
   Scenario: Every calling learns new skills for as long as it grows
     Given a hero of any calling

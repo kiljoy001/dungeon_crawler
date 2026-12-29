@@ -1191,19 +1191,19 @@ def descend(job):
 
         def fight(names, depth):
             nonlocal gold, downs
-            level = min(100, max(1 + (depth - 1)*2, sum(h.level for h in heroes)//len(heroes)))
-            foes = [monster(rng, x, level, len(names)) for x in names]
+            mid = 1 + (depth - 1)*2
+            foes = [monster(rng, x, clamp(mid if x in BOSS else rng.randint(max(1, mid - 1), mid + 1), 1, 100), len(names)) for x in names]
             for h in heroes:
                 h.eff = {}
                 h.refresh()
             if not Fight(rng, heroes, foes, "wise", bag, None, True).run():
                 return False
             xp = 0
-            for x in names:
+            for x, u in zip(names, list(foes)):
                 e = ENEMY[x]
-                lo, hi = (int(v)*(10 + level - 1)//10 for v in re.findall(r"\d+", e["gold"]))
+                lo, hi = (int(v)*(10 + u.level - 1)//10 for v in re.findall(r"\d+", e["gold"]))
                 gold += rng.randint(lo, hi)
-                xp += int(e["xp"])*(2 + level - 1)//2
+                xp += int(e["xp"])*(2 + u.level - 1)//2
                 for l in e.get("loot", "").split():
                     name, c = l.split(":")
                     if rng.random()*100 < int(c):

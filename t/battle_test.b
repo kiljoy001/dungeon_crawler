@@ -203,11 +203,13 @@ init(nil: ref Draw->Context, nil: list of string)
 	t.asserteq(st.units[1].c.hp, 39, "golden first attack hp");
 	t.asserteq(battle->current(st) >= 0 || st.result != ONGOING, 1, "turn advanced");
 
-	# Monsters grow with the floor and with the party.
-	t.asserteq(battle->foelevel(1, 1), 1, "the first floor is level one");
-	t.asserteq(battle->foelevel(5, 1), 9, "deeper is harder");
-	t.asserteq(battle->foelevel(1, 50), 50, "monsters keep up with the party");
-	t.asserteq(battle->foelevel(90, 100), 100, "and stop where heroes do");
+	# Each floor breeds monsters of a range of levels.
+	floors := array[] of { (0, 1, 2), (1, 1, 2), (2, 2, 4), (5, 8, 10), (90, 100, 100) };
+	for(fi := 0; fi < len floors; fi++){
+		(fd, wlo, whi) := floors[fi];
+		(lo, hi) := battle->foelevels(fd);
+		t.assert(lo == wlo && hi == whi, "each floor has its range of monster levels");
+	}
 	raw := data->findenemy(cat, "grout-rat");
 	one := battle->grown(raw, 1, 4);
 	big50 := battle->grown(raw, 50, 4);

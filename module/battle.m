@@ -89,7 +89,7 @@ Battle: module
 	# The chance in a hundred that one unit's act hits another.
 	hitchance:	fn(st: ref State, actor, target: int, ab: ref Rules->Ability): int;
 	# The level of the monsters a party meets on a floor.
-	foelevel:	fn(depth, party: int): int;
+	foelevels:	fn(depth: int): (int, int);
 	start:	fn(party: array of ref Member, enemies: array of ref Data->Enemy,
 			cat: ref Data->Catalog, bag: ref Bag,
 			rng: ref Rng->State): ref State;

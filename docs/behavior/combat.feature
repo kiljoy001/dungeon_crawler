@@ -295,6 +295,16 @@ Feature: Fights are turn-based and end with a results screen
     # proves: Online_Resume/scripts/test_webgpu_modules.mjs :: battle fx: a lost party has a song of its own
     # proves: dungeon_crawler/t/app_test.b :: defeat results dismiss to a clean mode
 
+  Scenario: Each floor has its own range of monster levels
+    Given a floor of the vault and a party of any level
+    When monsters meet them there
+    Then each monster's level is within the floor's range, two higher for each floor down
+    And a party that has outgrown a floor finds the same monsters a beginner does
+    And the floor is no larger for them
+    # proves: dungeon_crawler/t/battle_test.b :: each floor has its range of monster levels
+    # proves: dungeon_crawler/t/game_test.b :: a floor's monsters are of its range, however strong the party
+    # proves: dungeon_crawler/t/game_test.b :: and the floor is no larger for a veteran
+
   Scenario: Winning can earn a level, and closing the results offers the spend
     Given a hero near a level in a fight the party is winning
     When the win pays out enough experience to go up a level

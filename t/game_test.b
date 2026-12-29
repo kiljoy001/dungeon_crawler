@@ -222,6 +222,39 @@ init(nil: ref Draw->Context, nil: list of string)
 		"Bram" :: "Ily" :: "Maud" :: nil);
 	t.assert(dg != nil && de == nil && len dg.run.party == 3, "a calling can be taken twice");
 
+	# The floor sets its monsters' levels and its size; the party does not.
+	(lg, nil) := game->newrun(cat, big 31);
+	(vg, nil) := game->newrun(cat, big 31);
+	t.assert(lg != nil && vg != nil, "a beginner's run and a veteran's");
+	if(lg != nil && vg != nil){
+		for(vi := 0; vi < len vg.run.party; vi++)
+			vg.run.party[vi].c.level = 40;
+		for(gs := lg :: vg :: nil; gs != nil; gs = tl gs){
+			(game->entertown(hd gs));
+			while((hd gs).walk.f.depth < 3 && game->descend(hd gs) == nil)
+				;
+			low := 99;
+			high := 0;
+			for(ti := 0; ti < 40; ti++){
+				if(game->startbattle(hd gs, ref Explore->Step(Explore->ENCOUNTER, 0, 1, "", "grout-rat")) != nil)
+					break;
+				us := (hd gs).battle.units;
+				for(ui := 0; ui < len us; ui++)
+					if(us[ui].side == Battle->ENEMY){
+						if(us[ui].c.level < low)
+							low = us[ui].c.level;
+						if(us[ui].c.level > high)
+							high = us[ui].c.level;
+					}
+			}
+			t.assert(low == 4 && high == 6, "a floor's monsters are of its range, however strong the party");
+			(hd gs).battle = nil;
+			(hd gs).flow = nil;
+		}
+		t.assert(lg.walk.f.depth == 3 && vg.walk.f.width == lg.walk.f.width &&
+			vg.walk.f.height == lg.walk.f.height, "and the floor is no larger for a veteran");
+	}
+
 	# Battle-to-explore transition: start from an encounter step and
 	# finish a victory back into the run.
 	(bg, e5) := game->newrun(cat, big 11);
@@ -1063,7 +1096,7 @@ init(nil: ref Draw->Context, nil: list of string)
 		t.assert(step != nil, "state still movable after corrupt load");
 	}
 
-	# megadungeon: randomized sub-floors per biome, party-level sizing,
+	# megadungeon: randomized sub-floors per biome,
 	# traps (Wayfarer disarm), shrines, and fountains.
 	(gw, ew) := game->newrun(cat, big 77);
 	t.assert(gw != nil && ew == nil, "new run for megadungeon");
@@ -1078,14 +1111,14 @@ init(nil: ref Draw->Context, nil: list of string)
 		while(game->descend(gw) == nil && floors < 20)
 			floors++;
 		t.assert(floors >= 8 && floors <= 16, "4 biomes expand to 8..16 floors");
-		# Raise party level to 5 and verify next expedition generates larger floors
+		# A stronger party's next expedition is no wider for it.
 		for(pi := 0; pi < len gw.run.party; pi++)
 			if(gw.run.party[pi] != nil && gw.run.party[pi].c != nil)
 				gw.run.party[pi].c.level = 5;
 		t.assert(game->expedition(gw) == nil, "start lv5 expedition");
 		t.assert(game->descend(gw) == nil, "enter lv5 upper-stair B1");
-		t.assert(gw.walk.f.width > w1 && gw.walk.f.height > h1,
-			"higher party level produces larger dungeon floor");
+		t.assert(gw.walk.f.width == w1 && gw.walk.f.height == h1,
+			"a higher party level does not widen the floor");
 		# Exercise shrine, fountain, and trap handlers
 		smsg := game->shrine(gw, 17);
 		t.assert(len smsg > 0, "shrine produces message");

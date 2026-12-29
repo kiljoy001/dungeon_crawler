@@ -995,7 +995,7 @@ nethackmap(w, h, depth, hasFixed, hasBoss, seed: int): string
 	return out;
 }
 
-dungeonfloor(cat: ref Data->Catalog, id: string, trailseed, plv, ow, oh: int): ref Explore->Floor
+dungeonfloor(cat: ref Data->Catalog, id: string, trailseed, ow, oh: int): ref Explore->Floor
 {
 	(baseid, sub) := parsefloorid(id);
 	f := datamod->findfloor(cat, baseid);
@@ -1011,12 +1011,9 @@ dungeonfloor(cat: ref Data->Catalog, id: string, trailseed, plv, ow, oh: int): r
 	h := oh;
 	if(w <= 0 || h <= 0){
 		# The sprawl is depth: each floor down is wider than
-		# the one above it, and a stronger party is shown a
-		# somewhat wider pit.  Depth leads; level follows.
-		if(plv < 1)
-			plv = 1;
-		w = 15 + (ad - 1) * 4 + (plv - 1);
-		h = 11 + (ad - 1) * 3 + (plv - 1);
+		# the one above it, for a party of any level.
+		w = 15 + (ad - 1) * 4;
+		h = 11 + (ad - 1) * 3;
 		if(w > 39) w = 39;
 		if(h > 29) h = 29;
 	}
@@ -2123,7 +2120,7 @@ loadrun(cat: ref Data->Catalog, dir: string): (ref State, string)
 			oh = len ofs.seen;
 			ow = len ofs.seen[0];
 		}
-		ofl := questcells(run, dungeonfloor(cat, oid, run.trailseed, partylevel(run.party), ow, oh));
+		ofl := questcells(run, dungeonfloor(cat, oid, run.trailseed, ow, oh));
 		if(ofl == nil)
 			return (nil, "game: unknown floor "+oid);
 		orows := splitmap(ofl.map);
@@ -2154,7 +2151,7 @@ loadrun(cat: ref Data->Catalog, dir: string): (ref State, string)
 			oh = len fs.seen;
 			ow = len fs.seen[0];
 		}
-		fl = questcells(run, dungeonfloor(cat, run.floor, run.trailseed, partylevel(run.party), ow, oh));
+		fl = questcells(run, dungeonfloor(cat, run.floor, run.trailseed, ow, oh));
 	}
 	if(fl == nil)
 		return (nil, "game: unknown floor "+run.floor);
@@ -2564,7 +2561,7 @@ startbattle(g: ref State, step: ref Explore->Step): string
 	depth := 1;
 	if(g.walk != nil && g.walk.f != nil)
 		depth = g.walk.f.depth;
-	flv := battlemod->foelevel(depth, partylevel(g.run.party));
+	(flo, fhi) := battlemod->foelevels(depth);
 	enemies: array of ref Data->Enemy;
 	for(; ids != nil; ids = tl ids){
 		e := datamod->findenemy(g.cat, hd ids);
@@ -2636,8 +2633,13 @@ startbattle(g: ref State, step: ref Explore->Step): string
 		beast.gmax = base.gmax * 2;
 		enemies = array[] of { beast, base };
 	}
-	for(k := 0; k < len enemies; k++)
+	for(k := 0; k < len enemies; k++){
+		# Each its own level of the floor's; a boss the middle one.
+		flv := (flo + fhi) / 2;
+		if(!enemies[k].boss && g.rng != nil)
+			flv = flo + rngmod->range(g.rng, fhi - flo + 1);
 		enemies[k] = battlemod->grown(enemies[k], flv, len enemies);
+	}
 	party := array[len g.run.party] of ref Battle->Member;
 	for(i := 0; i < len party; i++){
 		m := g.run.party[i];
@@ -3188,15 +3190,12 @@ descend(g: ref State): string
 	if(g == nil || g.walk == nil || g.walk.f == nil || g.cat == nil)
 		return "game: no run";
 	tseed := 0;
-	plv := 1;
-	if(g.run != nil){
+	if(g.run != nil)
 		tseed = g.run.trailseed;
-		plv = partylevel(g.run.party);
-	}
 	nextid := nextfloorid(g.cat, tseed, g.walk.f.id);
 	if(nextid == "")
 		return "game: no floor below "+g.walk.f.id;
-	w := floorwalk(g, nextid, tseed, plv);
+	w := floorwalk(g, nextid, tseed);
 	if(w == nil)
 		return "game: cannot descend to "+nextid;
 	g.walk = w;
@@ -3206,7 +3205,7 @@ descend(g: ref State): string
 
 # The party at a floor's entry.  A floor this run has walked before is as it
 # was left: as wide, its chests open, its levers turned.
-floorwalk(g: ref State, id: string, tseed, plv: int): ref Explore->Walk
+floorwalk(g: ref State, id: string, tseed: int): ref Explore->Walk
 {
 	fs: ref Explore->FloorState;
 	if(g.run != nil)
@@ -3218,7 +3217,7 @@ floorwalk(g: ref State, id: string, tseed, plv: int): ref Explore->Walk
 		oh = len fs.seen;
 		ow = len fs.seen[0];
 	}
-	w := exploremod->new(questcells(g.run, dungeonfloor(g.cat, id, tseed, plv, ow, oh)));
+	w := exploremod->new(questcells(g.run, dungeonfloor(g.cat, id, tseed, ow, oh)));
 	if(w == nil || fs == nil || remade(w.f, fs, w.x, w.y))
 		return w;
 	return exploremod->newstate(w.f, fs, w.x, w.y, w.facing, 0, 0);
@@ -3242,7 +3241,7 @@ upto(g: ref State): (string, string)
 		if(id == "" || id == f.id)
 			return ("", "");
 	}
-	fl := dungeonfloor(g.cat, id, g.run.trailseed, partylevel(g.run.party), 0, 0);
+	fl := dungeonfloor(g.cat, id, g.run.trailseed, 0, 0);
 	if(fl == nil)
 		return ("", "");
 	return (id, fl.name);
@@ -3256,7 +3255,7 @@ climb(g: ref State): string
 	if(id == "")
 		return returnTrail(g, 0);
 	sync(g);
-	w := floorwalk(g, id, g.run.trailseed, partylevel(g.run.party));
+	w := floorwalk(g, id, g.run.trailseed);
 	if(w == nil)
 		return "game: cannot climb to "+id;
 	put := 0;
@@ -3320,18 +3319,15 @@ droptarget(g: ref State): ref Explore->Floor
 	if(g == nil || g.walk == nil || g.walk.f == nil || g.cat == nil)
 		return nil;
 	tseed := 0;
-	plv := 1;
-	if(g.run != nil){
+	if(g.run != nil)
 		tseed = g.run.trailseed;
-		plv = partylevel(g.run.party);
-	}
 	id1 := nextfloorid(g.cat, tseed, g.walk.f.id);
 	if(id1 == "")
 		return nil;
 	id2 := nextfloorid(g.cat, tseed, id1);
 	if(id2 == "")
 		return nil;
-	return questcells(g.run, dungeonfloor(g.cat, id2, tseed, plv, 0, 0));
+	return questcells(g.run, dungeonfloor(g.cat, id2, tseed, 0, 0));
 }
 
 search(g: ref State): ref Explore->Step

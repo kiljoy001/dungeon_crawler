@@ -149,11 +149,13 @@ bagremove(b: ref Bag, id: string): int
 
 # ---- battle setup ------------------------------------------------
 
-# Each floor down is two levels harder, and monsters are never of a
-# lower level than the party.
-foelevel(depth, party: int): int
+# The lowest and highest level of the monsters a floor breeds: each floor
+# down is two levels harder, whoever comes to it, and a party that has
+# outgrown a floor finds it easy.
+foelevels(depth: int): (int, int)
 {
-	return max(1, min(max(1 + (depth - 1) * 2, party), Rules->MAXLEVEL));
+	mid := 1 + (max(1, depth) - 1) * 2;
+	return (max(1, min(mid - 1, Rules->MAXLEVEL)), min(mid + 1, Rules->MAXLEVEL));
 }
 
 # Set by simulated fights so that a party of four in gear of its level
