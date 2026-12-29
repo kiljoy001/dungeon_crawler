@@ -66,6 +66,7 @@ Vaultfall: module {
 	resultsLevelTest: fn(g: ref Game->State, w, h: int): int;
 	resultsDefeatTest: fn(g: ref Game->State, w, h: int): int;
 	turnsTest: fn(g: ref Game->State, w, h: int): string;
+	shownTest: fn(g: ref Game->State, w, h: int): string;
 	innTest: fn(g: ref Game->State): int;
 	ambushTest: fn(g: ref Game->State): string;
 	wipedTest: fn(g: ref Game->State, dir: string, w, h: int): int;
@@ -95,7 +96,7 @@ fxparty: int;
 fxstruck: int;	# the monsters the turn reached, by place, a bit each
 fxfell: int;	# those of them it beat, a bit each
 fxhurts: string;	# what each place on the stage lost, with commas between
-fxheroes: string;	# and what a foe's turn cost each hero still standing
+fxheroes: string;	# and what each hero still standing lost to a foe's turn, or got back in a hero's
 fxaim: int;	# the place of the one it was aimed at, or -1
 turnat: int;	# when the next foe takes its turn, by animms
 heldrow, heldranks: string;	# the monsters as they stood before the turn
@@ -2867,8 +2868,6 @@ battleTap(g: ref Game->State, x, y, w, h: int)
 	if(flowmod->modeof(g.flow) == Flow->FOES)
 		return;		# the foes' turns are being shown
 	st := g.battle;
-	cmd := g.flow.cmd;
-	ability := g.flow.ability;
 	aim := -1;
 	if(flowmod->modeof(g.flow) == Flow->TARGET)
 		aim = g.flow.target;
@@ -2880,7 +2879,10 @@ battleTap(g: ref Game->State, x, y, w, h: int)
 	if(st.log != prevlog){
 		holdrow(row, ranks);
 		showturn(g, prevlog, actor, stood, aim);
-		herofx(g, prevlog, actor, cmd, ability);
+		# What was done, and not what was chosen when the tap came: a skill
+		# that needs no target is chosen and used by the same one.
+		if(g.flow.did != nil)
+			herofx(g, prevlog, actor, g.flow.did.kind, g.flow.did.ability);
 		if(fxfell != 0)
 			turnat = helduntil;
 		sayturn(g, prevlog);
@@ -2893,6 +2895,7 @@ battleTap(g: ref Game->State, x, y, w, h: int)
 # How long a hero's turn and a foe's are each shown before the next, and how
 # long a beaten monster stays to take the blow, in ms.
 HEROSHOW: con 900;	# the blow lands 300 in (LAND, webgpu/webgpu3d.js)
+JOINSHOW: con 500;	# and what two skills became, after the second (JOIN there)
 FOESHOW: con 600;
 FALLSHOW: con 800;
 DISSOLVE: con 800;	# and as long again to come apart (webgpu/scene-mesh.js)
@@ -3063,6 +3066,8 @@ herofx(g: ref Game->State, prevlog: list of ref Battle->Event, actor, cmd: int,
 		fxdmg = dmg;
 	else
 		fxdmg = -heal;
+	if(heal > 0)
+		fxheroes = heroessum(st, prevlog, actor, Battle->EVHEAL);
 	art := cmd == Battle->PSYCHO || cmd == Battle->MAGIC;
 	if(art && au != nil && au.c != nil &&
 		(au.c.calling == "cantor" || au.c.calling == "Cantor"))
@@ -3085,7 +3090,7 @@ herofx(g: ref Game->State, prevlog: list of ref Battle->Event, actor, cmd: int,
 			st.units[i].c.hp > 0)
 			fxparty++;
 	# Name the move for its own visual.
-	if(art)
+	if(ability != "")
 		fxability = ability;
 	else if(cmd == Battle->ATTACK && au != nil && au.c != nil){
 		# A weapon swing reads by its family: send it so the view can
@@ -3094,18 +3099,22 @@ herofx(g: ref Game->State, prevlog: list of ref Battle->Event, actor, cmd: int,
 		if(wit != nil)
 			fxability = battlemod->weapontype(wit);
 	}
-	# Skills that met show as what they became.
+	turnat = animms + HEROSHOW;
+	# Skills that met: the one just used, and then what they became.
 	if(st.combo != ""){
-		fxability = st.combo;
+		fxability += "+" + st.combo;
 		if(fxdmg > 0)
 			fxtag = "magic";
+		turnat += JOINSHOW;
+		if(helduntil > 0)
+			helduntil += JOINSHOW;
 	}
-	turnat = animms + HEROSHOW;
 }
 
-# What each hero on the stage lost to a foe's turn, in the order they stand
-# there, with commas between.  The fallen are not on it.
-heroeslost(st: ref Battle->State, prevlog: list of ref Battle->Event, actor: int): string
+# What each hero on the stage lost to a turn (EVDAMAGE) or got back in it
+# (EVHEAL), in the order they stand there, with commas between.  The fallen are
+# not on it.
+heroessum(st: ref Battle->State, prevlog: list of ref Battle->Event, actor, kind: int): string
 {
 	s := "";
 	for(i := 0; i < len st.units; i++){
@@ -3114,7 +3123,7 @@ heroeslost(st: ref Battle->State, prevlog: list of ref Battle->Event, actor: int
 			continue;
 		lost := 0;
 		for(l := st.log; l != nil && l != prevlog; l = tl l)
-			if((hd l).kind == Battle->EVDAMAGE && (hd l).target == i && (hd l).actor == actor)
+			if((hd l).kind == kind && (hd l).target == i && (hd l).actor == actor)
 				lost += (hd l).amount;
 		if(s != "")
 			s += ",";
@@ -3147,7 +3156,7 @@ foefx(g: ref Game->State, prevlog: list of ref Battle->Event, actor: int,
 		}
 	}
 	if(fxenemies != 0){
-		fxheroes = heroeslost(st, prevlog, actor);
+		fxheroes = heroessum(st, prevlog, actor, Battle->EVDAMAGE);
 		fxtag = "foe";
 		fxaim = placeof(st, stood, actor);
 	}else if(fxdmg > 0)
@@ -4073,6 +4082,60 @@ partyhp(st: ref Battle->State, but: int): int
 		if(i != but && st.units[i].side == Battle->PARTY)
 			n += st.units[i].c.hp;
 	return n;
+}
+
+# A skill that needs no target, used by tapping it, and then a guard: what is
+# wrong with what each is shown as, or "".
+shownTest(g: ref Game->State, w, h: int): string
+{
+	if(g == nil || g.battle == nil || g.flow == nil)
+		return "no battle";
+	mode = BATTLE;
+	battleover = 0;
+	clearfx();
+	st := g.battle;
+	used := "";
+	for(k := 0; k < 40 && used == ""; k++){
+		settle(g);
+		if(flowmod->modeof(g.flow) != Flow->COMMAND)
+			return "no hero to command";
+		who := battlemod->current(st);
+		l := bui->layout(w, h, st);
+		if(st.units[who].c.calling != "mender" && st.units[who].c.calling != "Mender"){
+			battleTap(g, l.commands[Battle->GUARD].x + 2, l.commands[Battle->GUARD].y + 2, w, h);
+			continue;
+		}
+		for(i := 0; i < len st.units; i++)
+			if(st.units[i].side == Battle->PARTY)
+				st.units[i].c.hp = 1 + i;
+		st.units[who].c.magic = 50;
+		battleTap(g, l.commands[Battle->MAGIC].x + 2, l.commands[Battle->MAGIC].y + 2, w, h);
+		row := 0;
+		for(ids := flowmod->abilities(g.flow); ids != nil && hd ids != "field-dressing"; ids = tl ids)
+			row++;
+		if(ids == nil)
+			return "the mender knows no field dressing";
+		r := bui->choices(l, listlenstr(flowmod->abilities(g.flow)))[row];
+		battleTap(g, r.x + 30, r.y + r.h/2, w, h);
+		used = fxability;
+		if(used == "")
+			used = "nothing";
+	}
+	if(used != "field-dressing")
+		return "field dressing was shown as " + used;
+	n := 0;
+	(nil, got) := sys->tokenize(fxheroes, ",");
+	for(; got != nil; got = tl got)
+		if(int hd got > 0)
+			n++;
+	if(n < 2)
+		return "what each hero got back was not sent: " + fxheroes;
+	settle(g);
+	l := bui->layout(w, h, st);
+	battleTap(g, l.commands[Battle->GUARD].x + 2, l.commands[Battle->GUARD].y + 2, w, h);
+	if(fxtag != "guard" || fxability != "")
+		return "a guard was shown as " + fxtag + " " + fxability;
+	return "";
 }
 
 # A fight taken a turn at a time: what is wrong with how it is shown, or "".

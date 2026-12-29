@@ -246,7 +246,7 @@ start(party: array of ref Member, enemies: array of ref Data->Enemy,
 		units = trim;
 	}
 	formrows(units);
-	st := ref State(units, nil, 0, 0, ONGOING, rng, cat, bag, 0, nil, nil, "");
+	st := ref State(units, nil, 0, 0, ONGOING, rng, cat, bag, 0, nil, nil, "", nil);
 	newround(st);
 	checkend(st);
 	return st;
@@ -1582,6 +1582,30 @@ comboof(st: ref State, actor: int, ability: string): ref Data->Combo
 	return c;
 }
 
+# Whose skills made a combination, in the order they used them: the latest of
+# each that had a part in it, and the one who completed it.
+partners(st: ref State, c: ref Data->Combo, actor: int): list of int
+{
+	out := actor :: nil;
+	need := len c.parts - 1;
+	for(l := st.chain; l != nil && need > 0; l = tl l){
+		(u, id) := hd l;
+		seen := 0;
+		for(o := out; o != nil; o = tl o)
+			if(hd o == u)
+				seen = 1;
+		part := 0;
+		for(i := 0; i < len c.parts; i++)
+			if(hasid(c.parts[i], lineof(st, id)))
+				part = 1;
+		if(!seen && part){
+			out = u :: out;
+			need--;
+		}
+	}
+	return out;
+}
+
 # The joint blow, struck by whoever completed it, with the stat of the
 # skill that did.  It takes the chain with it.
 joint(st: ref State, actor: int, a: ref Action): list of ref Event
@@ -1610,8 +1634,9 @@ joint(st: ref State, actor: int, a: ref Action): list of ref Event
 	}
 	if(len who == 0)
 		return nil;
-	st.chain = nil;
 	st.combo = c.id;
+	st.met = partners(st, c, actor);
+	st.chain = nil;
 	e := ev(EVMESSAGE, actor, actor, 0, c.name);
 	logev(st, e);
 	out := e :: nil;
@@ -1715,6 +1740,7 @@ act(st: ref State, a: ref Action): list of ref Event
 		return msg(st, err);
 	actor := current(st);
 	st.combo = "";
+	st.met = nil;
 	(out, skipped) := begin(st, actor);
 	if(skipped){
 		rulesmod->expireeffects(st.units[actor].c);

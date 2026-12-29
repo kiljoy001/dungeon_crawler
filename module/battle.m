@@ -66,6 +66,7 @@ Battle: module
 		# first: who, and which.
 		chain: list of (int, string);
 		combo: string;		# what the last act of a hero set off, or ""
+		met: list of int;	# and whose skills met in it, the last to act last
 	};
 
 	newbag:	fn(): ref Bag;

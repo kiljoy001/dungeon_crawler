@@ -52,6 +52,7 @@ Cmd: module {
 	resultsLevelTest: fn(g: ref Game->State, w, h: int): int;
 	resultsDefeatTest: fn(g: ref Game->State, w, h: int): int;
 	turnsTest: fn(g: ref Game->State, w, h: int): string;
+	shownTest: fn(g: ref Game->State, w, h: int): string;
 	innTest: fn(g: ref Game->State): int;
 	ambushTest: fn(g: ref Game->State): string;
 	wipedTest: fn(g: ref Game->State, dir: string, w, h: int): int;
@@ -509,6 +510,11 @@ init(nil: ref Draw->Context, nil: list of string)
 			t.assert(game->startbattle(rg2, tst) == nil, "turns battle starts");
 			t.assertseq(cmd->turnsTest(rg2, 1024, 600), "",
 				"no one is hurt but on a turn that is shown");
+			for(hi = 0; hi < len rg2.run.party; hi++)
+				rg2.run.party[hi].c.hp = 400;
+			t.assert(game->startbattle(rg2, tst) == nil, "shown battle starts");
+			t.assertseq(cmd->shownTest(rg2, 1024, 600), "",
+				"what a hero does is shown as itself, and what each got back is told");
 		}
 	}
 

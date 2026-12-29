@@ -48,7 +48,7 @@ appendel(a, b: list of ref Battle->Event): list of ref Battle->Event
 new(st: ref Battle->State): ref State
 {
 	inits();
-	f := ref State(st, COMMAND, Battle->ATTACK, -1, "", "", "");
+	f := ref State(st, COMMAND, Battle->ATTACK, -1, "", "", "", nil);
 	if(st != nil && battlemod != nil)
 		turnmode(f);
 	return f;
@@ -277,6 +277,7 @@ runaction(f: ref State, a: ref Battle->Action): list of ref Battle->Event
 		f.message = err;
 		return evs;
 	}
+	f.did = a;
 	evs = battlemod->act(f.st, a);
 	turnmode(f);
 	if(f.mode == OVER)
@@ -288,9 +289,25 @@ runaction(f: ref State, a: ref Battle->Action): list of ref Battle->Event
 		f.message = "";
 		for(cl := f.st.cat.combos; cl != nil; cl = tl cl)
 			if((hd cl).id == f.st.combo)
-				f.message = (hd cl).name + "!";
+				f.message = whomet(f.st) + (hd cl).name + "!";
 	}
 	return evs;
+}
+
+# The names of those whose skills have just met: "Lamard + Marela: ".
+whomet(st: ref Battle->State): string
+{
+	s := "";
+	for(l := st.met; l != nil; l = tl l){
+		if(!inrange(st, hd l))
+			continue;
+		if(s != "")
+			s += " + ";
+		s += st.units[hd l].c.name;
+	}
+	if(s != "")
+		s += ": ";
+	return s;
 }
 
 command(f: ref State, cmd: int): list of ref Battle->Event

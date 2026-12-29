@@ -6,12 +6,12 @@ Feature: Spells, hits, and places sound and look like themselves
   Scenario: Every ability has its own effect structure
     Given the party or a foe uses any named ability from the ability list
     When the move lands in a fight
-    Then the move shows its own mix of shapes, colour, timing, and size change
-    And no two abilities share the same effect structure
+    Then the move shows its own shapes, going their own way
+    And no two abilities share them, and a greater form is not the lesser with more added
+    And each kind of weapon has its own swing and its own effect
     And a move that helps the party blooms over the party, not over the foe
-    # proves: Online_Resume/scripts/test_webgpu_modules.mjs :: spell-vfx: every ability has its own effect signature
-    # proves: Online_Resume/scripts/test_webgpu_modules.mjs :: spell-vfx: every special move has its own visual
-    # proves: Online_Resume/scripts/test_webgpu_modules.mjs :: no two special moves share the same visual
+    # proves: Online_Resume/scripts/test_webgpu_modules.mjs :: moves: every skill, combination and weapon is shown in a way of its own
+    # proves: Online_Resume/scripts/test_webgpu_modules.mjs :: moves: what flies leaves the hand and comes to each in turn
 
   Scenario: Spell cloth bursts take a different shape for each kind of spell
     Given a plain hit, a fire spell, a magic spell, a healing spell, or a song spell lands

@@ -985,6 +985,8 @@ combinations(t: ref T)
 		kind = Battle->MAGIC;
 	evs := battle->act(st, ref Action(kind, "gale-spirit", "", w));
 	t.assertseq(st.combo, "firestorm", "flame and wind meet, whatever their rank");
+	t.assert(st.met != nil && hd st.met == st.order[0] && tl st.met != nil && hd tl st.met == w && tl tl st.met == nil,
+		"it is known whose skills met");
 	t.asserteq(bits(hurtby(evs, st)), 3, "the joint blow reaches every foe in both rows");
 	t.assert(st.chain == nil, "a combination uses up the skills that made it");
 	battle->act(st, ref Action(Battle->ATTACK, "cleave", "", st.order[3]));
@@ -1000,6 +1002,7 @@ combinations(t: ref T)
 	st.turn = 1;
 	battle->act(st, ref Action(Battle->MAGIC, "ember-lance", "", foe));
 	t.assertseq(st.combo, "threefold-ruin", "three skills make the greatest of them");
+	t.asserteq(len st.met, 3, "and three made it");
 
 	# One hero is not two.
 	st = met("arcwright" :: "warden" :: nil, 3);

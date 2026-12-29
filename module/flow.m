@@ -13,6 +13,7 @@ Flow: module
 		st: ref Battle->State;
 		mode, cmd, target: int;
 		ability, item, message: string;
+		did: ref Battle->Action;	# what the last hero to act did
 	};
 
 	new:	fn(st: ref Battle->State): ref State;
