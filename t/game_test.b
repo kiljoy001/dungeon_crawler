@@ -896,6 +896,31 @@ init(nil: ref Draw->Context, nil: list of string)
 		kinds := 0;
 		for(k = 0; k < len seen; k++)
 			kinds += seen[k];
+		# A shop's mood goes by its shelves, and by what there is to sell.
+		airs := array[] of { "low", "fair", "high", "lively" };
+		shops := array[] of { "smith", "goods", "relief", "camp" };
+		bag := gs2.run.bag;
+		for(sh := 0; sh < len shops; sh++){
+			count := array[len airs] of {* => 0};
+			gs2.run.bag = nil;
+			for(k = 0; k < 60; k++){
+				gs2.run.floor = below;
+				game->entertown(gs2);
+				air := game->shopair(gs2, shops[sh]);
+				for(ai := 0; ai < len airs; ai++)
+					if(air == airs[ai])
+						count[ai]++;
+			}
+			t.log(sys->sprint("%s: low %d fair %d high %d", shops[sh], count[0], count[1], count[2]));
+			t.assert(count[0] >= 6 && count[1] >= 6 && count[2] >= 6,
+				"the " + shops[sh] + " has poor days, plain days and rich ones");
+			t.asserteq(count[3], 0, "none lively with nothing to sell");
+			gs2.run.bag = ("vault-harness", 3) :: nil;
+			t.assertseq(game->shopair(gs2, shops[sh]), "lively", "good gear to sell livens the " + shops[sh]);
+			gs2.run.bag = ("salve", 9) :: nil;
+			t.assert(game->shopair(gs2, shops[sh]) != "lively", "salves do not");
+		}
+		gs2.run.bag = bag;
 		t.assert(inrange, "every restock rolls a shelf within its range");
 		t.assert(kinds >= 2, "restocks roll different counts");
 

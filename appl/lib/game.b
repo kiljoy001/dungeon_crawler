@@ -3234,6 +3234,46 @@ shelfsize(g: ref State, trade, item: string): int
 }
 
 # How many are left on the shelf now.
+shopair(g: ref State, trade: string): string
+{
+	inits();
+	if(g == nil || g.run == nil || g.cat == nil)
+		return "fair";
+	worth := usual := dearest := 0;	# worth and usual in sixths of a coin
+	for(l := g.cat.items; l != nil; l = tl l){
+		it := hd l;
+		if(!stocks(g, trade, it))
+			continue;
+		(lo, hi) := shelfrange(trade, it);
+		u := 3 * it.price * (lo + hi);
+		if(trade == "camp" && it.slot != "")
+			u /= 3;	# it carries one in three
+		usual += u;
+		n := instock(g, trade, it.id);
+		worth += 6 * it.price * n;
+		if(n > 0 && it.price > dearest)
+			dearest = it.price;
+	}
+	sale := 0;
+	for(b := g.run.bag; b != nil; b = tl b){
+		(id, n) := hd b;
+		it := datamod->finditem(g.cat, id);
+		if(it != nil && it.slot != "" && it.price > 0)
+			sale += n * (it.price / 2);
+	}
+	if(sale > 0 && sale >= dearest)
+		return "lively";
+	# The smith's many shelves even out; the others swing further.
+	m := 12;
+	if(trade == "smith")
+		m = 5;
+	if(worth * 100 >= usual * (100 + m))
+		return "high";
+	if(worth * 100 <= usual * (100 - m))
+		return "low";
+	return "fair";
+}
+
 instock(g: ref State, trade, item: string): int
 {
 	inits();

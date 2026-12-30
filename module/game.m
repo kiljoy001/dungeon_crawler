@@ -94,6 +94,11 @@ Game: module
 	shelfsize:	fn(g: ref State, trade, item: string): int;
 	instock:	fn(g: ref State, trade, item: string): int;
 	buyfrom:	fn(g: ref State, trade, item: string): string;
+	# How a shop finds itself as the party comes in, for its music:
+	# "lively" when the spare gear in the bag would sell for at least
+	# the dearest thing on the shelves, or else "high", "fair" or "low"
+	# by the shelves' worth against what they usually hold.
+	shopair:	fn(g: ref State, trade: string): string;
 	# Techniques usable outside battle (scope explore or both) that the
 	# member's calling and stats allow, by id, in catalog order.
 	fieldtechs:	fn(g: ref State, member: int): list of string;

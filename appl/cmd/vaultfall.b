@@ -3447,6 +3447,7 @@ opencounter(g: ref Game->State, trade: string)
 	towntrade = trade;
 	townsel = 0;
 	townselling = 0;
+	townair = game->shopair(g, trade);
 	townmsg = tradename(trade);
 	pubtables = 0;
 	pubwho = "";
@@ -3456,6 +3457,7 @@ opencounter(g: ref Game->State, trade: string)
 
 # ---- the public house ---------------------------------------------
 
+townair: string;	# the shop's mood as the party came in (Game->shopair)
 pubtables: int;	# the party is among the tables, not at the bar
 pubwho: string;	# the regular they sit with, or ""
 
@@ -4683,7 +4685,8 @@ playsfx(tag: string, w: ref Explore->Walk)
 		writescene(nil, w);
 }
 
-# What the view is told at a counter: whose room it is, and any sound.
+# What the view is told at a counter: whose room it is, any sound, and the
+# shop's mood, which its music goes by: "shop-smith:buy:7:high".
 roomText(): string
 {
 	s := "kind shop-" + towntrade;
@@ -4691,7 +4694,9 @@ roomText(): string
 		s += "-" + pubwho;
 	if(sfxseq > 0 && sfxtag != "")
 		s += ":" + sfxtag + ":" + string sfxseq;
-	return s + "\n";
+	else
+		s += "::";
+	return s + ":" + townair + "\n";
 }
 
 writeroomscene()
