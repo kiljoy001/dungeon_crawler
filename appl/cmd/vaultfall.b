@@ -101,6 +101,8 @@ fxparty: int;
 fxstruck: int;	# the monsters the turn reached, by place, a bit each
 fxfell: int;	# those of them it beat, a bit each
 fxhurts: string;	# what each place on the stage lost, with commas between
+fxmiss: int;	# whom on the stage a blow missed, a bit each
+fxmissed: int;	# and which heroes a foe's did
 fxheroes: string;	# and what each hero still standing lost to a foe's turn, or got back in a hero's
 fxaim: int;	# the place of the one it was aimed at, or -1
 turnat: int;	# when the next foe takes its turn, by animms
@@ -112,6 +114,9 @@ battleover: int;
 overat: int;
 resultres: int;
 resultlines: list of string;
+resultseq: int;
+resultat: int;	# when they began to be told, by animms
+resulttold: int;	# and how many have been
 resulttitle: string;
 lastsave: ref Game->State;	# what a lost fight can go back to
 scenefd: ref Sys->FD;
@@ -1779,7 +1784,59 @@ tickbattle(g: ref Game->State): int
 		showresults(g);
 		drawnow = 1;
 	}
+	# A bar still falling is drawn as it falls.
+	if(mode == BATTLE && bui != nil && g != nil && bui->settling(g.battle, animms))
+		drawnow = 1;
+	if(mode == RESULTS && telling() && animms - resultat >= TELLFIRST + resulttold * TELLEACH){
+		tellnext();
+		drawnow = 1;
+	}
 	return drawnow;
+}
+
+# What a won fight brought is told a line at a time, each with its sound.
+TELLFIRST: con 500;
+TELLEACH: con 250;
+
+telling(): int
+{
+	return resulttold < listlenstr(resultlines);
+}
+
+tellnext()
+{
+	l := resultlines;
+	for(i := 0; i < resulttold && l != nil; i++)
+		l = tl l;
+	resulttold++;
+	if(l != nil)
+		writeresultscene(tellsound(hd l));
+}
+
+# The sound a line of the results is told with.
+tellsound(s: string): string
+{
+	n := len s;
+	if(n > 9 && s[n-9:] == "LEVEL UP!")
+		return "level";
+	if(n > 4 && s[0:4] == "GOLD")
+		return "gold";
+	if(n > 5 && (s[0:5] == "FOUND" || s[0:4] == "LOOT"))
+		return "loot";
+	if(n > 3 && s[n-3:] == " XP")
+		return "xp";
+	return "line";
+}
+
+told(): list of string
+{
+	r: list of string;
+	l := resultlines;
+	for(i := 0; i < resulttold && l != nil; i++){
+		r = appendstr(r, hd l);
+		l = tl l;
+	}
+	return r;
 }
 
 # ---- soak: the game played by itself ------------------------------
@@ -2248,6 +2305,8 @@ run(g: ref Game->State)
 				 ev.key == " " || ev.key == "enter")){
 				if(mode == DIALOG)
 					dialogTap(w/2, h - 60, w, h);
+				else if(mode == RESULTS && telling())
+					resulttold = listlenstr(resultlines);
 				else if(mode == RESULTS)
 					dismissresults(g);
 				else if(mode == LEVELUP)
@@ -2778,6 +2837,10 @@ tap(g: ref Game->State, ev: ref Input->Event, w, h: int)
 			if(k == 2)
 				lastsave = nil;
 		}
+		if(telling()){
+			resulttold = listlenstr(resultlines);	# all of it, at once
+			return;
+		}
 		dismissresults(g);
 		return;
 	}
@@ -3029,6 +3092,8 @@ showturn(g: ref Game->State, prevlog: list of ref Battle->Event, actor: int,
 	fxfell = 0;
 	fxhurts = "";
 	fxheroes = "";
+	fxmiss = 0;
+	fxmissed = 0;
 	for(i := 0; i < len st.units; i++){
 		p := placeof(st, stood, i);
 		if(p < 0 || p > 15 || st.units[i].side != Battle->ENEMY)
@@ -3058,7 +3123,11 @@ showturn(g: ref Game->State, prevlog: list of ref Battle->Event, actor: int,
 		if(e.actor != e.target && st.units[actor].side == Battle->ENEMY)
 			continue;
 		k := placeof(st, stood, e.target);
-		if(k < 0 || k > 15 || (fxstruck & (1 << k)))
+		if(k < 0 || k > 15)
+			continue;
+		if(e.kind == Battle->EVMISS)
+			fxmiss |= 1 << k;
+		if(fxstruck & (1 << k))
 			continue;
 		fxstruck |= 1 << k;
 		one = k;
@@ -3164,6 +3233,23 @@ heroessum(st: ref Battle->State, prevlog: list of ref Battle->Event, actor, kind
 	return s;
 }
 
+# Which of the heroes still standing a turn missed.
+heroesmissed(st: ref Battle->State, prevlog: list of ref Battle->Event, actor: int): int
+{
+	m := 0;
+	n := 0;
+	for(i := 0; i < len st.units; i++){
+		u := st.units[i];
+		if(u == nil || u.side != Battle->PARTY || u.c == nil || u.c.hp <= 0)
+			continue;
+		for(l := st.log; l != nil && l != prevlog; l = tl l)
+			if((hd l).kind == Battle->EVMISS && (hd l).target == i && (hd l).actor == actor)
+				m |= 1 << n;
+		n++;
+	}
+	return m;
+}
+
 foefx(g: ref Game->State, prevlog: list of ref Battle->Event, actor: int,
 	stood: array of int)
 {
@@ -3189,6 +3275,7 @@ foefx(g: ref Game->State, prevlog: list of ref Battle->Event, actor: int,
 	}
 	if(fxenemies != 0){
 		fxheroes = heroessum(st, prevlog, actor, Battle->EVDAMAGE);
+		fxmissed = heroesmissed(st, prevlog, actor);
 		fxtag = "foe";
 		fxaim = placeof(st, stood, actor);
 	}else if(fxdmg > 0)
@@ -3880,9 +3967,17 @@ showresults(g: ref Game->State)
 	for(dl := g.drops; dl != nil; dl = tl dl)
 		lines = appendstr(lines, "LOOT  " + hd dl);
 	resultlines = lines;
+	resultat = animms;
+	resulttold = listlenstr(lines);
 	battleover = 0;
 	clearfx();
+	if(bui != nil)
+		bui->quiet();
 	pushscreen(RESULTS);
+	if(resultres == Battle->VICTORY && use3d && soak == 0){
+		resulttold = 0;
+		writeresultscene("won");
+	}
 }
 
 dismissresults(g: ref Game->State)
@@ -3996,6 +4091,8 @@ clearfx()
 	fxfell = 0;
 	fxhurts = "";
 	fxheroes = "";
+	fxmiss = 0;
+	fxmissed = 0;
 	fxstruck = 0;
 	fxaim = -1;
 	helduntil = 0;
@@ -4055,12 +4152,34 @@ resultsTest(g: ref Game->State, w, h: int): int
 		if(hd rl != nil && len (hd rl) > 3 &&
 			(hd rl)[len (hd rl) - 2:] == "XP")
 			hasxp = 1;
-	if(mode == RESULTS && hasxp)
+	if(mode == RESULTS && hasxp && tellingtest(g, w, h))
 		bits |= 2;
 	dismissresults(g);
 	if(g.battle == nil && mode == EXPLORE)
 		bits |= 4;
 	return bits;
+}
+
+# The results are told a line at a time, and a tap tells the rest and
+# leaves them up.
+tellingtest(g: ref Game->State, w, h: int): int
+{
+	n := listlenstr(resultlines);
+	resulttold = 0;
+	resultat = animms;
+	if(!telling() || told() != nil)
+		return 0;
+	tickbattle(g);
+	if(resulttold != 0)
+		return 0;
+	for(i := 0; i < 10 && resulttold == 0; i++)
+		tickbattle(g);
+	if(resulttold != 1 || listlenstr(told()) != 1 || hd told() != hd resultlines)
+		return 0;
+	tap(g, ref Input->Event(Input->TAP, w/2, h/2, w/2, h/2, 0, 0, ""), w, h);
+	return mode == RESULTS && resulttold == n && !telling() &&
+		tellsound("A  LEVEL UP!") == "level" && tellsound("GOLD  +5") == "gold" &&
+		tellsound("FOUND  CAP") == "loot" && tellsound("LOOT  CAP") == "loot" && tellsound("A  +5 XP") == "xp";
 }
 
 # Victory with level-up points waiting: results show, dismiss
@@ -4566,7 +4685,7 @@ writebattlescene(g: ref Game->State)
 			kind += ":";
 		kind += ":" + string fxparty + ":" + string fxaim +
 			":" + string fxstruck + ":" + string fxfell + ":" + fxhurts +
-			":" + fxheroes;
+			":" + fxheroes + ":" + string fxmiss + ":" + string fxmissed;
 	}
 	# The party stands on the battle stage too (backs to the
 	# camera, Phantasy Star style): send living members' callings.
@@ -4585,8 +4704,8 @@ writebattlescene(g: ref Game->State)
 			# and what they wear, for the view to dress them in
 			prow += battlemod->worn(g.cat, m.c);
 		}
-	# The whole party's hit points, fallen members counting 0, so
-	# the web view's music can tell how the fight is going.
+	# The whole party's hit points, fallen members counting 0, for the
+	# view to weigh a blow by; its music goes by the odds.
 	hp := 0;
 	hpmax := 0;
 	if(g.run != nil && rules != nil)
@@ -4598,8 +4717,8 @@ writebattlescene(g: ref Game->State)
 				hp += m.c.hp;
 			hpmax += rules->charmaxhp(m.c);
 		}
-	text := sys->sprint("kind %s\nmap %d 2\nrow %s\nrow %s\nparty %s\nhp %d %d\ncamera 0 1900 3900 0 0\nlight 0 2600 2200 1000 720 380 1000\n",
-		kind, len erow, erow, ranks, prow, hp, hpmax);
+	text := sys->sprint("kind %s\nmap %d 2\nrow %s\nrow %s\nparty %s\nhp %d %d\nodds %d\ncamera 0 1900 3900 0 0\nlight 0 2600 2200 1000 720 380 1000\n",
+		kind, len erow, erow, ranks, prow, hp, hpmax, battlemod->odds(st));
 	by := array of byte text;
 	if(sys->write(scenefd, by, len by) != len by)
 		sys->fprint(stderr, "vaultfall: short battle scene write\n");
@@ -4661,6 +4780,17 @@ writevictoryscene(statping: int)
 	scenefloor = "victory";
 	scenemap = "";
 	by := array of byte ("kind " + tag + "\n");
+	sys->write(scenefd, by, len by);
+}
+
+# A won fight's results, as they are told: what the line is, for its sound.
+writeresultscene(what: string)
+{
+	if(scenefd == nil || !use3d)
+		return;
+	scenefloor = "results";
+	scenemap = "";
+	by := array of byte ("kind victory:" + what + ":" + string ++resultseq + "\n");
 	sys->write(scenefd, by, len by);
 }
 
@@ -5118,7 +5248,7 @@ redraw(fd: ref Sys->FD, b: ref Draw9->Batch, g: ref Game->State, w, h: int)
 		screenmod->drawEnd(b,
 			screenmod->endLayout(w, h, listlenstr(resultlines),
 				len resultbuttons()),
-			resulttitle, resultlines, resultbuttons());
+			resulttitle, told(), resultbuttons());
 	else if(mode == LEVELUP){
 		if(levelmember >= 0 && levelmember < len g.run.party &&
 			g.run.party[levelmember] != nil &&

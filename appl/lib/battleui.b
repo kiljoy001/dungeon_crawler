@@ -288,6 +288,68 @@ rev(l: list of string): list of string
 	return r;
 }
 
+# By unit: the hit points last told, those before them, and when they changed.
+hpnow, hpwas, hpat: array of int;
+HPHOLD: con 300;	# until the blow has landed
+HPDRAIN: con 600;	# and the pale part's fall
+PALE: con int 16rF0D8B0FF;
+
+quiet()
+{
+	hpnow = hpwas = hpat = nil;
+}
+
+hpshown(i, hp, ms: int): (int, int)
+{
+	if(i < 0)
+		return (hp, hp);
+	if(hpnow == nil || i >= len hpnow){
+		n := i + 8;
+		a := array[n] of { * => -1 };
+		w := array[n] of { * => -1 };
+		t := array[n] of { * => 0 };
+		if(hpnow != nil){
+			a[0:] = hpnow;
+			w[0:] = hpwas;
+			t[0:] = hpat;
+		}
+		hpnow = a;
+		hpwas = w;
+		hpat = t;
+	}
+	if(hpnow[i] < 0)
+		hpnow[i] = hpwas[i] = hp;
+	else if(hpnow[i] != hp){
+		(nil, end) := hpshown(i, hpnow[i], ms);		# from where it had got to
+		hpwas[i] = end;
+		hpnow[i] = hp;
+		hpat[i] = ms;
+	}
+	past := ms - hpat[i];
+	if(hpwas[i] == hp || past < 0 || past >= HPHOLD + HPDRAIN){
+		hpwas[i] = hp;
+		return (hp, hp);
+	}
+	if(past < HPHOLD)
+		return (hpwas[i], hpwas[i]);
+	left := HPHOLD + HPDRAIN - past;
+	end := hp + (hpwas[i] - hp) * left / HPDRAIN;
+	if(hp > hpwas[i])
+		return (end, end);	# got back: it fills
+	return (hp, end);
+}
+
+settling(st: ref Battle->State, ms: int): int
+{
+	if(st == nil || hpnow == nil)
+		return 0;
+	for(i := 0; i < len st.units && i < len hpnow; i++)
+		if(st.units[i] != nil && st.units[i].c != nil && hpnow[i] >= 0 &&
+			(hpwas[i] != hpnow[i] || hpnow[i] != st.units[i].c.hp))
+			return 1;
+	return 0;
+}
+
 drawBar(b: ref Draw9->Batch, r: Rect, cur, maxv: int, col: int)
 {
 	d9->rect(b, r.x, r.y, r.w, r.h, SHADOW);
@@ -622,8 +684,14 @@ drawcommon(b: ref Draw9->Batch, l: ref Layout, g: ref Game->State, ms, use3d: in
 			vw := d9->textwidth(hv, 1);
 			d9->text(b, r.x + r.w - vw, r.y + 1, 1, DIM, hv);
 			bw -= drawAilments(b, u.c, r.x + r.w - 2, r.y + 20, bw - 40);
-			drawBar(b, rect(tx, r.y+18, bw, 6), u.c.hp,
+			(shown, pale) := hpshown(i, u.c.hp, ms);
+			drawBar(b, rect(tx, r.y+18, bw, 6), shown,
 				mhp, HPCOL);
+			if(pale > shown && mhp > 0){
+				from := bw * min(max(shown, 0), mhp) / mhp;
+				d9->rect(b, tx + from, r.y + 18,
+					bw * min(pale, mhp) / mhp - from, 6, PALE);
+			}
 			drawBar(b, rect(tx, r.y+26, bw, 4), u.c.magic,
 				rulesmod->charmaxmagic(u.c), MPCOL);
 			drawBar(b, rect(tx, r.y+32, bw, 4), u.c.psycho,

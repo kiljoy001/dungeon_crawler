@@ -85,6 +85,33 @@ init(nil: ref Draw->Context, nil: list of string)
 	t.asserteq(len st.order, 2, "order has two units");
 	t.asserteq(battle->current(st), 0, "party acts first");
 
+	# The odds: the party's part of the strength in the fight, in a hundred.
+	even := battle->odds(st);
+	t.assert(even > 0 && even < 100, "a fight has odds");
+	{
+		c := st.units[0].c;
+		was := c.hp;
+		c.hp = was / 4 + 1;
+		t.assert(battle->odds(st) < even, "a hurt hero's are worse");
+		c.hp = was;
+		foe := st.units[1].c;
+		fwas := foe.hp;
+		foe.hp = 1;
+		t.assert(battle->odds(st) > even, "and a hurt foe's better");
+		foe.hp = 0;
+		t.asserteq(battle->odds(st), 100, "with no foe left it is won");
+		foe.hp = fwas;
+		c.hp = 0;
+		t.asserteq(battle->odds(st), 0, "and with no hero, lost");
+		c.hp = was;
+		t.asserteq(battle->odds(st), even, "asking changes nothing");
+		(p1, e1) := onerat(5);
+		rat1 := e1[0];
+		gang := battle->start(p1, array[] of { rat1, rat1, rat1 }, cat, bag(0), rng->new(big 5));
+		t.assert(battle->odds(gang) < even, "three foes are worse than one");
+	}
+	t.asserteq(battle->odds(nil), 50, "no fight is an even one");
+
 	# One foe's move hurts one hero, unless the move is one that reaches
 	# them all.  Every kind of foe takes twenty turns against four.
 	{

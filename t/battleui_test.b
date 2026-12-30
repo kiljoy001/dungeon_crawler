@@ -298,6 +298,27 @@ init(nil: ref Draw->Context, nil: list of string)
 	(pn, ps) = bui->plate("Unbroken", 20);
 	t.assert(len pn > 0 && draw9->textwidth(pn, ps) <= 20, "one long word is cut to fit");
 
+	# A bar holds until the blow has landed, then what was lost drains.
+	bui->quiet();
+	(sh, pa) := bui->hpshown(0, 50, 1000);
+	t.assert(sh == 50 && pa == 50, "a bar begins where its hero is");
+	(sh, pa) = bui->hpshown(0, 30, 2000);
+	t.assert(sh == 50 && pa == 50, "the bar waits for the blow");
+	(sh, pa) = bui->hpshown(0, 30, 2600);
+	t.assert(sh == 30 && pa > 30 && pa < 50, "what was lost shows pale, and falls");
+	(sh, pa) = bui->hpshown(0, 10, 2600);
+	t.assert(sh < 50 && sh > 30, "struck again, it goes on from where it had got to");
+	(sh, pa) = bui->hpshown(0, 10, 9000);
+	t.assert(sh == 10 && pa == 10, "and comes to rest");
+	(sh, pa) = bui->hpshown(0, 40, 9000);
+	(sh, pa) = bui->hpshown(0, 40, 9700);
+	t.assert(sh > 10 && sh < 40 && pa == sh, "what is got back fills");
+	(sh, pa) = bui->hpshown(20, 7, 9700);
+	t.assert(sh == 7 && pa == 7, "any number of units");
+	bui->quiet();
+	(sh, pa) = bui->hpshown(0, 3, 9800);
+	t.assert(sh == 3, "another fight begins afresh");
+	bui->quiet();
 	finish(t);
 }
 

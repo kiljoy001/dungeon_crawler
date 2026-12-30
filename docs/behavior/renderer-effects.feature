@@ -145,25 +145,27 @@ Feature: Spells, hits, and places sound and look like themselves
   Scenario: What is sealed on a floor is heard there
     Given a floor whose scene names its burden
     When the party walks it
-    Then the floor's own song and the burden's take turns
+    Then one song plays for as long as they are on it, and no other floor has it
+    And it is the burden's where the burden belongs, or else the floor's own
     And a song a fight broke into goes on from the bar it was in
     And the burden is heard in the party's steps, and now and then from far off
     # proves: Online_Resume/scripts/test_webgpu_modules.mjs :: burden songs: every burden has a song to walk to and one to fight to
-    # proves: Online_Resume/scripts/test_webgpu_modules.mjs :: burden songs: a floor's songs take turns, and go on from where a fight broke in
+    # proves: Online_Resume/scripts/test_webgpu_modules.mjs :: music: one song to a floor, round and round, taken up again after a fight
     # proves: Online_Resume/scripts/test_webgpu_modules.mjs :: burden sounds: steps, a fight's opening and far-off sounds are each burden's own
 
-  Scenario: No two fights running have the same song
-    Given the party has fought once
-    When another fight begins, on any floor or on the trail
-    Then its song is not the last fight's
-    And a burden's floor, and the trail, has a battle song of its own among them
+  Scenario: A fight's song is chosen by the odds
+    Given the game has weighed both sides' health, blows and chances to hit
+    When a fight begins, on any floor or on the trail
+    Then an easy fight, an even one, one against the odds and one all but lost each open with a song of their own
+    And the even one goes with the song of the place, and the others are in its key or near it
     # proves: Online_Resume/scripts/test_webgpu_modules.mjs :: burden songs: every burden has a song to walk to and one to fight to
+    # proves: Online_Resume/scripts/test_webgpu_modules.mjs :: music: one song to a floor, round and round, taken up again after a fight
 
   Scenario: The battle song changes as the fight turns
     Given a fight has started with its opening sting and the normal battle song
-    When the party falls below about a third of its health, or loses a member while half hurt
-    Then a dreadful battle song takes over at the next bar line
-    When half the foes are down and the party is still well
+    When the odds turn well against the party
+    Then a harder battle song, and near the end a dreadful one, takes over at the next bar line
+    When the fight is all but won
     Then a battle song that cheers the party on takes over instead
     And a single blow or a little healing does not flip the song back
     And winning the fight still ends on the victory song

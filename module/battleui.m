@@ -21,6 +21,13 @@ BattleUI: module
 			ms: int);
 	draw3d:	fn(b: ref Draw9->Batch, l: ref Layout, g: ref Game->State,
 			ms: int);
+	# The hit point bars follow a blow: they hold until it has landed, and
+	# what was lost shows pale and drains.  settling tells whether any is
+	# still moving, ms being now; quiet forgets them, for another fight.
+	settling:	fn(st: ref Battle->State, ms: int): int;
+	quiet:	fn();
+	# What a bar shows, and its pale part's end, of one who has hp.
+	hpshown:	fn(i, hp, ms: int): (int, int);
 	# An enemy's name as it fits a plate w wide, and its text scale.
 	plate:	fn(name: string, w: int): (string, int);
 	# Where n choices of a move or an item are drawn and tapped, BACK last.

@@ -112,4 +112,7 @@ Battle: module
 	act:	fn(st: ref State, a: ref Action): list of ref Event;
 	enemyact:	fn(st: ref State): list of ref Event;
 	result:	fn(st: ref State): int;
+	# How the fight stands: the party's part of the two sides' strength
+	# together, in a hundred.  50 is an even fight.
+	odds:	fn(st: ref State): int;
 };

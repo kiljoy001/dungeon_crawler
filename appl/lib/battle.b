@@ -367,6 +367,91 @@ result(st: ref State): int
 	return st.result;
 }
 
+# What a unit's blow is worth against the other side as it stands, in tenths
+# of a point: its damage by its chance to land, over all who could be hit.
+blowworth(st: ref State, i: int, ab: ref Rules->Ability): int
+{
+	u := st.units[i];
+	opp := opposing(st, i, 1);
+	if(ab == nil || len opp == 0)
+		return 0;
+	hit := struck(st, u.c, ab);
+	n := 0;
+	for(k := 0; k < len opp; k++)
+		n += rulesmod->rawdamage(u.c, st.units[opp[k]].c, hit) *
+			hitchance(st, i, opp[k], ab) / 10;
+	# One that takes them all is worth the whole of it, and a row half.
+	case ab.target {
+	"all-enemies" =>	return n;
+	"row" =>	return max(n / len opp, n / 2);
+	}
+	return n / len opp;
+}
+
+# What a unit's turn is worth: for a hero the mean of a plain blow and the best
+# skill there is the power for, for a foe the mean of all it might do.
+turnworth(st: ref State, i: int): int
+{
+	u := st.units[i];
+	plain := blowworth(st, i, basicability(st, u.c));
+	best := 0;
+	sum := 0;
+	n := 0;
+	for(l := u.abilities; l != nil; l = tl l){
+		ab := datamod->findability(st.cat, hd l);
+		if(ab == nil || ab.power <= 0 ||
+			ab.target == "ally" || ab.target == "self" || ab.target == "all-allies")
+			continue;
+		if(ab.class == "magic" && u.c.magic < ab.cost ||
+			ab.class == "psycho" && u.c.psycho < ab.cost)
+			continue;
+		if(u.side == PARTY && (!rulesmod->canuse(u.c, ab) || !armed(st, u.c, ab)))
+			continue;
+		w := blowworth(st, i, ab);
+		best = max(best, w);
+		sum += w;
+		n++;
+	}
+	if(u.side == PARTY)
+		return (plain + max(plain, best)) / 2;
+	if(n == 0)
+		return plain;
+	return sum / n;
+}
+
+odds(st: ref State): int
+{
+	inits();
+	if(st == nil)
+		return 50;
+	# A side is as strong as what it can take by what it deals; as its
+	# members fall it deals less, so many weak ones count for less than one
+	# as strong as them all.
+	might := array[] of { 0.0, 0.0 };
+	left := array[] of { 0, 0 };
+	for(s := PARTY; s <= ENEMY; s++){
+		n := hp := deals := 0;
+		for(i := 0; i < len st.units; i++){
+			u := st.units[i];
+			if(u == nil || u.side != s || u.c == nil || u.c.hp <= 0)
+				continue;
+			n++;
+			hp += u.c.hp;
+			deals += turnworth(st, i);
+		}
+		left[s] = n;
+		if(n > 0)
+			might[s] = real hp * real deals * real (n + 1) / real (2 * n);
+	}
+	if(left[PARTY] > 0 && left[ENEMY] == 0)
+		return 100;
+	if(left[PARTY] == 0 && left[ENEMY] > 0)
+		return 0;
+	if(might[PARTY] + might[ENEMY] <= 0.0)
+		return 50;
+	return int (100.0 * might[PARTY] / (might[PARTY] + might[ENEMY]));
+}
+
 better(st: ref State, i, j: int, initv: array of int): int
 {
 	if(initv[i] != initv[j])
