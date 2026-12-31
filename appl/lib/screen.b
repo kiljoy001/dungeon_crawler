@@ -209,13 +209,25 @@ classRole(calling: string): string
 	return "ADVENTURER";
 }
 
+statname(i: int): string
+{
+	case i {
+	0 =>	return "PHYSICAL";
+	1 =>	return "AGILITY";
+	2 =>	return "WILLPOWER";
+	3 =>	return "CHARISMA";
+	4 =>	return "INTELLIGENCE";
+	}
+	return "";
+}
+
 statDesc(i: int): string
 {
 	case i {
 	0 =>	return "HP & melee damage";
 	1 =>	return "Speed, dodge & crit";
-	2 =>	return "Guard, wards & resist";
-	3 =>	return "Psycho, heals & flee";
+	2 =>	return "Guard, wards & resolve";
+	3 =>	return "Psycho, heals & resolve";
 	4 =>	return "Magic pool & spells";
 	}
 	return "";
@@ -674,15 +686,18 @@ partyLayout(w, h, members: int): ref PartyLayout
 	if(sw < 180)
 		sw = body.w;
 	stats := array[5] of Rect;
-	for(i = 0; i < 5; i++)
-		stats[i] = rect(body.x, body.y + 64 + i*30, sw, 28);
+	plus := array[5] of Rect;
+	for(i = 0; i < 5; i++){
+		stats[i] = rect(body.x, body.y + 66 + i*41, sw, 38);
+		plus[i] = rect(body.x + sw - 60, stats[i].y + 1, 50, 36);
+	}
 	bh := 20;
 	hpbar := rect(body.x, body.y + 322, sw, bh);
 	mpbar := rect(body.x, body.y + 346, sw, bh);
 	ppbar := rect(body.x, body.y + 370, sw, bh);
 	abilities := rect(body.x + sw + 10, body.y, body.w - sw - 10, body.h);
 	return ref PartyLayout(w, h, rect(0, 0, w, hh), body, tabs, tab,
-		stats, hpbar, mpbar, ppbar, abilities);
+		stats, plus, hpbar, mpbar, ppbar, abilities);
 }
 
 skilllisted(c: ref Rules->Character, ab: ref Rules->Ability): int
@@ -703,6 +718,13 @@ drawBar(b: ref d9->Batch, r: Rect, cur, max: int, col: int, label: string)
 	if(fill > 0)
 		d9->rect(b, r.x, r.y, fill, r.h, col);
 	d9->text(b, r.x + 4, r.y + (r.h - 7)/2, 1, FG, label);
+}
+
+drawDerived(b: ref d9->Batch, x, y: int, name, n, what: string)
+{
+	d9->text(b, x, y, 1, ACCENT, name);
+	d9->text(b, x + d9->textwidth(name, 1) + 8, y - 4, 2, FG, n);
+	d9->text(b, x, y + 14, 1, DIM, what);
 }
 
 drawParty(b: ref d9->Batch, l: ref PartyLayout,
@@ -748,34 +770,36 @@ drawParty(b: ref d9->Batch, l: ref PartyLayout,
 	d9->text(b, l.body.x + 72, l.body.y + 46, 1, DIM,
 		"LEVEL " + string c.level + "   XP " + string c.xp);
 
-	labels := array[5] of string;
-	labels[0] = "PHY";
-	labels[1] = "AGI";
-	labels[2] = "WIL";
-	labels[3] = "CHA";
-	labels[4] = "INT";
 	for(i = 0; i < 5; i++){
-		d9->text(b, l.stats[i].x + 14, l.stats[i].y + 6, 2, FG,
-			labels[i] + " " + string rulesmod->getstat(c.stats, i) +
-			" (" + string rulesmod->effective_stat(c, i) + ")");
-		d9->text(b, l.stats[i].x + 168, l.stats[i].y + 10, 1, DIM,
-			statDesc(i));
+		r := l.stats[i];
+		base := rulesmod->getstat(c.stats, i);
+		n := string base;
+		if((e := rulesmod->effective_stat(c, i)) != base)
+			n += " (" + string e + ")";
+		d9->text(b, r.x + 14, r.y + 4, 2, FG, statname(i));
+		d9->text(b, r.x + 172, r.y + 4, 2, GOLD, n);
+		d9->text(b, r.x + 14, r.y + 21, 1, DIM, statDesc(i));
+		if(c.points > 0 && base < Rules->TRAINMAX)
+			drawButtonHot(b, l.plus[i], "+");
+	}
+	if(c.points > 0){
+		s := string c.points + " POINTS TO SPEND";
+		if(c.points == 1)
+			s = "1 POINT TO SPEND";
+		sc := 2;
+		if(l.stats[0].w < 440)
+			sc = 1;
+		d9->text(b, l.stats[0].x + l.stats[0].w - d9->textwidth(s, sc) - 10, l.body.y + 46 - 4 * (sc - 1),
+			sc, GOLD, s);
 	}
 
-	d9->text(b, l.body.x + 14, l.body.y + 220, 1, ACCENT,
-		"SPD " + string rulesmod->speed(effstats(c)) +
-		" (turn order)   GUILE " + string rulesmod->guile(effstats(c)) +
-		" (evade/flee)");
-	gx0 := l.body.x + 14;
-	gx1 := l.body.x + (l.abilities.x - l.body.x) / 2;
-	d9->text(b, gx0, l.body.y + 240, 1, FG, "WPN  " + itemname(cat, c.weapon));
-	d9->text(b, gx1, l.body.y + 240, 1, FG, "HLM  " + itemname(cat, c.helm));
-	d9->text(b, gx0, l.body.y + 256, 1, FG, "ARM  " + itemname(cat, c.armor));
-	d9->text(b, gx1, l.body.y + 256, 1, FG, "GLV  " + itemname(cat, c.gloves));
-	d9->text(b, gx0, l.body.y + 272, 1, FG, "BTS  " + itemname(cat, c.boots));
-	d9->text(b, gx1, l.body.y + 272, 1, FG, "RNG  " + itemname(cat, c.ring));
-	d9->text(b, gx0, l.body.y + 288, 1, FG, "AML  " + itemname(cat, c.amulet));
-	d9->text(b, gx1, l.body.y + 288, 1, FG, "CHM  " + itemname(cat, c.charm));
+	es := effstats(c);
+	dx := l.stats[0].w / 3;
+	dy := l.hpbar.y - 38;
+	drawDerived(b, l.body.x + 14, dy, "SPEED", string rulesmod->speed(es), "who goes first");
+	drawDerived(b, l.body.x + 14 + dx, dy, "GUILE", string rulesmod->guile(es), "getting away");
+	drawDerived(b, l.body.x + 14 + 2 * dx, dy, "RESOLVE", string rulesmod->resolve(es) + "%",
+		"spells hurt less");
 
 	drawBar(b, l.hpbar, c.hp, rulesmod->charmaxhp(c), HPCOL,
 		"HP " + string c.hp + "/" + string rulesmod->charmaxhp(c));
@@ -798,10 +822,8 @@ drawParty(b: ref d9->Batch, l: ref PartyLayout,
 		if(ab.cost > 0){
 			if(ab.class == "magic")
 				costtag = string ab.cost + " MP";
-			else if(ab.class == "psycho")
-				costtag = string ab.cost + " PP";
 			else
-				costtag = ab.class + " " + string ab.cost;
+				costtag = string ab.cost + " PP";
 			ge := datamod->findeffect(cat, ab.effect);
 			if(ge != nil && ge.kind == Rules->GIVE)
 				costtag += "+HP";
@@ -923,6 +945,16 @@ reqtext(a: ref Rules->Ability): string
 		out += s + " " + string v;
 	}
 	return out;
+}
+
+tapPartyStat(l: ref PartyLayout, x, y: int): int
+{
+	if(l == nil)
+		return -1;
+	for(i := 0; i < len l.plus; i++)
+		if(inrect(l.plus[i], x, y))
+			return i;
+	return -1;
 }
 
 tapParty(l: ref PartyLayout, x, y: int): int
@@ -1267,12 +1299,6 @@ drawLevel(b: ref d9->Batch, l: ref LevelLayout, cat: ref Data->Catalog,
 	ptw := d9->textwidth(ptxt, 2);
 	d9->text(b, ppx + (pw - ptw) / 2, ppy + 10, 2, pfg, ptxt);
 
-	labels := array[5] of string;
-	labels[0] = "PHY";
-	labels[1] = "AGI";
-	labels[2] = "WIL";
-	labels[3] = "CHA";
-	labels[4] = "INT";
 	scols := array[5] of int;
 	scols[0] = int 16rD85A4AFF;
 	scols[1] = int 16r54C87AFF;
@@ -1288,10 +1314,10 @@ drawLevel(b: ref d9->Batch, l: ref LevelLayout, cat: ref Data->Catalog,
 		d9->rect(b, r.x, r.y, r.w, 1, BORDER);
 		d9->rect(b, r.x, r.y + r.h - 1, r.w, 1, BORDER);
 		d9->text(b, r.x + 14, r.y + 8, 2, FG,
-			labels[i] + "  " + string val);
+			statname(i) + "  " + string val);
 
 		# Visual stat growth meter bar
-		barX := r.x + 132;
+		barX := r.x + 224;
 		barW := l.plus[i].x - barX - 18;
 		if(barW > 40){
 			barY := r.y + 10;

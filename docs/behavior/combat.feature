@@ -157,10 +157,11 @@ Feature: Fights are turn-based and end with a results screen
 
   Scenario: Monsters stand in two rows, and a weapon must clear the front one first
     Given a fight with a monster in the front row and one behind it
-    When a hero aims a blade, or a weapon art, at the back row
+    When a hero aims a blade, or a weapon art done with one, at the back row
     Then the blow is refused, the turn is not used up, and the screen says the front row is in the way
     And a spell, a mind art, an arrow or a thrown boomerang can be aimed at either row
     And so can the plain attack of a staff, a wand, an orb, beads, a hand bell or a chime staff, whoever holds it
+    And a hero's skills reach just as far as the weapon they are done with
     And once the front row has fallen anything can reach the back row
     And three or four monsters of one kind also stand in two rows
     # proves: dungeon_crawler/t/battle_test.b :: a blade does not reach the back row
@@ -170,7 +171,8 @@ Feature: Fights are turn-based and end with a results screen
     # proves: dungeon_crawler/t/battle_test.b :: a mind art reaches every row
     # proves: dungeon_crawler/t/battle_test.b :: an arrow reaches the back row
     # proves: dungeon_crawler/t/battle_test.b :: what is cast from reaches the back row
-    # proves: dungeon_crawler/t/battle_test.b :: but not a blow struck with it
+    # proves: dungeon_crawler/t/battle_test.b :: and so does a skill done with it
+    # proves: dungeon_crawler/t/battle_test.b :: nor does a skill done with it
     # proves: dungeon_crawler/t/battle_test.b :: what is struck with does not
     # proves: dungeon_crawler/t/battle_test.b :: with the front row down the back row is open
     # proves: dungeon_crawler/t/battle_test.b :: four of a kind stand two and two

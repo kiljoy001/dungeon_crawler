@@ -54,6 +54,26 @@ Folk: module
 	behind:	fn(w: ref Walker, px, py: int): int;
 	# They have seen the party, or jump at it (j), and stay where they are.
 	meet:	fn(w: ref Walker, px, py, jump: int);
+	# Something in the shadows on a floor's walls.  It stands on the wall over
+	# the cell x, y, on its side dir (0 to 3, from the wall to the cell: north,
+	# east, south, west).  Come near and it goes along the wall and is gone, and
+	# is by the party again further on; the SLIPS and first time it does not go.
+	Haunt: adt
+	{
+		x, y, dir: int;
+		near: int;		# the party's steps since it came near, 0 for not yet
+		slips: int;		# times it has gone
+	};
+	SLIPS: con 2;
+	SEEN: con 3;		# steps off at which it goes
+	STAYED, WENT, COMES: con iota;
+	haunt:	fn(rows: array of string, shut: list of (int, int), seed: big, px, py: int): ref Haunt;
+	# The party has taken a step, to px, py, facing as numbered in dir: whether
+	# the thing is where it was, is elsewhere, or comes off the wall at them.  It
+	# goes when it is seen, and comes at a party straight before it, near by.
+	stalk:	fn(h: ref Haunt, rows: array of string, shut: list of (int, int), seed: big, px, py, facing: int): int;
+	# "place shade:2:0 7 3 7 3": the side, whether it will stay, and the wall's cell.
+	shade:	fn(h: ref Haunt): string;
 	# "place walk:0:2:n 4 7 4 7": number, look, way, and the cell.
 	lines:	fn(st: ref Street): string;
 };

@@ -992,7 +992,7 @@ drawExploreStatus(b: ref d9->Batch, l: ref Layout, w: ref Explore->Walk,
 				key = " / E";
 			d9->text(b, ax + 8, ay + 35, 1, ACCENT, "CLICK " + verb + key);
 		}else if(sub != ""){
-			d9->text(b, ax + 8, ay + 21, 1, GOLD, sub);
+			drawWrapped(b, ax + 8, ay + 21, aw - 16, 1, GOLD, sub);
 			d9->text(b, ax + 8, ay + 35, 1, DIM, "TURN A / D");
 		}else{
 			(what, way) := guide(w);

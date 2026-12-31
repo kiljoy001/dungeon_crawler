@@ -156,6 +156,7 @@ parseeffect(e: ref Vtab->Entry): ref Rules->Effect
 	"give" =>	kind = Rules->GIVE;
 	"cure" =>	kind = Rules->CURE;
 	"miss" =>	kind = Rules->MISS;
+	"hide" =>	kind = Rules->HIDE;
 	}
 	return ref Rules->Effect(vtab->get(e, "id"), vtab->get(e, "name"),
 		kind, vtab->get(e, "stat"),

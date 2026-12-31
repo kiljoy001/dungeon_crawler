@@ -121,8 +121,10 @@ Feature: A run can be put down and picked up again
     When the win earns a step up
     Then closing the results opens the step-up screen
     And spending the points there returns to exploring
+    And a level gained from a trap, a shrine or an event opens it too, once its message is read
     # proves: dungeon_crawler/t/app_test.b :: kill plays, results show, dismiss returns
     # proves: dungeon_crawler/t/app_test.b :: results with level-up spend and return
+    # proves: dungeon_crawler/t/app_test.b :: a level gained outside a fight opens the step-up screen, once
     # proves: dungeon_crawler/t/screen_test.b :: level draws
     # proves: dungeon_crawler/t/screen_test.b :: level plus hit
     # proves: dungeon_crawler/t/screen_test.b :: level done hit

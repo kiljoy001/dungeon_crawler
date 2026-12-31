@@ -83,13 +83,13 @@ state(party: array of ref Save->Member): (string, int)
 	return ("", hurt);
 }
 
-# Who in the party can wear or wield it, or "".
-fits(party: array of ref Save->Member, it: ref Rules->Item): string
+# Whether anyone in the party can wear or wield it.
+fits(party: array of ref Save->Member, it: ref Rules->Item): int
 {
 	for(i := 0; i < len party; i++)
 		if(party[i] != nil && party[i].c != nil && rules->unfit(party[i].c, it) == "")
-			return party[i].c.name;
-	return "";
+			return 1;
+	return 0;
 }
 
 greet(trade: string, party: array of ref Save->Member, n: int): string
@@ -139,8 +139,9 @@ greet(trade: string, party: array of ref Save->Member, n: int): string
 		"If I haven't got it, you don't need it." }, n);
 }
 
-look(trade: string, party: array of ref Save->Member, it: ref Rules->Item): string
+advise(trade: string, party: array of ref Save->Member, it: ref Rules->Item, who, old: string): string
 {
+	inits();
 	if(it == nil)
 		return "";
 	if(it.slot == "")
@@ -151,19 +152,32 @@ look(trade: string, party: array of ref Save->Member, it: ref Rules->Item): stri
 		"camp" =>	return it.name + ".  You'll be glad of it one floor from now.";
 		* =>	return "The " + it.name + "!  I sell a good many of those.";
 		}
-	who := fits(party, it);
-	if(who == "")
+	if(!fits(party, it))
 		case trade {
 		"smith" =>	return "None of you is fit for the " + it.name + " yet.  Train, then come back.";
 		"camp" =>	return "The " + it.name + "?  It would wear you, not the other way about.";
 		* =>	return "The " + it.name + " is more than any of you can manage yet, I'm afraid.";
 		}
+	if(who == "")
+		case trade {
+		"smith" =>	return "The " + it.name + "?  You've as good on you already, or better.  Keep your gold.";
+		"relief" =>	return "Keep your money, dears.  The " + it.name + " is no better than what you have on.";
+		"camp" =>	return "The " + it.name + " won't get you any further down than what you're wearing.";
+		* =>	return "The " + it.name + "?  Lovely thing, but you've all got as good on you.  Don't tell anyone I said so.";
+		}
+	if(old == "")
+		case trade {
+		"smith" =>	return who + " has nothing of the kind.  Start with the " + it.name + ".";
+		"relief" =>	return "The " + it.name + " is for " + who + ", who is going without.";
+		"camp" =>	return who + " is walking about down here with nothing there at all.  Take the " + it.name + ".";
+		* =>	return "The " + it.name + "?  Look at " + who + ", going without one!  Made for each other.";
+		}
 	case trade {
-	"smith" =>	return who + " could carry the " + it.name + ".  I'd not say it if it wasn't so.";
-	"relief" =>	return "I think the " + it.name + " would suit " + who + ".";
-	"camp" =>	return who + " could use the " + it.name + ".  Down here you take what fits.";
+	"smith" =>	return who + " should carry the " + it.name + ".  It's better than the " + old + ", and I'd not say it if it wasn't so.";
+	"relief" =>	return "I think the " + it.name + " would do " + who + " more good than the " + old + ".";
+	"camp" =>	return who + " wants the " + it.name + ".  The " + old + " won't do, further down.";
 	}
-	return "The " + it.name + "?  Made for " + who + ", you'd think!";
+	return "The " + it.name + "?  On " + who + "!  You'd never look at that " + old + " again.";
 }
 
 speak(trade: string, what: int, party: array of ref Save->Member, it: ref Rules->Item, n: int): string
@@ -180,7 +194,6 @@ speak(trade: string, what: int, party: array of ref Save->Member, it: ref Rules-
 	}
 	case what {
 	GREET =>	return greet(trade, party, n);
-	LOOK =>	return look(trade, party, it);
 	BOUGHT =>
 		return (array[] of { "Good choice.  Bring it back in one piece.",
 			"Keep it where you can reach it.", "Yours.  No returns.",

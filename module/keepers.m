@@ -3,7 +3,7 @@ Keepers: module
 	PATH: con "/dis/lib/vault/keepers.dis";
 
 	# What is happening at the counter.
-	GREET, LOOK, BOUGHT, SOLD, POOR, NONELEFT, SELLING, NOTHING, BUYING: con iota;
+	GREET, BOUGHT, SOLD, POOR, NONELEFT, SELLING, NOTHING, BUYING: con iota;
 
 	# A shop's keeper, by its trade: what they are called.
 	name:	fn(trade: string): string;
@@ -12,6 +12,11 @@ Keepers: module
 	# and n, which picks among ways of saying the same.
 	speak:	fn(trade: string, what: int, party: array of ref Save->Member,
 			it: ref Rules->Item, n: int): string;
+
+	# What the keeper says of a thing at hand: who, of the party, it would better
+	# (Game's bestfor), and what they would take off for it, or "" for each.
+	advise:	fn(trade: string, party: array of ref Save->Member, it: ref Rules->Item,
+			who, old: string): string;
 
 	# What the innkeeper says when the party has rested, or cannot pay to.
 	inn:	fn(rested: int, n: int): string;

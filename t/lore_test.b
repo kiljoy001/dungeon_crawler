@@ -121,7 +121,7 @@ init(nil: ref Draw->Context, nil: list of string)
 	}
 
 	trades := array[] of { "lamplighter", "carrier", "watch", "mason", "shrouds", "clerk" };
-	verbs := array[] of { "hello", "kin", "side", "friend", "trouble", "raised", "war", "sealed", "broke",
+	verbs := array[] of { "hello", "kin", "side", "friend", "trouble", "raised", "war", "sealed", "broke", "casts",
 		"tool", "hid", "fell", "found", "took", "gave", "sold", "slew", "lost", "wrong", "ask", "idle" };
 	for(i := 0; i < len trades; i++)
 		for(j := 0; j < len verbs; j++)
@@ -131,7 +131,7 @@ init(nil: ref Draw->Context, nil: list of string)
 	placed := array[] of { "threshold-keeper", "town-guard", "town-merchant", "town-villager",
 		"stair-warden", "cistern-girl", "ash-pilgrim", "road-stranger" };
 	for(i = 4; i < len placed; i++)
-		for(vl := "hello" :: "kin" :: "friend" :: "way" :: "prize" :: "hid" :: "sealed" :: "tool" :: "fell" :: "took" ::
+		for(vl := "hello" :: "kin" :: "friend" :: "way" :: "prize" :: "hid" :: "sealed" :: "casts" :: "tool" :: "fell" :: "took" ::
 			"slew" :: "lost" :: "found" :: "wrong" :: "ask" :: "idle" :: nil; vl != nil; vl = tl vl)
 			t.assert(spice->count(cat, "folk." + placed[i] + "." + hd vl) > 0,
 				"each of those below has words of their own: " + placed[i] + " " + hd vl);
@@ -175,6 +175,17 @@ init(nil: ref Draw->Context, nil: list of string)
 		if(len g.run.facts != n || n != 3 || !lore->has(g.run, "took", r.name) || lore->has(g.run, "sold", r.name))
 			bad = "a thing done is written down once";
 		facts := lore->known(ch, g.run, nil);
+		casts := 0;
+		for(cl := facts; cl != nil; cl = tl cl)
+			if((hd cl).verb == "casts" && ch.sealers != nil && (hd cl).who == (hd ch.sealers).name)
+				casts++;
+		if(casts != 1)
+			bad = "the first keeper's shadow is not told of";
+		beaten := ref *g.run;
+		lore->add(beaten, 2, "slew", "Ama", "the Dark Passenger", "the cistern");
+		for(cl = lore->known(ch, beaten, nil); cl != nil; cl = tl cl)
+			if((hd cl).verb == "casts")
+				bad = "the shadow is said to walk after it is beaten";
 		for(fl := facts; fl != nil; fl = tl fl)
 			if((hd fl).verb == "tool" && (hd fl).what == r.name)
 				bad = "a tool the party has is said to lie below yet";

@@ -9,6 +9,7 @@ Feature: Spells, hits, and places sound and look like themselves
     Then the move shows its own shapes, going their own way
     And no two abilities share them, and a greater form is not the lesser with more added
     And each kind of weapon has its own swing and its own effect
+    And a strike of the body made with a bow in the hand is a shot, and with a boomerang a throw that comes home, each skill its own
     And a move that helps the party blooms over the party, not over the foe
     # proves: Online_Resume/scripts/test_webgpu_modules.mjs :: moves: every skill, combination and weapon is shown in a way of its own
     # proves: Online_Resume/scripts/test_webgpu_modules.mjs :: moves: what flies leaves the hand and comes to each in turn

@@ -40,6 +40,8 @@ Cmd: module {
 	offersTest: fn(g: ref Game->State, yes: int): int;
 	messageTest: fn(g: ref Game->State, step: ref Explore->Step): string;
 	eventTest: fn(g: ref Game->State, id: string, yes: int): string;
+	risenTest: fn(g: ref Game->State): string;
+	partyStatTest: fn(g: ref Game->State, w, h, member, stat: int): int;
 	partyTechTest: fn(g: ref Game->State, w, h, caster, k, target: int): string;
 	shopTest: fn(g: ref Game->State, trade: string, w, h: int, taps: list of string): string;
 	createCycleTest: fn(): int;
@@ -551,6 +553,12 @@ init(nil: ref Draw->Context, nil: list of string)
 		t.assert(pg != nil && pe == nil, "party screen run");
 		if(pg != nil){
 			wc := pg.run.party[1].c;
+			wc.points = 1;
+			will := wc.stats.willpower;
+			t.asserteq(cmd->partyStatTest(pg, 1024, 600, 1, Rules->WIL), 0, "a point kept back is spent on the party page");
+			t.asserteq(wc.stats.willpower, will + 1, "and the stat goes up");
+			cmd->partyStatTest(pg, 1024, 600, 1, Rules->WIL);
+			t.asserteq(wc.stats.willpower, will + 1, "with none left, nothing is raised");
 			wc.hp = 1;
 			pm := cmd->partyTechTest(pg, 1024, 600, 0, 0, -1);
 			t.asserteq(findsub(pm, "TAP WHO"), findsub(pm, "Mend: ") + 6,
@@ -596,6 +604,9 @@ init(nil: ref Draw->Context, nil: list of string)
 				"defeat results battle starts");
 			t.asserteq(cmd->resultsDefeatTest(rg2, 1024, 600), 15,
 				"defeat results dismiss to a clean mode");
+			(lg, nil) := game->newrun(rg2.cat, big 51);
+			t.assertseq(cmd->risenTest(lg), "message levelup explore kept",
+				"a level gained outside a fight opens the step-up screen, once");
 			tst := ref Explore->Step(Explore->FIXED, 0, 1, "", "stair-ambush");
 			(ag, nil) := game->newrun(rg2.cat, big 9);
 			sys->create("/tmp/pubapp", Sys->OREAD, Sys->DMDIR | 8r755);

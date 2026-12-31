@@ -331,14 +331,15 @@ init(nil: ref Draw->Context, nil: list of string)
 	t.asserteq(battle->reaches(st, 4, "", 0), 1, "the back row strikes the party");
 	st.units[0].c.weapon = bowid();
 	t.asserteq(battle->reaches(st, 0, "", 4), 1, "an arrow reaches the back row");
-	for(wl := "healer-staff" :: "spark-wand" :: "clouded-orb" :: "clay-beads" :: "knell-bell" :: "reed-staff" :: nil; wl != nil; wl = tl wl){
+	for(wl := "healer-staff" :: "spark-wand" :: "clouded-orb" :: "clay-beads" :: "knell-bell" :: "reed-staff" :: "hook-wood" :: nil; wl != nil; wl = tl wl){
 		st.units[0].c.weapon = hd wl;
 		t.asserteq(battle->reaches(st, 0, "", 4), 1, "what is cast from reaches the back row");
-		t.asserteq(battle->reaches(st, 0, "cleave", 4), 0, "but not a blow struck with it");
+		t.asserteq(battle->reaches(st, 0, "cleave", 4), 1, "and so does a skill done with it");
 	}
 	for(wl = "iron-sword" :: "boar-spear" :: "cracked-mace" :: "clay-censer" :: "field-scalpel" :: nil; wl != nil; wl = tl wl){
 		st.units[0].c.weapon = hd wl;
 		t.asserteq(battle->reaches(st, 0, "", 4), 0, "what is struck with does not");
+		t.asserteq(battle->reaches(st, 0, "cleave", 4), 0, "nor does a skill done with it");
 	}
 	st.units[0].c.weapon = "";
 	for(tn := 0; tn < len st.order; tn++)
@@ -444,6 +445,75 @@ init(nil: ref Draw->Context, nil: list of string)
 		rules->attackaccuracy(dst.units[1].c, dst.units[0].c, lance), "agility does not dodge magic");
 	t.asserteq(battle->hitchance(dst, 0, 1, bitten),
 		rules->attackaccuracy(dst.units[0].c, dst.units[1].c, bitten), "nor does a foe dodge by the heroes' rule");
+
+	# A strike of the body is paid for with psycho, and a fighter's plain blow
+	# gives a little back.  A foe's paid move hurts the resolute less.
+	{
+		(fw, fe) := threeparty(4);
+		fs := battle->start(fw, fe, cat, bag(1), rng->new(big 4));
+		while(battle->current(fs) >= 0 && fs.units[battle->current(fs)].side != Battle->PARTY)
+			battle->enemyact(fs);
+		me := battle->current(fs);
+		foe := -1;
+		for(fi := 0; fi < len fs.units; fi++)
+			if(foe < 0 && fs.units[fi].side == Battle->ENEMY)
+				foe = fi;
+		c := fs.units[me].c;
+		c.calling = "Warden";
+		c.stats = Rules->Stats(60, 60, 40, 40, 20);
+		c.psycho = 1;
+		strike := ref Battle->Action(Battle->ATTACK, "cleave", "", foe);
+		t.assertseq(battle->valid(fs, strike), "not enough psycho", "a strike of the body needs psycho");
+		c.psycho = 50;
+		fs.units[foe].c.hp = 9999;
+		t.assertseq(battle->valid(fs, strike), nil, "a strike there is psycho for");
+		battle->act(fs, strike);
+		t.asserteq(c.psycho, 50 - data->findability(cat, "cleave").cost, "and it costs it");
+		back := 0;
+		for(n := 0; n < 200 && back == 0; n++){
+			at := battle->current(fs);
+			for(fi = 0; fi < len fs.units; fi++)
+				fs.units[fi].c.hp = 9999;
+			if(at != me){
+				if(fs.units[at].side == Battle->PARTY)
+					battle->act(fs, ref Battle->Action(Battle->GUARD, "", "", at));
+				else
+					battle->enemyact(fs);
+				continue;
+			}
+			was := c.psycho;
+			for(evs := battle->act(fs, ref Battle->Action(Battle->ATTACK, "", "", foe)); evs != nil; evs = tl evs)
+				if((hd evs).kind == Battle->EVDAMAGE && (hd evs).actor == me)
+					back = c.psycho - was;
+		}
+		t.asserteq(back, rules->charmaxpsycho(c) * 6 / 100, "a plain blow gives a fighter psycho back");
+	}
+	{
+		took := array[2] of int;
+		for(k := 0; k < 2; k++){
+			took[k] = 0;
+			(rw, re) := onerat(5);
+			biter := ref *re[0];
+			biter.hfixed = 9999;
+			biter.abilities = "rend" :: nil;
+			rs := battle->start(rw, array[1] of {biter}, cat, bag(1), rng->new(big 5));
+			rc := rs.units[0].c;
+			for(n := 0; n < 400; n++){
+				rc.stats = Rules->Stats(20, 20, 20, 0 + k * 90, 20);
+				rs.units[1].c.psycho = 50;
+				rs.units[1].c.stats.physical = 100;
+				rc.hp = 9999;
+				rules->cleareffects(rc);
+				if(battle->current(rs) == 0)
+					battle->act(rs, ref Battle->Action(Battle->GUARD, "", "", 0));
+				else
+					for(evs := battle->enemyact(rs); evs != nil; evs = tl evs)
+						if((hd evs).kind == Battle->EVDAMAGE && (hd evs).target == 0 && (hd evs).text == "Rend")
+							took[k] += (hd evs).amount;
+			}
+		}
+		t.assert(took[0] > 0 && took[1] * 10 < took[0] * 9, "resolve takes from what a foe pays for");
+	}
 
 	# Psycho.
 	(bl, en3) := onebell(5);
@@ -851,14 +921,14 @@ init(nil: ref Draw->Context, nil: list of string)
 	(hp1, res1, n1) := h1;
 	(hp2, res2, n2) := h2;
 	t.asserteq(hp1, hp2, "deterministic hp");
-	t.asserteq(hp1, 48, "golden seed 21 hp");
+	t.asserteq(hp1, 49, "golden seed 21 hp");
 	t.asserteq(res1, VICTORY, "golden seed 21 result");
 	t.asserteq(n1, 11, "golden seed 21 log length");
 	t.asserteq(res1, res2, "deterministic result");
 	t.asserteq(n1, n2, "deterministic log length");
 	h3 := runscript(big 22);
 	(hp3, res3, n3) := h3;
-	t.asserteq(hp3, 50, "golden seed 22 hp");
+	t.asserteq(hp3, 51, "golden seed 22 hp");
 	t.asserteq(res3, VICTORY, "golden seed 22 result");
 	t.asserteq(n3, 10, "golden seed 22 log length");
 
@@ -922,6 +992,7 @@ init(nil: ref Draw->Context, nil: list of string)
 	boomerangs(t);
 	combinations(t);
 	spellswords(t);
+	lurking(t);
 	threats(t);
 	wearing(t);
 	finish(t);
@@ -1625,6 +1696,58 @@ spellswords(t: ref T)
 	e := battle->grown(rat, 40, 1);
 	st = battle->start(m, array[] of { e }, cat, bag(0), rng->new(big 1));
 	t.asserteq(rules->charmaxhp(st.units[1].c), rules->maxhp(e.stats), "levels harden heroes and not monsters");
+}
+
+# What fights from the wall: hard to hit there, but not with fire.
+lurking(t: ref T)
+{
+	mm := array[1] of { ref Member(rules->newcharacter("Ash", "Arcwright", Rules->Stats(30, 30, 30, 30, 60), "ember-lance"),
+		"ember-lance" :: nil) };
+	ee := array[1] of { data->findenemy(cat, "dark-passenger") };
+	st := battle->start(mm, ee, cat, bag(0), rng->new(big 5));
+	d := st.units[1].c;
+	blow := ref Rules->Ability("", "", "physical", "agility", "one", "", "", 0, 0, 0, 90, nil, "", "both", "", "");
+	fire := data->findability(cat, "ember-lance");
+	(sure, hot) := (battle->hitchance(st, 0, 1, blow), battle->hitchance(st, 0, 1, fire));
+	wall := data->findeffect(cat, "in-the-wall");
+	rules->addeffect(d, wall);
+	t.asserteq(battle->hitchance(st, 0, 1, blow), sure - wall.magnitude, "in the wall, it is missed more");
+	t.asserteq(battle->hitchance(st, 0, 1, fire), hot, "but not by fire");
+	d.hp = 100000;
+	for(i := 0; i < 40 && rules->haseffect(d, "in-the-wall"); i++){
+		while(battle->current(st) != 0)
+			battle->enemyact(st);
+		rules->addeffect(d, wall);
+		st.units[0].c.magic = 1000;
+		st.units[0].c.hp = 1000;
+		battle->act(st, ref Action(MAGIC, "ember-lance", "", 1));
+	}
+	t.assert(!rules->haseffect(d, "in-the-wall"), "fire that hits it brings it out of the wall");
+	rules->cleareffects(d);
+	rules->addeffect(d, wall);
+	rules->addeffect(d, data->findeffect(cat, "sear"));
+	t.asserteq(battle->hitchance(st, 0, 1, blow), sure, "alight, it is hidden by no wall");
+
+	# Left to itself it goes back in, but never while it burns.
+	back := burning := 0;
+	for(s := 0; s < 60; s++){
+		st = battle->start(mm, ee, cat, bag(0), rng->new(big (300 + s)));
+		st.units[0].c.hp = 100000;
+		st.units[1].c.hp = 100000;
+		if(s >= 30)
+			rules->addeffect(st.units[1].c, ref *data->findeffect(cat, "sear"));
+		while(battle->current(st) != 1)
+			battle->act(st, ref Action(GUARD, "", "", 0));
+		battle->enemyact(st);
+		if(rules->haseffect(st.units[1].c, "in-the-wall")){
+			if(s >= 30)
+				burning++;
+			else
+				back++;
+		}
+	}
+	t.assert(back > 5 && back < 25, "it goes back into the wall about as often as not");
+	t.asserteq(burning, 0, "but not while it burns");
 }
 
 finish(t: ref T)

@@ -84,6 +84,13 @@ Game: module
 	# Who stands on the floor the party is on, below ground: "npc stair-warden"
 	# and their cell, a few steps from the way in and in nobody's way.
 	resident:	fn(g: ref State): ref TownPlace;
+	# Whether the dark passenger is on the party's floor, HAUNTS floors in a
+	# hundred from the second down, and has not been beaten there: the seed of
+	# where, or 0.  One comes at a floor's strength, half as hardy again as the
+	# hardiest that floor breeds, and alone (startbattle, of a Step whose item
+	# is "passenger").
+	HAUNTS: con 12;
+	haunted:	fn(g: ref State): big;
 	STRANGE: con 25;	# one floor in so many, of those with nobody, has the road stranger
 	isperson:	fn(p: ref TownPlace): int;	# one of the town's people, not a landmark
 	rest:	fn(g: ref State): string;
@@ -115,6 +122,12 @@ Game: module
 	fieldtargeted:	fn(g: ref State, id: string): int;
 	menu:	fn(g: ref State, action, dir: string): (ref State, string);
 	equip:	fn(g: ref State, member: int, item: string): string;
+	# By how much a thing betters what a member has on in its place, for the
+	# way they fight; 0 or less when it does not, or they cannot wear it.
+	betters:	fn(g: ref State, member: int, it: ref Rules->Item): int;
+	# Whom in the party a thing betters most, or -1, and the name of what
+	# they would take off for it, or "".
+	bestfor:	fn(g: ref State, it: ref Rules->Item): (int, string);
 	use:	fn(g: ref State, member: int, item: string): string;
 	bagAction:	fn(g: ref State, kind, index, member: int): string;
 	startbattle:	fn(g: ref State, step: ref Explore->Step): string;

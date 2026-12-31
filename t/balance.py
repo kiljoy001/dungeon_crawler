@@ -132,6 +132,8 @@ SLOTS = "weapon armor helm gloves boots charm ring amulet".split()
 
 
 HPGROW = HPBASE = 10
+SECOND = constant("battle", "SECONDWIND")   # psycho a fighter's plain blow gives back, in hundredths of the whole
+RESOLVE = 1         # willpower and charisma turn part of a foe's spells and techniques
 
 # The weapon each caster's own strikes are struck with, for one who trains for them.  A strike is of the caster's own school, to hit and to resist,
 # but reaches only as far as the arm; it adds the weapon's power to its own and
@@ -404,6 +406,10 @@ def defence(t, cls):
     return d + t.s[PHY]//3 if t.guard else d
 
 
+def hides(a):
+    return bool(a.effect) and EFFECT[a.effect][0] == "hide"
+
+
 def raw(u, t, a):
     d = a.power + u.s[a.stat]*a.scale//100 - defence(t, a.cls)
     if a.mix:
@@ -416,6 +422,8 @@ def raw(u, t, a):
 def hitchance(u, t, a):
     n = aimed(u, t, a)
     off = sum(e[3] for e in u.eff.values() if e[0] == "miss")
+    if a.effect != "sear" and "sear" not in t.eff:
+        off += sum(e[3] for e in t.eff.values() if e[0] == "hide")
     return max(100 - MISSMOST, n - off) if off else n
 
 
@@ -457,7 +465,7 @@ class Fight:
         if not u.hero or a.cls != "physical" and not a.mix or (u.weapon and u.weapon["wtype"] == "bow"):
             return up
         held = getattr(a, "weapon", None) or u.weapon
-        if a.id == "" and not a.mix and held and held["wtype"] in FAR:
+        if held and held["wtype"] in FAR:
             return up
         front = [f for f in up if not f.back]
         return front or up
@@ -584,9 +592,13 @@ class Fight:
             d = max(1, d*(100 - t.ward)//100)
         if share != 1000:
             d = max(1, d*share//1000)
+        if t.hero and a.id and a.cost and RESOLVE:
+            d = max(1, d*(100 - min(40, (t.s[WIL] + t.s[CHA])//5))//100)
         t.hp -= d
         if u.hero:
             u.threat += d
+        if a.effect == "sear":
+            t.eff = {k: e for k, e in t.eff.items() if e[0] != "hide"}
         if a.effect and EFFECT[a.effect][0] == "drain":
             u.hp = min(max(u.hp, u.cap()), u.hp + d)
         if t.hp <= 0:
@@ -638,7 +650,8 @@ class Fight:
 
     def choice(self, u, t):
         can = [a for a in u.moves if not (a.cls == "magic" and u.mp < a.cost or
-               a.cls == "psycho" and u.pp < a.cost or a.cls == "physical" and a.cost)]
+               a.cls != "magic" and u.pp < a.cost) and
+               not (hides(a) and ("sear" in u.eff or any(hides(m) and m.effect in u.eff for m in u.moves)))]
         if not can:
             return None
         if u.hp*2 < u.cap() and self.d100() < 60:
@@ -656,7 +669,12 @@ class Fight:
         mark = self.pick(u)
         r, a = self.d100(), self.choice(u, mark)
         kind = "attack"
+        lair = next((m for m in u.moves if hides(m)), None) if u.ai == "lurker" else None
+        if lair and r < 50 and lair.effect not in u.eff and "sear" not in u.eff and u.pp >= lair.cost:
+            return self.use(u, lair, u)
         cast = a and a.cls != "physical"
+        if u.ai == "lurker" and r >= 40 and cast:
+            kind = "cast"
         if u.ai == "caster":
             kind = "cast" if r < 60 and cast else "guard" if r >= 90 else kind
         elif u.ai == "skirmisher":
@@ -666,7 +684,7 @@ class Fight:
                 kind = "guard"
             elif r >= 70 and cast:
                 kind = "cast"
-        elif r >= 80 and cast:
+        elif u.ai != "lurker" and r >= 80 and cast:
             kind = "cast"
         if kind == "guard":
             return self.guard(u)
@@ -689,7 +707,7 @@ class Fight:
         mine, other = (self.party, self.foes) if u.hero else (self.foes, self.party)
         if a.cls == "magic":
             u.mp = max(0, u.mp - a.cost)
-        if a.cls == "psycho" or a.id and getattr(a, "both", 0):
+        if a.id and (a.cls != "magic" or getattr(a, "both", 0)):
             u.pp = max(0, u.pp - a.cost)
         if a.target == "all-enemies":
             who = self.reach(u, a)
@@ -705,6 +723,8 @@ class Fight:
         if CENSER and u.hero and (a.mix or getattr(a, "weapon", None) is u.arm) and u.arm and (
                 u.arm["wtype"] == "censer" and "magic" in u.arm.get("smoke", SMOKE)) and sum(v.hp for v in who) < was:
             u.mp = min(u.capm(), u.mp + max(1, u.capm()*CENSER//100))
+        if not a.id and u.hero and u.calling in ("warden", "wayfarer") and sum(v.hp for v in who) < was:
+            u.pp = min(u.capp(), u.pp + max(1, u.capp()*SECOND//100))
         if not a.id and u.calling == "wayfarer" and u.hero:
             if t.hp <= 0:
                 t = next(iter(self.reach(u, a)), None)
@@ -753,7 +773,8 @@ class Fight:
     def usable(self, u, a):
         if a.cls == "magic" and u.mp < a.cost or a.both and u.pp <= a.cost:
             return False
-        return a.cls != "psycho" or u.pp > a.cost
+        # Nobody faints of a strike of the body.
+        return a.cls == "magic" or u.pp > a.cost - (a.cls == "physical")
 
     def play(self, u):
         a, t = self.decide(u)

@@ -51,10 +51,7 @@ init(nil: ref Draw->Context, nil: list of string)
 		t.assert(a.accuracy >= 1 && a.accuracy <= 100, "ability accuracy");
 		t.assert(a.class == "physical" || a.class == "magic" || a.class == "psycho",
 			"ability class "+a.id);
-		if(a.class == "physical")
-			t.asserteq(a.cost, 0, "physical cost "+a.id);
-		if(a.class != "physical")
-			t.assert(a.cost > 0, "pool ability cost "+a.id);
+		t.assert(a.cost > 0, "every move is paid for: "+a.id);
 		t.assert(a.target == "one" || a.target == "row" || a.target == "all-enemies" ||
 			a.target == "self" || a.target == "ally" ||
 			a.target == "ally-down" ||

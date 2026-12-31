@@ -30,6 +30,54 @@ dir: con "/tmp/vault-game-test";
 empty: con "/tmp/vault-game-empty";
 corrupt: con "/tmp/vault-game-corrupt";
 
+# A shopkeeper's advice goes to the one a thing would better most.
+testadvice(t: ref T, cat: ref Data->Catalog)
+{
+	(g, err) := game->newrunwith(cat, big 5, "warden" :: "wayfarer" :: "arcwright" :: "mender" :: nil,
+		"Bram" :: "Ily" :: "Maud" :: "Sable" :: nil);
+	if(g == nil){
+		t.error("a party to advise: " + err);
+		return;
+	}
+	for(i := 0; i < len g.run.party; i++)
+		g.run.party[i].c.stats = Rules->Stats(60, 60, 60, 60, 60);
+	# a mender who is no scholar
+	g.run.party[3].c.stats.intelligence = 20;
+	wants := array[] of { ("war-maul", "warden"), ("moth-knives", "wayfarer"), ("furnace-staff", "arcwright") };
+	for(i = 0; i < len wants; i++){
+		(id, calling) := wants[i];
+		(who, old) := game->bestfor(g, data->finditem(cat, id));
+		if(who < 0){
+			t.error(id + " is for nobody");
+			continue;
+		}
+		c := g.run.party[who].c;
+		t.assert(rules->classmatch(calling, c.calling), id + " is advised to the " + calling + ", wherever they stand in the party");
+		t.assertseq(old, data->finditem(cat, c.weapon).name, "and against what is in their hand");
+		g.run.bag = (id, 1) :: nil;
+		game->equip(g, who, id);
+		t.asserteq(game->betters(g, who, data->finditem(cat, id)), 0, "and no more once they have it");
+	}
+	(none, nil) := game->bestfor(g, data->finditem(cat, "rust-blade"));
+	t.asserteq(none, -1, "what is worse than all they have is for nobody");
+	(none, nil) = game->bestfor(g, data->finditem(cat, "salve"));
+	t.asserteq(none, -1, "nor is a cure a thing to wear");
+
+	# The one who goes without is the one it does most for.
+	g.run.party[3].c.helm = "";
+	(who, old) := game->bestfor(g, data->finditem(cat, "pot-helm"));
+	t.asserteq(who, 3, "a helm is for the bare head");
+	t.assertseq(old, "", "who takes nothing off for it");
+
+	# One trained to strike with a blade keeps to blades.
+	arc := g.run.party[2].c;
+	arc.weapon = "rust-blade";
+	arc.stats.physical = 99;
+	arc.stats.intelligence = 99;
+	t.asserteq(game->betters(g, 2, data->finditem(cat, "furnace-staff")), 0, "a spellsword is not told to put down their blade");
+	t.assert(game->betters(g, 2, data->finditem(cat, "ash-blade")) > 0, "but is told of a better one");
+}
+
 init(nil: ref Draw->Context, nil: list of string)
 {
 	sys = load Sys Sys->PATH;
@@ -559,6 +607,57 @@ init(nil: ref Draw->Context, nil: list of string)
 		t.assert(downtosanctum(gb, "buried-works"), "reach the works' sanctum");
 		beatboss(t, gb, "custodian");
 		t.asserteq(gb.run.complete, 1, "run complete");
+	}
+
+	# The dark passenger: on few floors, never the first, and strong.
+	(gh, eh) := game->newrun(cat, big 11);
+	t.assert(gh != nil && eh == nil && game->expedition(gh) == nil, "new run for the passenger");
+	if(gh != nil && downtosanctum(gh, "ash-vault")){
+		f := gh.walk.f;
+		room := f.roomseed;
+		on := at := 0;
+		for(k := 1; k <= 2000; k++){
+			f.roomseed = k;
+			if(game->haunted(gh) != big 0){
+				on++;
+				at = k;
+			}
+		}
+		t.assert(on > 2000 * Game->HAUNTS / 150 && on < 2000 * Game->HAUNTS / 70, "the passenger is on few floors: " + string on);
+		f.roomseed = at;
+		depth := f.depth;
+		f.depth = 1;
+		early := 0;
+		for(k = 1; k <= 200; k++){
+			f.roomseed = k;
+			early += game->haunted(gh) != big 0;
+		}
+		t.asserteq(early, 0, "and never on the first");
+		f.depth = depth;
+		f.roomseed = at;
+		se := game->startbattle(gh, ref Explore->Step(Explore->ENCOUNTER, 0, 1, "passenger", "dark-passenger"));
+		t.assert(se == nil, "the passenger can be fought" + se);
+		u := gh.battle.units[len gh.battle.units - 1];
+		t.asserteq(len gh.battle.units, len gh.run.party + 1, "it comes alone");
+		t.assertseq(u.c.name, "The Dark Passenger", "and is itself, whoever else is about the floor");
+		t.assert(rules->haseffect(u.c, "in-the-wall"), "it fights from the wall it was on");
+		most := 0;
+		for(el := f.encounters; el != nil; el = tl el){
+			ids := (hd el).t0 :: nil;
+			grp := data->findencounter(cat, (hd el).t0);
+			if(grp != nil)
+				ids = grp.enemies;
+			for(; ids != nil; ids = tl ids)
+				if((en := data->findenemy(cat, hd ids)) != nil && !en.boss && en.hmax > most)
+					most = en.hmax;
+		}
+		t.assert(u.maxhp > most * 3, "it is as hardy as a named monster");
+		gh.battle.result = Battle->VICTORY;
+		u.c.hp = 0;
+		t.asserteq(game->endbattle(gh), Battle->VICTORY, "and can be beaten");
+		t.assert(gh.drops != nil, "it always leaves something");
+		t.assert(game->haunted(gh) == big 0, "beaten, it is gone from that floor");
+		f.roomseed = room;
 	}
 
 	# The lower pens: a lost place behind a sealed door that the run's
@@ -1169,6 +1268,7 @@ init(nil: ref Draw->Context, nil: list of string)
 	clean();
 	cleanat(empty);
 	cleanat(corrupt);
+	testadvice(t, cat);
 	finish(t);
 }
 

@@ -205,6 +205,7 @@ init(nil: ref Draw->Context, nil: list of string)
 	(n, nil) := sys->tokenize(folk->lines(st), "\n");
 	t.asserteq(n, Lore->PEOPLE, "a line for each of them");
 	astray(t);
+	passenger(t);
 	finish(t);
 }
 
@@ -279,6 +280,77 @@ astray(t: ref T)
 	t.assert(w.dir == 'j' && w.face == 's', "they jump, and turn to the party");
 	folk->meet(w, w.x, w.y + 1, 0);
 	t.asserteq(w.dir, 'o', "or only turn");
+}
+
+# The dark passenger, on the wall: it goes off twice, and then it does not.
+passenger(t: ref T)
+{
+	rows := array[] of {
+		"####################",
+		"#........#.........#",
+		"#.######.#.#######.#",
+		"#.#....#...#.....#.#",
+		"#.#.##.#####.###.#.#",
+		"#...##.......###...#",
+		"####################",
+	};
+	dx := array[] of { 0, 1, 0, -1 };
+	dy := array[] of { -1, 0, 1, 0 };
+	early := offwall := close := never := 0;
+	for(seed := 1; seed <= 30; seed++){
+		h := folk->haunt(rows, nil, big seed, 1, 1);
+		if(h == nil){
+			t.error("a floor with walls has nothing on them");
+			return;
+		}
+		if(abs(h.x - 1) + abs(h.y - 1) < 4)
+			close++;
+		came := went := 0;
+		(x, y) := (1, 1);
+		way := 1;
+		for(i := 0; i < 600 && !came; i++){
+			# about the floor, by the left hand
+			for(k := 0; k < 4; k++){
+				d := (way + 3 + k) % 4;
+				if(rows[y + dy[d]][x + dx[d]] == '.'){
+					way = d;
+					break;
+				}
+			}
+			(x, y) = (x + dx[way], y + dy[way]);
+			case folk->stalk(h, rows, nil, big seed, x, y, way) {
+			Folk->WENT =>
+				went++;
+				if(abs(h.x - x) + abs(h.y - y) < 2)
+					close++;
+			Folk->COMES =>
+				came = 1;
+				if(h.slips < Folk->SLIPS)
+					early++;
+			}
+			if(rows[h.y][h.x] != '.' || rows[h.y - dy[h.dir]][h.x - dx[h.dir]] != '#')
+				offwall++;
+		}
+		if(!came || went < Folk->SLIPS)
+			never++;
+	}
+	t.asserteq(offwall, 0, "the passenger is always on a wall over open floor");
+	t.asserteq(close, 0, "it is never put down beside the party");
+	t.asserteq(early, 0, "it goes off along the wall twice before it stays");
+	t.asserteq(never, 0, "it finds a party that walks on");
+	hall := array[] of { "#########", "#.......#", "#.......#", "#.......#", "#.......#", "#########" };
+	h := ref Folk->Haunt(4, 1, 2, 0, 0);
+	folk->stalk(h, hall, nil, big 1, 4, 3, 2);
+	t.asserteq(h.near, 0, "it does not go from a party that looks the other way");
+	folk->stalk(h, hall, nil, big 1, 4, 3, 0);
+	t.asserteq(h.near, 1, "it goes when it is seen");
+	h = ref Folk->Haunt(4, 1, 2, 0, Folk->SLIPS);
+	t.asserteq(folk->stalk(h, hall, nil, big 1, 5, 1, 0), Folk->STAYED, "it does not come at a party beside it");
+	t.asserteq(folk->stalk(h, hall, nil, big 1, 4, 3, 2), Folk->COMES, "it comes at a party straight before it");
+	h = ref Folk->Haunt(7, 3, 2, 0, Folk->SLIPS);
+	t.assertseq(folk->shade(h), "place shade:2:1 7 2 7 2\n", "the scene has its wall, its side and that it stays");
+	t.asserteq(folk->stalk(h, array[] of { "###", "#.#", "###" }, nil, big 1, 1, 1, 0), Folk->STAYED, "what cannot be reached does nothing");
+	t.assert(folk->haunt(array[] of { "###", "#.#", "###" }, nil, big 1, 1, 1) == nil, "a cell has no wall for it");
 }
 
 finish(t: ref T)

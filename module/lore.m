@@ -10,6 +10,8 @@ Lore: module
 	# The facts' verbs.  From the chronicle:
 	#	sealed who what place	a keeper bound a burden there
 	#	broke who what place	and that seal has failed since
+	#	casts who what place	the keeper whose shadow walks the vault by itself,
+	#				what it is called, and where they made their seal
 	#	tool who what place	a keeper's seal-tool lies there
 	#	raised who what place	a founder built the town for a faction
 	#	war who what place	two factions fought over a trade

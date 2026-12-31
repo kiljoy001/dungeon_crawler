@@ -185,12 +185,16 @@ midplace(s: string): string
 pickenemyname(cat: ref Data->Catalog, rng: ref Rng->State): string
 {
 	n := 0;
+	# What lurks is nobody's to tell of so.
 	for(l := cat.enemies; l != nil; l = tl l)
-		n++;
+		if((hd l).ai != "lurker")
+			n++;
 	if(n == 0)
 		return "the dark";
 	k := rngmod->range(rng, n);
 	for(l2 := cat.enemies; l2 != nil; l2 = tl l2){
+		if((hd l2).ai == "lurker")
+			continue;
 		if(k == 0)
 			return (hd l2).name;
 		k--;

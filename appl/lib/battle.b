@@ -287,7 +287,8 @@ covered(st: ref State, i: int): int
 }
 
 # Steel and fists reach the front row; spells, mind arts, arrows,
-# thrown boomerangs, and staves, wands and their like reach them all.
+# thrown boomerangs, and staves, wands and their like reach them all.  A
+# skill reaches as far as the weapon it is done with.
 reaches(st: ref State, actor: int, ability: string, target: int): int
 {
 	inits();
@@ -303,7 +304,7 @@ reaches(st: ref State, actor: int, ability: string, target: int): int
 		ab = datamod->findability(st.cat, ability);
 	it := datamod->finditem(st.cat, c.weapon);
 	return ab == nil || (ab.class != "physical" && ab.arm == "") || weapontype(it) == "bow" ||
-		((thrown(it) || castfrom(it)) && ab.id == "");
+		thrown(it) || castfrom(it);
 }
 
 # What is not struck with but cast from where one stands, as it is drawn
@@ -414,7 +415,7 @@ turnworth(st: ref State, i: int): int
 			ab.target == "ally" || ab.target == "self" || ab.target == "all-allies")
 			continue;
 		if(ab.class == "magic" && u.c.magic < ab.cost ||
-			ab.class == "psycho" && u.c.psycho < ab.cost)
+			ab.class != "magic" && u.c.psycho < ab.cost)
 			continue;
 		if(u.side == PARTY && (!rulesmod->canuse(u.c, ab) || !armed(st, u.c, ab)))
 			continue;
@@ -527,6 +528,9 @@ hitchance(st: ref State, actor, target: int, ab: ref Rules->Ability): int
 	inits();
 	n := aimed(st, actor, target, ab);
 	off := rulesmod->unsteady(st.units[actor].c);
+	# What is in the wall is hard to hit by anything but fire.
+	if(ab == nil || ab.effect != "sear")
+		off += rulesmod->unseen(st.units[target].c);
 	if(off > 0)
 		n = max(100 - MISSMOST, n - off);
 	return n;
@@ -1035,6 +1039,8 @@ struck(st: ref State, c: ref Rules->Character, ab: ref Rules->Ability): ref Rule
 # What a mender's censer gives back when it does, in hundredths of their
 # whole magic.
 CENSERBACK: con 6;
+# And of a fighter's whole psycho in a plain blow that hits.
+SECONDWIND: con 6;
 
 # Whether an act of the hero's is a blow of a mender's censer.
 censing(st: ref State, c: ref Rules->Character, ab: ref Rules->Ability): int
@@ -1070,11 +1076,14 @@ smoke(st: ref State, actor, target: int, ab: ref Rules->Ability): list of ref Ev
 		"one", eid, "", 0, 0, 0, 100, nil, "", "battle", "", ""));
 }
 
-# The magic an act gives back when it hit, if the censer has that in it.
+# What an act gives back when it hit: magic, if the censer has that in it, and
+# psycho for a fighter's plain blow, which is what their strikes are paid with.
 breathe(st: ref State, actor: int, ab: ref Rules->Ability, done: list of ref Event): list of ref Event
 {
 	c := st.units[actor].c;
-	if(!censing(st, c, ab) || !holds(datamod->finditem(st.cat, c.weapon), "magic"))
+	fights := st.units[actor].side == PARTY && ab.id == "" &&
+		(classis(c, "warden") || classis(c, "wayfarer"));
+	if(!fights && (!censing(st, c, ab) || !holds(datamod->finditem(st.cat, c.weapon), "magic")))
 		return nil;
 	hit := 0;
 	for(; done != nil; done = tl done){
@@ -1082,12 +1091,25 @@ breathe(st: ref State, actor: int, ab: ref Rules->Ability, done: list of ref Eve
 		if(e.kind == EVDAMAGE && e.actor == actor && e.target != actor)
 			hit = 1;
 	}
-	most := rulesmod->charmaxmagic(c);
-	n := min(most - c.magic, max(1, most * CENSERBACK / 100));
-	if(!hit || n <= 0)
+	if(!hit)
 		return nil;
-	c.magic += n;
-	e := ev(EVMESSAGE, actor, actor, n, "+" + string n + " MP");
+	what := " MP";
+	n: int;
+	if(fights){
+		most := rulesmod->charmaxpsycho(c);
+		n = min(most - c.psycho, max(1, most * SECONDWIND / 100));
+		what = " PP";
+	}else{
+		most := rulesmod->charmaxmagic(c);
+		n = min(most - c.magic, max(1, most * CENSERBACK / 100));
+	}
+	if(n <= 0)
+		return nil;
+	if(fights)
+		c.psycho += n;
+	else
+		c.magic += n;
+	e := ev(EVMESSAGE, actor, actor, n, "+" + string n + what);
 	logev(st, e);
 	return e :: nil;
 }
@@ -1182,7 +1204,13 @@ proficient(c: ref Rules->Character, it: ref Rules->Item): int
 
 basicability(st: ref State, c: ref Rules->Character): ref Rules->Ability
 {
-	it := datamod->finditem(st.cat, c.weapon);
+	return basic(st.cat, c);
+}
+
+basic(cat: ref Data->Catalog, c: ref Rules->Character): ref Rules->Ability
+{
+	inits();
+	it := datamod->finditem(cat, c.weapon);
 	prof := proficient(c, it);
 	# A caster's own arm: struck with, not cast through.
 	if(prof && it.power > 0 && ((classis(c, "arcwright") && it.wtype == "blade") ||
@@ -1346,11 +1374,19 @@ damagetop(st: ref State, actor: int, target: int, ab: ref Rules->Ability,
 	(dmg, iscrit) := rulesmod->attackdamagewith(a.c, t.c, struck(st, a.c, ab), st.rng, more, mult);
 	if(permille != 1000)
 		dmg = max(1, dmg * permille / 1000);
+	# A foe's spell or technique, whatever it pays for, is shrugged off in part.
+	if(a.side == ENEMY && t.side == PARTY && ab.id != "" && ab.cost > 0)
+		dmg = max(1, dmg * (100 - rulesmod->resolve(effstats(t.c))) / 100);
 	t.c.hp = max(0, t.c.hp - dmg);
 	a.threat += dmg;
 	e := ev(EVDAMAGE, actor, target, dmg, ab.name);
 	logev(st, e);
 	out = appendel(out, e :: nil);
+	if(ab.effect == "sear" && rulesmod->reveal(t.c)){
+		le := ev(EVMESSAGE, actor, target, 0, "out of the wall");
+		logev(st, le);
+		out = appendel(out, le :: nil);
+	}
 	if(iscrit){
 		ce := ev(EVMESSAGE, actor, target, 0, "critical hit");
 		logev(st, ce);
@@ -1517,8 +1553,12 @@ resolve0(st: ref State, actor: int, a: ref Action): list of ref Event
 		ab := basicability(st, u.c);
 		if(a.ability != ""){
 			found := datamod->findability(st.cat, a.ability);
-			if(found != nil)
+			if(found != nil){
 				ab = found;
+				# A strike of the body is paid for from the same pool as
+				# the mind's, but nobody faints of it.
+				u.c.psycho = max(0, u.c.psycho - ab.cost);
+			}
 		}
 		if(ab.target == "all-enemies"){
 			# Everyone the blow can reach as it begins.
@@ -1534,7 +1574,10 @@ resolve0(st: ref State, actor: int, a: ref Action): list of ref Event
 		}
 		it := datamod->finditem(st.cat, u.c.weapon);
 		if(ab.id == "" && thrown(it))
-			return throwrow(st, actor, a.target, ab, it);
+{
+			flew := throwrow(st, actor, a.target, ab, it);
+			return appendel(flew, breathe(st, actor, ab, flew));
+		}
 		out := damageto(st, actor, a.target, ab);
 		# The Wayfarer fights with two blades: a basic attack
 		# is a main-hand strike and an off-hand strike at 55%,
@@ -1815,6 +1858,8 @@ valid(st: ref State, a: ref Action): string
 			sk := datamod->findability(st.cat, a.ability);
 			if(sk != nil && sk.requires != nil && !rulesmod->canuse(st.units[actor].c, sk))
 				return "ability locked";
+			if(sk != nil && st.units[actor].c.psycho < sk.cost)
+				return "not enough psycho";
 			if(sk != nil && sk.target == "all-enemies")
 				return nil;
 		}
@@ -1938,9 +1983,10 @@ chooseability(st: ref State, actor, opp: int): ref Rules->Ability
 			continue;
 		if(ab.class == "magic" && u.c.magic < ab.cost)
 			continue;
-		if(ab.class == "psycho" && u.c.psycho < ab.cost)
+		if(ab.class != "magic" && u.c.psycho < ab.cost)
 			continue;
-		if(ab.class == "physical" && ab.cost != 0)
+		# No going into the wall twice over, nor while alight.
+		if(hides(st, ab) && (rulesmod->unseen(u.c) > 0 || haseffectid(u.c, "sear")))
 			continue;
 		usable = ab :: usable;
 	}
@@ -2002,10 +2048,23 @@ chooseability(st: ref State, actor, opp: int): ref Rules->Ability
 	return hd off;
 }
 
+hides(st: ref State, ab: ref Rules->Ability): int
+{
+	e := datamod->findeffect(st.cat, ab.effect);
+	return e != nil && e.kind == Rules->HIDE;
+}
+
 aichoose(st: ref State, actor: int): ref Action
 {
 	u := st.units[actor];
 	r := rngmod->range(st.rng, 100);
+	# A lurker out of its wall goes back to it as often as not.
+	if(u.ai == "lurker" && r < 50 && rulesmod->unseen(u.c) == 0 && !haseffectid(u.c, "sear"))
+		for(l := u.abilities; l != nil; l = tl l){
+			hab := datamod->findability(st.cat, hd l);
+			if(hab != nil && hides(st, hab) && u.c.psycho >= hab.cost)
+				return ref Action(abilitykind(hab), hab.id, "", actor);
+		}
 	mark := choosehero(st, actor, u.target);
 	ab := chooseability(st, actor, mark);
 	kind := ATTACK;
@@ -2014,6 +2073,9 @@ aichoose(st: ref State, actor: int): ref Action
 			kind = abilitykind(ab);
 		else if(r >= 90)
 			kind = GUARD;
+	}else if(u.ai == "lurker"){
+		if(r >= 40 && ab != nil)
+			kind = abilitykind(ab);
 	}else if(u.ai == "skirmisher"){
 		if(r >= 50 && r < 80 && ab != nil)
 			kind = abilitykind(ab);

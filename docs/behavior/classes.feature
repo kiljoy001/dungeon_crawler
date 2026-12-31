@@ -180,6 +180,33 @@ Feature: Callings shape what each party companion can do
     # proves: dungeon_crawler/t/rules_test.b :: max hp grew
     # proves: dungeon_crawler/t/rules_test.b :: point consumed
 
+  Scenario: Points kept back at a new level are spent on the party page
+    Given a companion who left the step-up screen with a point to spend
+    When the player opens the party page and taps the + beside a stat
+    Then that stat goes up by one and the point is used up
+    # proves: dungeon_crawler/t/app_test.b :: a point kept back is spent on the party page
+    # proves: dungeon_crawler/t/app_test.b :: with none left, nothing is raised
+    # proves: dungeon_crawler/t/screen_test.b :: party stat + tap
+
+  Scenario: Every special move is paid for
+    Given any spell, technique or strike a hero or a monster can use
+    When it is used
+    Then it costs magic or psycho, and a strike of the body costs psycho
+    And without the psycho the strike cannot be made, though a plain attack always can
+    And a Warden's or a Wayfarer's plain attack that lands gives a little psycho back
+    # proves: dungeon_crawler/t/content_test.b :: every move is paid for
+    # proves: dungeon_crawler/t/battle_test.b :: a strike of the body needs psycho
+    # proves: dungeon_crawler/t/battle_test.b :: and it costs it
+    # proves: dungeon_crawler/t/battle_test.b :: a plain blow gives a fighter psycho back
+
+  Scenario: Resolve turns part of what a monster pays for
+    Given a hero with willpower and charisma
+    When a monster hurts them with a move that costs it magic or psycho
+    Then the harm is less by their resolve, a fifth of the two together in a hundred, up to forty
+    # proves: dungeon_crawler/t/rules_test.b :: resolve is a fifth of willpower and charisma, in a hundred
+    # proves: dungeon_crawler/t/rules_test.b :: and stops at forty
+    # proves: dungeon_crawler/t/battle_test.b :: resolve takes from what a foe pays for
+
   Scenario: A stat cannot be raised past its cap
     Given a companion whose body stat is already at the cap
     When the player tries to spend another point on it
@@ -200,6 +227,7 @@ Feature: Callings shape what each party companion can do
     When the companion's details are shown
     Then the health bar sits under the companion's details with the other two pool bars below it
     And each companion can be picked from their own tab at the top
+    And the stats are named in full, with speed, guile and resolve below them, and gear is left to the bag
     # proves: dungeon_crawler/t/screen_test.b :: hp bar under the details
     # proves: dungeon_crawler/t/screen_test.b :: pp bar inside the panel
     # proves: dungeon_crawler/t/screen_test.b :: party tab tap

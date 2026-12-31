@@ -65,11 +65,16 @@ init(nil: ref Draw->Context, nil: list of string)
 			}
 		t.assert(keepers->speak(tr, Keepers->GREET, party, nil, 0) !=
 			keepers->speak(tr, Keepers->GREET, party, nil, 1), "a keeper does not always greet alike");
-		t.assert(has(keepers->speak(tr, Keepers->LOOK, party, blade, 0), "Saben"),
-			"a keeper says who in the party can use a thing");
+		s := keepers->advise(tr, party, blade, "Saben", "Rust blade");
+		t.assert(has(s, "Saben") && has(s, "Rust blade") && len s <= 220,
+			"a keeper says whom a thing would better, and what it is better than");
+		s = keepers->advise(tr, party, blade, "Saben", "");
+		t.assert(has(s, "Saben") && len s <= 220, "or that they go without");
+		fair := keepers->advise(tr, party, blade, "", "");
+		t.assert(!has(fair, "Saben") && !has(fair, "Oson") && len fair <= 220, "and owns to it when it would better nobody");
 		party[1].c.stats.physical = 20;
-		s := keepers->speak(tr, Keepers->LOOK, party, blade, 0);
-		t.assert(!has(s, "Saben") && !has(s, "Oson"), "and does not say so of one who cannot");
+		s = keepers->advise(tr, party, blade, "", "");
+		t.assert(!has(s, "Saben") && !has(s, "Oson") && s != fair, "and does not say so of one who cannot");
 		party[1].c.stats.physical = 60;
 		party[1].c.hp = 0;
 		t.assert(has(keepers->speak(tr, Keepers->GREET, party, nil, 0), "Saben"),
@@ -89,7 +94,7 @@ init(nil: ref Draw->Context, nil: list of string)
 			for(j := 0; j < i; j++)
 				for(what := Keepers->GREET; what <= Keepers->BUYING; what++)
 					for(n := 0; n < 9; n++)
-						if(what != Keepers->LOOK && keepers->speak(all[i], what, party, blade, n / 3) ==
+						if(keepers->speak(all[i], what, party, blade, n / 3) ==
 						    keepers->speak(all[j], what, party, blade, n % 3))
 							same = all[i] + " and " + all[j] + ": " + keepers->speak(all[i], what, party, blade, n / 3);
 	}

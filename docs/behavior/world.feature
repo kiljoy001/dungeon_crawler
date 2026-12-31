@@ -302,3 +302,46 @@ Feature: The world below is made fresh, but it holds together
     # proves: Online_Resume/scripts/test_webgpu_modules.mjs :: mechanisms: whoever is lost feels along a wall, looks about, and jumps at once
     # proves: Online_Resume/scripts/test_webgpu_modules.mjs :: scene-mesh: whoever is lost on a floor stands there in a paint of their own
     # proves: dungeon_crawler/t/event_test.b :: they ask it once
+
+  Scenario: The dark passenger is a shadow on a wall with nobody to cast it
+    Given one floor in eight or so of those with one level, never the first, with a shadow of its own on one of its walls
+    When the party comes near and looks at it
+    Then it goes off along the wall and is gone, and nothing is said of it
+    And it is on another wall further on, where it does the same
+    And the third time it stays, and is the taller the nearer they come
+    And whoever steps up to that wall has it to fight
+    # proves: dungeon_crawler/t/game_test.b :: the passenger is on few floors:
+    # proves: dungeon_crawler/t/game_test.b :: and never on the first
+    # proves: dungeon_crawler/t/folk_test.b :: it goes off along the wall twice before it stays
+    # proves: dungeon_crawler/t/folk_test.b :: the passenger is always on a wall over open floor
+    # proves: dungeon_crawler/t/folk_test.b :: it does not go from a party that looks the other way
+    # proves: dungeon_crawler/t/folk_test.b :: it is never put down beside the party
+    # proves: dungeon_crawler/t/folk_test.b :: it finds a party that walks on
+    # proves: Online_Resume/scripts/test_webgpu_modules.mjs :: omens: the dark passenger goes off along the wall when it is looked at, until the time it stays
+    # proves: Online_Resume/scripts/test_webgpu_modules.mjs :: floor: the dark passenger is on the wall the scene says, and its going elsewhere builds the floor again
+
+  Scenario: The dark passenger fights alone, as strong as a named monster, from the wall
+    Given the dark passenger has come off its wall
+    When the fight begins
+    Then it is alone, and half as hardy again as the hardiest its floor breeds
+    And it is in the wall, where all but fire is likelier to miss it
+    And fire that hits it brings it out, and it cannot go back while it burns
+    And beaten, it leaves something behind, and is gone from that floor
+    # proves: dungeon_crawler/t/game_test.b :: it comes alone
+    # proves: dungeon_crawler/t/game_test.b :: it is as hardy as a named monster
+    # proves: dungeon_crawler/t/game_test.b :: it fights from the wall it was on
+    # proves: dungeon_crawler/t/game_test.b :: it always leaves something
+    # proves: dungeon_crawler/t/game_test.b :: beaten, it is gone from that floor
+    # proves: dungeon_crawler/t/battle_test.b :: in the wall, it is missed more
+    # proves: dungeon_crawler/t/battle_test.b :: but not by fire
+    # proves: dungeon_crawler/t/battle_test.b :: fire that hits it brings it out of the wall
+    # proves: dungeon_crawler/t/battle_test.b :: but not while it burns
+
+  Scenario: People talk of a shadow that walks by itself
+    Given the first of the keepers, whose seal has failed
+    When the party talks to those in the town and those who live below
+    Then some of them tell of a shadow that was that keeper's
+    And once the party has beaten it, nobody says it still walks
+    # proves: dungeon_crawler/t/lore_test.b :: each trade has words of its own:
+    # proves: dungeon_crawler/t/lore_test.b :: the first keeper's shadow is not told of
+    # proves: dungeon_crawler/t/lore_test.b :: the shadow is said to walk after it is beaten

@@ -3320,6 +3320,129 @@ recomputebonus(c: ref Rules->Character, cat: ref Data->Catalog)
 	rulesmod->clampcurrent(c);
 }
 
+# The least a thing betters another by to be advised in its stead: a point of
+# the stat someone lives by.
+WORTHIT: con 4;
+
+# What someone has on in a thing's place.
+wornin(c: ref Rules->Character, slot: string): string
+{
+	case slot {
+	"weapon" =>	return c.weapon;
+	"armor" =>	return c.armor;
+	"charm" =>	return c.charm;
+	"helm" =>	return c.helm;
+	"boots" =>	return c.boots;
+	"gloves" =>	return c.gloves;
+	"ring" =>	return c.ring;
+	"amulet" =>	return c.amulet;
+	}
+	return "";
+}
+
+puton(c: ref Rules->Character, slot, item: string)
+{
+	case slot {
+	"weapon" =>	c.weapon = item;
+	"armor" =>	c.armor = item;
+	"charm" =>	c.charm = item;
+	"helm" =>	c.helm = item;
+	"boots" =>	c.boots = item;
+	"gloves" =>	c.gloves = item;
+	"ring" =>	c.ring = item;
+	"amulet" =>	c.amulet = item;
+	}
+}
+
+# The kind of weapon someone's own strikes are struck with, when it is in
+# their hand and they have such a strike; or "".
+struckwith(cat: ref Data->Catalog, c: ref Rules->Character): string
+{
+	it := datamod->finditem(cat, c.weapon);
+	if(it == nil || it.wtype == "")
+		return "";
+	for(l := cat.abilities; l != nil; l = tl l)
+		if((hd l).arm == it.wtype && rulesmod->classmatch((hd l).owner, c.calling) && rulesmod->canuse(c, hd l))
+			return it.wtype;
+	return "";
+}
+
+# What someone's gear is worth to them: the harm of their plain attack, and
+# the stats it gives, those they live by before the rest, and its shield.
+gearworth(cat: ref Data->Catalog, c: ref Rules->Character): int
+{
+	ab := battlemod->basic(cat, c);
+	blow := rulesmod->attackpower(c, ab) * ab.accuracy / 25;
+	first := second := -1;
+	if(rulesmod->classmatch("warden", c.calling))
+		(first, second) = (Rules->PHY, Rules->WIL);
+	else if(rulesmod->classmatch("wayfarer", c.calling)){
+		(first, second) = (Rules->AGI, Rules->CHA);
+		blow = blow * 3 / 2;	# the other hand strikes too
+	}else if(rulesmod->classmatch("arcwright", c.calling))
+		(first, second) = (Rules->INT, Rules->CHA);
+	else if(rulesmod->classmatch("cantor", c.calling))
+		(first, second) = (Rules->CHA, Rules->WIL);
+	else if(rulesmod->classmatch("mender", c.calling))
+		(first, second) = (Rules->WIL, Rules->INT);
+	v := blow + 4 * c.shield;
+	arm := struckwith(cat, c);
+	for(i := 0; i < Rules->STATS; i++){
+		k := 1;
+		if(i == first || i == Rules->PHY && arm != "")
+			k = 4;
+		else if(i == second || i == Rules->PHY || i == Rules->WIL)
+			k = 3;
+		v += k * rulesmod->getstat(c.bonus, i);
+	}
+	return v;
+}
+
+betters(g: ref State, member: int, it: ref Rules->Item): int
+{
+	inits();
+	if(g == nil || g.run == nil || it == nil || member < 0 || member >= len g.run.party)
+		return 0;
+	m := g.run.party[member];
+	if(m == nil || m.c == nil || it.slot == "" || rulesmod->unfit(m.c, it) != "" ||
+		wornin(m.c, it.slot) == it.id)
+		return 0;
+	# Nobody is told to put down what their own strikes are struck with.
+	arm := struckwith(g.cat, m.c);
+	if(it.slot == "weapon" && arm != "" && it.wtype != arm)
+		return 0;
+	now := ref *m.c;
+	now.effects = nil;
+	recomputebonus(now, g.cat);
+	then := ref *now;
+	puton(then, it.slot, it.id);
+	recomputebonus(then, g.cat);
+	return gearworth(g.cat, then) - gearworth(g.cat, now);
+}
+
+bestfor(g: ref State, it: ref Rules->Item): (int, string)
+{
+	inits();
+	if(g == nil || g.run == nil || it == nil)
+		return (-1, "");
+	(who, most) := (-1, 0);
+	for(i := 0; i < len g.run.party; i++){
+		n := betters(g, i, it);
+		# What is hardly better than what they have on is not worth the gold.
+		if(n < WORTHIT && g.run.party[i] != nil && g.run.party[i].c != nil &&
+			wornin(g.run.party[i].c, it.slot) != "")
+			continue;
+		if(n > most)
+			(who, most) = (i, n);
+	}
+	if(who < 0)
+		return (-1, "");
+	old := datamod->finditem(g.cat, wornin(g.run.party[who].c, it.slot));
+	if(old == nil)
+		return (who, "");
+	return (who, old.name);
+}
+
 equip(g: ref State, member: int, item: string): string
 {
 	inits();
@@ -3340,30 +3463,11 @@ equip(g: ref State, member: int, item: string): string
 		return short;
 	if(bagcount(g.run.bag, item) <= 0)
 		return "item not carried";
-	old := "";
-	case it.slot {
-	"weapon" =>	old = m.c.weapon;
-	"armor" =>	old = m.c.armor;
-	"charm" =>	old = m.c.charm;
-	"helm" =>	old = m.c.helm;
-	"boots" =>	old = m.c.boots;
-	"gloves" =>	old = m.c.gloves;
-	"ring" =>	old = m.c.ring;
-	"amulet" =>	old = m.c.amulet;
-	}
+	old := wornin(m.c, it.slot);
 	g.run.bag = bagtake(g.run.bag, item, 1);
 	if(old != "")
 		g.run.bag = bagadd(g.run.bag, old, 1);
-	case it.slot {
-	"weapon" =>	m.c.weapon = item;
-	"armor" =>	m.c.armor = item;
-	"charm" =>	m.c.charm = item;
-	"helm" =>	m.c.helm = item;
-	"boots" =>	m.c.boots = item;
-	"gloves" =>	m.c.gloves = item;
-	"ring" =>	m.c.ring = item;
-	"amulet" =>	m.c.amulet = item;
-	}
+	puton(m.c, it.slot, item);
 	recomputebonus(m.c, g.cat);
 	return nil;
 }
@@ -3500,7 +3604,7 @@ startbattle(g: ref State, step: ref Explore->Step): string
 	# until it is killed, in the place of one of the pack
 	# (or beside a lone one): named, tougher, carrying the
 	# rumored item (paid out in endbattle).
-	if(step.kind == Explore->ENCOUNTER && g.walk != nil &&
+	if(step.kind == Explore->ENCOUNTER && step.item != "passenger" && g.walk != nil &&
 			g.walk.f != nil && rumormod != nil &&
 			!holderclaimed(g, g.walk.f.id)){
 		hold := rumormod->holder(g.cat, g.walk.f);
@@ -3558,6 +3662,8 @@ startbattle(g: ref State, step: ref Explore->Step): string
 		beast.gmax = base.gmax * 2;
 		enemies = array[] of { beast, base };
 	}
+	if(step.item == "passenger" && g.walk != nil)
+		enemies[0] = passenger(g, enemies[0]);
 	for(k := 0; k < len enemies; k++){
 		# Each its own level of the floor's; a boss the middle one.
 		flv := (flo + fhi) / 2;
@@ -3578,10 +3684,71 @@ startbattle(g: ref State, step: ref Explore->Step): string
 	b := battlemod->start(party, enemies, g.cat, bag, g.rng);
 	if(b == nil)
 		return "battle did not start";
+	# It fights from the wall it was on.
+	if(step.item == "passenger" && (wall := datamod->findeffect(g.cat, "in-the-wall")) != nil)
+		rulesmod->addeffect(b.units[len b.units - 1].c, wall);
 	g.battle = b;
 	g.flow = flowmod->new(b);
 	g.bst = step;
 	return nil;
+}
+
+hauntid(f: ref Explore->Floor): string
+{
+	return "passenger:" + f.id + ":" + string f.depth + ":" + string f.roomseed;
+}
+
+haunted(g: ref State): big
+{
+	inits();
+	if(g == nil || g.run == nil || g.walk == nil || g.walk.f == nil)
+		return big 0;
+	f := g.walk.f;
+	if(f.id == "town" || f.outdoor || f.depth < 2 || len f.levels > 1)
+		return big 0;
+	id := hauntid(f);
+	for(l := g.run.rumors; l != nil; l = tl l)
+		if((hd l).npcid == "passenger" && (hd l).topic == id)
+			return big 0;
+	seed := g.run.seed * big 31 + big idhash(id);
+	n := int ((big rngmod->nextu(rngmod->new(seed)) * big 100) >> 31);
+	if(n < 0 || n >= HAUNTS)
+		return big 0;
+	if(seed == big 0)
+		seed = big 1;
+	return seed;
+}
+
+# The passenger as this floor has it.
+passenger(g: ref State, base: ref Data->Enemy): ref Data->Enemy
+{
+	p := ref *base;
+	for(l := g.walk.f.encounters; l != nil; l = tl l){
+		ids: list of string;
+		group := datamod->findencounter(g.cat, (hd l).t0);
+		if(group != nil)
+			ids = group.enemies;
+		else
+			ids = (hd l).t0 :: nil;
+		for(; ids != nil; ids = tl ids){
+			e := datamod->findenemy(g.cat, hd ids);
+			if(e == nil || e.boss)
+				continue;
+			p.hmin = larger(p.hmin, e.hmin * 3 / 2);
+			p.hmax = larger(p.hmax, e.hmax * 3 / 2);
+			p.xp = larger(p.xp, e.xp * 2);
+			p.stats.physical = larger(p.stats.physical, e.stats.physical + 2);
+			p.stats.agility = larger(p.stats.agility, e.stats.agility + 1);
+		}
+	}
+	return p;
+}
+
+larger(a, b: int): int
+{
+	if(a > b)
+		return a;
+	return b;
 }
 
 endbattle(g: ref State): int
@@ -3599,6 +3766,8 @@ endbattle(g: ref State): int
 			exploremod->markbattle(g.walk, g.bst.index, 1);
 		if(g.bst.item == "hunt")
 			questfound(g, g.bst.index);
+		if(g.bst.item == "passenger" && g.walk != nil)
+			g.run.rumors = ref Save->Rumor("passenger", hauntid(g.walk.f), "", 2, 1) :: g.run.rumors;
 		if(g.bst.kind == Explore->BOSS){
 			exploremod->markboss(g.walk, 1);
 			# A boss with a floor below it kept the door down,
@@ -3640,7 +3809,8 @@ endbattle(g: ref State): int
 			if(u == nil || u.side != Battle->ENEMY)
 				continue;
 			chance := 20;
-			if(u.boss)
+			lurks := u.ai == "lurker";
+			if(u.boss || lurks)
 				chance = 100;
 			if(rngmod->range(g.rng, 100) >= chance)
 				continue;
@@ -3651,6 +3821,8 @@ endbattle(g: ref State): int
 			forced := "";
 			if(u.boss)
 				forced = "epic";
+			else if(lurks)
+				forced = "rare";
 			li := genloot(g, level, forced);
 			if(li != nil){
 				g.run.bag = bagadd(g.run.bag, li.id, 1);

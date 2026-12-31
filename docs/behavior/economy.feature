@@ -77,6 +77,17 @@ Feature: Loot and money
     # proves: dungeon_crawler/t/game_test.b :: cures belong to the relief stall
     # proves: dungeon_crawler/t/game_test.b :: every sold item has a trade
 
+  Scenario: A shopkeeper's advice is true
+    Given the party at a shop's counter
+    When a thing to wear or wield is chosen
+    Then the keeper names the one in the party it betters most, by their own way of fighting, and what it is better than
+    And says so when it is no better than what they all have, or when none of them is fit for it yet
+    # proves: dungeon_crawler/t/game_test.b :: wherever they stand in the party
+    # proves: dungeon_crawler/t/game_test.b :: what is worse than all they have is for nobody
+    # proves: dungeon_crawler/t/game_test.b :: a spellsword is not told to put down their blade
+    # proves: dungeon_crawler/t/keepers_test.b :: a keeper says whom a thing would better, and what it is better than
+    # proves: dungeon_crawler/t/keepers_test.b :: and owns to it when it would better nobody
+
   Scenario: A shop's screen buys what its rows show and buys back what the party carries
     Given the party at a shop's counter
     Then the shop's rows are its own stock, one ware a row, and buying a row buys the ware on it

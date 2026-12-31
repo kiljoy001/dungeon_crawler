@@ -205,6 +205,9 @@ init(nil: ref Draw->Context, nil: list of string)
 	t.asserteq(screen->tapParty(pl, pl.tab[2].x + 2, pl.tab[2].y + 2), 2,
 		"party tab tap");
 	t.asserteq(screen->tapParty(pl, 0, 0), -1, "party miss");
+	for(ps := 0; ps < 5; ps++)
+		t.asserteq(screen->tapPartyStat(pl, pl.plus[ps].x + 2, pl.plus[ps].y + 2), ps, "party stat + tap");
+	t.asserteq(screen->tapPartyStat(pl, 0, 0), -1, "party stat + miss");
 
 	# Battle layout and drawing with pools and six commands.
 	bp := array[1] of ref Battle->Member;
@@ -541,7 +544,11 @@ checkParty(t: ref T, w, h, n: int)
 			t.asserteq(overlap(l.tab[i-1], l.tab[i]), 0, "tabs separate");
 	}
 	for(i = 0; i < 5; i++)
+{
 		t.asserteq(inrect(l.stats[i], w, h), 1, "stat row");
+		t.asserteq(overlap(l.stats[i], l.hpbar), 0, "stats and bars separate");
+		t.asserteq(inrect(l.plus[i], w, h), 1, "stat plus");
+	}
 	t.asserteq(inrect(l.hpbar, w, h), 1, "hp bar");
 	t.asserteq(inrect(l.mpbar, w, h), 1, "mp bar");
 	t.asserteq(inrect(l.ppbar, w, h), 1, "pp bar");

@@ -79,6 +79,8 @@ Battle: module
 	proficient:	fn(c: ref Rules->Character, it: ref Rules->Item): int;
 	# Whether the weapon a skill is struck with, if it is, is in hand.
 	armed:	fn(st: ref State, c: ref Rules->Character, ab: ref Rules->Ability): int;
+	# The plain attack c makes with what is in their hand.
+	basic:	fn(cat: ref Data->Catalog, c: ref Rules->Character): ref Rules->Ability;
 	basicability:	fn(st: ref State, c: ref Rules->Character): ref Rules->Ability;
 	# A monster of the table as it is met at a level, one of so many.
 	grown:	fn(e: ref Data->Enemy, level, count: int): ref Data->Enemy;

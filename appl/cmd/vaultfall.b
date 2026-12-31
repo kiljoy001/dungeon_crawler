@@ -55,6 +55,8 @@ Vaultfall: module {
 	lookTest: fn(g: ref Game->State): string;
 	messageTest: fn(g: ref Game->State, step: ref Explore->Step): string;
 	eventTest: fn(g: ref Game->State, id: string, yes: int): string;
+	risenTest: fn(g: ref Game->State): string;
+	partyStatTest: fn(g: ref Game->State, w, h, member, stat: int): int;
 	partyTechTest: fn(g: ref Game->State, w, h, caster, k, target: int): string;
 	shopTest: fn(g: ref Game->State, trade: string, w, h: int, taps: list of string): string;
 	createCycleTest: fn(): int;
@@ -155,6 +157,8 @@ chance: big;	# from outside the game, so no two visits begin alike
 confirmPrompt: string;
 confirmAction: int;
 levelmember: int;
+risenrun: ref Save->Run;	# whose levels were last looked at,
+risenlevels := 0;	# and all of them together
 endtitle: string;
 endlines: list of string;
 townsel: int;
@@ -971,6 +975,57 @@ astrayof(g: ref Game->State): ref Folk->Street
 	beatat = animms + Folk->BEAT;
 	(wasx, wasy) = (g.walk.x, g.walk.y);
 	return astray;
+}
+
+# What is in the shadows on this floor's walls, if anything is.
+shadow: ref Folk->Haunt;
+shadowwalk: ref Explore->Walk;
+wallsays: string;	# what is seen on the wall once it is beaten, for the next step
+
+shadowof(g: ref Game->State): ref Folk->Haunt
+{
+	if(g == nil || g.walk == nil || folkmod == nil)
+		return nil;
+	if(shadowwalk != g.walk){
+		shadowwalk = g.walk;
+		shadow = nil;
+		seed := game->haunted(g);
+		if(seed != big 0)
+			shadow = folkmod->haunt(g.walk.rows, nil, seed, g.walk.x, g.walk.y);
+	}
+	return shadow;
+}
+
+# The party has taken a step, and it another.  Whether it has come off the wall.
+stalked(g: ref Game->State): int
+{
+	h := shadowof(g);
+	if(h == nil || says != nil || mode != EXPLORE)
+		return 0;
+	case folkmod->stalk(h, g.walk.rows, nil, game->haunted(g), g.walk.x, g.walk.y, g.walk.facing) {
+	Folk->WENT =>
+		mapdirty = 1;
+	Folk->COMES =>
+		# They all turn to look.
+		g.walk.facing = (h.dir + 2) % 4;
+		mapdirty = 1;
+		say("Your shadows are on the wall, and there is one too many.");
+		foes = ref Explore->Step(Explore->ENCOUNTER, 0, 1, "passenger", "dark-passenger");
+		return 1;
+	}
+	return 0;
+}
+
+# It is beaten.  Whose shadow it was, from the chronicle.
+unshadowed(g: ref Game->State)
+{
+	shadow = nil;
+	facts := lore->known(chronicle(g), g.run, nil);
+	for(l := facts; l != nil; l = tl l)
+		if((hd l).verb == "casts")
+			wallsays = "There is nothing on the floor where it fell.  On the wall is the outline of somebody " +
+				"with a seal-tool in their hand.  " + (hd l).who + " is said to have carried one like it.  " +
+				"It turns its head, as if somebody had called from the other side, and then it is only a wall.";
 }
 
 # The party is beside them: they jump, or turn round, and then ask.  Whether
@@ -2474,6 +2529,7 @@ soakmode()
 		what := "";
 		{
 			(g, what) = soakact(g, r);
+			risen(g);
 			soakbless(g);
 			bad = soakcheck(g);
 			if(bad == nil)
@@ -2753,6 +2809,8 @@ run(g: ref Game->State)
 			showsays();
 			drawnow = 1;
 		}
+		if(risen(g))
+			drawnow = 1;
 		if(drawnow){
 			mapdirty = 0;
 			redraw(datafd, batch, g, w, h);
@@ -2846,6 +2904,8 @@ forget()
 {
 	asked = nil;
 	foes = nil;
+	wallsays = "";
+	shadowwalk = nil;
 	after = wasfloor = "";
 }
 
@@ -2857,6 +2917,11 @@ happen(g: ref Game->State)
 	g.run.playtime++;
 	f := g.walk.f;
 	at := "step";
+	if(wallsays != ""){
+		say(wallsays);
+		wallsays = "";
+		return;
+	}
 	if(f.id == "town")
 		at = "street";
 	else if(f.outdoor)
@@ -2944,6 +3009,8 @@ handlestep(g: ref Game->State, step: ref Explore->Step)
 		else if(pc == 'P')
 			lastnotice = "VORTEX - INSPECT TO DROP";
 	}
+	if(step.kind == Explore->MOVED && stalked(g))
+		return;
 	if(step.kind == Explore->MOVED){
 		feeldraught(g);
 		happen(g);
@@ -3374,6 +3441,18 @@ tap(g: ref Game->State, ev: ref Input->Event, w, h: int)
 			}
 			return;
 		}
+		# Points left over from a level are spent here.
+		i = screenmod->tapPartyStat(pl, ev.x, ev.y);
+		if(i >= 0){
+			c := g.run.party[partysel].c;
+			if(c.points > 0 && game->level(g, partysel, i)){
+				playsfx("equip", g);
+				e := game->save(g, savepath);
+				if(e != nil)
+					logmsg("autosave: "+e);
+			}
+			return;
+		}
 		ids := game->fieldtechs(g, partysel);
 		k := screenmod->tapPartyTech(pl, listlenstr(ids), ev.x, ev.y);
 		for(; k > 0 && ids != nil; k--)
@@ -3593,6 +3672,16 @@ showturn(g: ref Game->State, prevlog: list of ref Battle->Event, actor: int,
 		fxaim = one;
 }
 
+# Whether a turn is done with the weapon itself: a plain attack, or a skill of
+# the body, which with something thrown is a throw (webgpu/moves.js, FAR).
+flies(cmd: int, ability: string): int
+{
+	if(ability == "")
+		return cmd == Battle->ATTACK;
+	ab := data->findability(cat, ability);
+	return ab != nil && ab.class == "physical" && ab.arm == "";
+}
+
 herofx(g: ref Game->State, prevlog: list of ref Battle->Event, actor, cmd: int,
 	ability: string)
 {
@@ -3654,7 +3743,7 @@ herofx(g: ref Game->State, prevlog: list of ref Battle->Event, actor, cmd: int,
 			fxability = battlemod->weapontype(wit);
 	}
 	turnat = animms + HEROSHOW;
-	if(cmd == Battle->ATTACK && ability == "" && au != nil && au.c != nil &&
+	if(au != nil && au.c != nil && flies(cmd, ability) &&
 		battlemod->thrown(data->finditem(cat, au.c.weapon))){
 		throwms = THROWSHOW;
 		turnat += throwms;
@@ -3814,6 +3903,23 @@ sayturn(g: ref Game->State, prevlog: list of ref Battle->Event)
 		g.flow.message = out;
 }
 
+# A level can come of a trap, a shrine or an event as well as of a fight.
+# The step-up screen opens for it once what brought it has been read; points
+# kept back do not open it again.
+risen(g: ref Game->State): int
+{
+	if(g == nil || g.run == nil || mode != EXPLORE || says != nil || foes != nil)
+		return 0;
+	n := 0;
+	for(i := 0; i < len g.run.party; i++)
+		if(g.run.party[i] != nil && g.run.party[i].c != nil)
+			n += g.run.party[i].c.level;
+	up := g.run == risenrun && n > risenlevels;
+	risenrun = g.run;
+	risenlevels = n;
+	return up && startlevelup(g);
+}
+
 startlevelup(g: ref Game->State): int
 {
 	if(g == nil || g.run == nil)
@@ -3952,6 +4058,17 @@ keepersay(g: ref Game->State, what: int, id: string)
 	if(id != "")
 		it = data->finditem(cat, id);
 	keepersays = keepers->speak(towntrade, what, g.run.party, it, g.run.steps);
+}
+
+# Of the thing chosen, bought or sold: whom it would better, if anyone.
+keeperadvise(g: ref Game->State, id: string)
+{
+	it := data->finditem(cat, id);
+	(i, old) := game->bestfor(g, it);
+	who := "";
+	if(i >= 0)
+		who = g.run.party[i].c.name;
+	keepersays = keepers->advise(towntrade, g.run.party, it, who, old);
 }
 
 tradename(trade: string): string
@@ -4236,7 +4353,7 @@ townTap(g: ref Game->State, x, y, w, h: int)
 	Screen->T_SELECT =>
 		townsel = a.index;
 		if(a.index >= 0 && a.index < n)
-			keepersay(g, Keepers->LOOK, items[a.index].id);
+			keeperadvise(g, items[a.index].id);
 	Screen->T_BUY =>
 		if(towntrade == "inn"){
 			staynight(g);
@@ -4418,7 +4535,13 @@ showresults(g: ref Game->State)
 		if(u != nil && u.side == Battle->ENEMY && u.boss && u.c.hp <= 0)
 			bosses = u.c.name :: bosses;
 	}
+	passenger := g.bst != nil && g.bst.item == "passenger";
 	resultres = game->endbattle(g);
+	if(passenger && resultres == Battle->VICTORY){
+		unshadowed(g);
+		befell(g, "slew", partylead(g), "the Dark Passenger", g.walk.f.name);
+	}else if(passenger)
+		shadowwalk = nil;	# it goes back into the walls
 	if(resultres == Battle->VICTORY)
 		for(; bosses != nil; bosses = tl bosses)
 			befell(g, "slew", partylead(g), history->midplace(hd bosses), g.walk.f.name);
@@ -4537,6 +4660,7 @@ shapecode(id, s: string, targeted: int): int
 	"lens-wisp" =>		c = 'o';
 	"pale-attendant" =>	c = 'a';
 	"custodian" =>		c = 'z';
+	"dark-passenger" =>	c = 'n';
 	* =>
 		case s {
 		"flyer" =>	c = 'm';
@@ -5402,6 +5526,34 @@ eventTest(g: ref Game->State, id: string, yes: int): string
 	return out + modename(mode);
 }
 
+# The party learns enough for a level outside a fight, with something to read
+# about it: the screens that follow, and what comes once points are kept back.
+risenTest(g: ref Game->State): string
+{
+	mode = EXPLORE;
+	screens = nil;
+	says = nil;
+	foes = nil;
+	risen(g);
+	c := g.run.party[0].c;
+	c.level++;
+	c.points += 2;
+	say("A trap is disarmed.");
+	showsays();
+	risen(g);
+	out := modename(mode);
+	closesay(g);
+	risen(g);
+	out += " " + modename(mode);
+	for(n := 0; mode == LEVELUP && n < 10; n++)
+		levelDone(g);
+	risen(g);
+	out += " " + modename(mode);
+	if(c.points > 0)
+		out += " kept";
+	return out;
+}
+
 messageTest(g: ref Game->State, step: ref Explore->Step): string
 {
 	mode = EXPLORE;
@@ -5417,6 +5569,19 @@ messageTest(g: ref Game->State, step: ref Explore->Step): string
 	if(mode == EXPLORE)
 		out += "EXPLORE";
 	return out;
+}
+
+# The party screen with member selected: tap the + of a stat.  Returns the
+# points they have left.
+partyStatTest(g: ref Game->State, w, h, member, stat: int): int
+{
+	mode = EXPLORE;
+	screens = nil;
+	pushscreen(PARTY);
+	partysel = member;
+	r := screenmod->partyLayout(w, h, len g.run.party).plus[stat];
+	tap(g, ref Input->Event(Input->TAP, r.x+2, r.y+2, 0, 0, 0, 0, ""), w, h);
+	return g.run.party[member].c.points;
 }
 
 # The party screen with the caster selected: tap technique button k,
@@ -5638,6 +5803,8 @@ sceneText(g: ref Game->State, w: ref Explore->Walk): string
 			bline += folkmod->lines(st);
 	}else if(g != nil && g.walk == w && (st := astrayof(g)) != nil)
 		bline += folkmod->lines(st);
+	if(w.f.id != "town" && g != nil && g.walk == w)
+		bline += folkmod->shade(shadowof(g));
 	# Up in a great hall's gallery the eye is a storey higher, and looks
 	# down when it is turned to the hall.
 	pitch := 0;

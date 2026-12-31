@@ -202,7 +202,7 @@ Feature: Town talk has a purpose
     # proves: dungeon_crawler/t/game_test.b :: every shop in town has something to sell
     # proves: dungeon_crawler/t/keepers_test.b :: each shop has its own keeper
     # proves: dungeon_crawler/t/keepers_test.b :: no one is behind a counter and out in the street as well
-    # proves: dungeon_crawler/t/keepers_test.b :: a keeper says who in the party can use a thing
+    # proves: dungeon_crawler/t/keepers_test.b :: a keeper says whom a thing would better, and what it is better than
     # proves: dungeon_crawler/t/keepers_test.b :: and does not say so of one who cannot
     # proves: dungeon_crawler/t/keepers_test.b :: a keeper sees who is down
     # proves: dungeon_crawler/t/keepers_test.b :: no two keepers say the same thing

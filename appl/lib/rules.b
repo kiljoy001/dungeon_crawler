@@ -122,6 +122,11 @@ guile(s: Stats): int
 	return clamp(cha + intel/10, 0, 100);
 }
 
+resolve(s: Stats): int
+{
+	return clamp((clampstat(s.willpower) + clampstat(s.charisma)) / 5, 0, RESOLVEMOST);
+}
+
 knowledge(s: Stats, stat_max: int): int
 {
 	if(stat_max <= 0)
@@ -303,6 +308,34 @@ unsteady(c: ref Character): int
 		for(el := c.effects; el != nil; el = tl el)
 			if((hd el).kind == MISS)
 				n += (hd el).magnitude;
+	return n;
+}
+
+unseen(c: ref Character): int
+{
+	n := 0;
+	if(c != nil)
+		for(el := c.effects; el != nil; el = tl el){
+			if((hd el).id == "sear")
+				return 0;
+			if((hd el).kind == HIDE)
+				n += (hd el).magnitude;
+		}
+	return n;
+}
+
+reveal(c: ref Character): int
+{
+	n := 0;
+	out: list of ref Applied;
+	if(c == nil)
+		return 0;
+	for(el := c.effects; el != nil; el = tl el)
+		if((hd el).kind == HIDE)
+			n = 1;
+		else
+			out = appendapplied(out, hd el);
+	c.effects = out;
 	return n;
 }
 

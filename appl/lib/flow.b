@@ -134,7 +134,7 @@ lacks(f: ref State, id: string): string
 	c := f.st.units[i].c;
 	if(ab.class == "magic" && c.magic < ab.cost)
 		return "MP";
-	if((ab.class == "psycho" || battlemod->bothpools(f.st.cat, ab)) &&
+	if((ab.class != "magic" || battlemod->bothpools(f.st.cat, ab)) &&
 		c.psycho < ab.cost)
 		return "PP";
 	if(battlemod->gives(f.st.cat, ab) != nil && c.hp < 2)

@@ -19,6 +19,7 @@ Screen: module
 		header, body, tabs: Rect;
 		tab: array of Rect;
 		stats: array of Rect;	# five stat rows
+		plus: array of Rect;	# what raises each, while there are points for it
 		hpbar, mpbar, ppbar: Rect;
 		abilities: Rect;
 	};
@@ -140,6 +141,8 @@ Screen: module
 			party: array of ref PartyMember, selected: int,
 			cat: ref Data->Catalog);
 	tapParty:	fn(l: ref PartyLayout, x, y: int): int;
+	# The stat whose + is at x, y, or -1.
+	tapPartyStat:	fn(l: ref PartyLayout, x, y: int): int;
 	# The party screen's field techniques: one button each under the
 	# pools, a row of up to four, and a line for what came of the last.
 	partyTechRects:	fn(l: ref PartyLayout, n: int): array of Rect;

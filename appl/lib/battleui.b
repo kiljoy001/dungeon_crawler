@@ -770,10 +770,8 @@ drawcommon(b: ref Draw9->Batch, l: ref Layout, g: ref Game->State, ms, use3d: in
 							ct = string ab.cost + " MP+" + string ab.cost + " PP";
 						else if(ab.class == "magic")
 							ct = string ab.cost + " MP";
-						else if(ab.class == "psycho")
-							ct = string ab.cost + " PP";
 						else
-							ct = ab.class + " " + string ab.cost;
+							ct = string ab.cost + " PP";
 						if(battlemod->gives(g.cat, ab) != nil)
 							ct += "+HP";
 					}

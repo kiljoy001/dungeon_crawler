@@ -9,7 +9,7 @@ Rules: module
 	STATS: con 5;
 
 	# Effect kinds.
-	STAT, DOT, SKIP, WARD, DRAIN, BACKFIRE, GIVE, CURE, MISS: con iota;
+	STAT, DOT, SKIP, WARD, DRAIN, BACKFIRE, GIVE, CURE, MISS, HIDE: con iota;
 
 	Stats: adt
 	{
@@ -94,6 +94,10 @@ Rules: module
 	maxpsycho:	fn(s: Stats): int;
 	speed:	fn(s: Stats): int;
 	guile:	fn(s: Stats): int;
+	# How much of the harm of a foe's spells and techniques, whatever is paid
+	# for with magic or psycho, a hero shrugs off, in a hundred.
+	resolve:	fn(s: Stats): int;
+	RESOLVEMOST: con 40;
 	knowledge:	fn(s: Stats, stat_max: int): int;
 	derived:	fn(s: Stats): Derived;
 
@@ -158,6 +162,10 @@ Rules: module
 	rawdamage:	fn(actor: ref Character, target: ref Character, a: ref Ability): int;
 	# How much likelier it is to miss, in a hundred, with an attack of any kind.
 	unsteady:	fn(c: ref Character): int;
+	# How much harder they are to hit for being in a wall's shadow, which
+	# nobody on fire is; and out of it with them, 1 if they were in it.
+	unseen:	fn(c: ref Character): int;
+	reveal:	fn(c: ref Character): int;
 	attackaccuracy:	fn(actor: ref Character, target: ref Character, a: ref Ability): int;
 	critchance:	fn(c: ref Character, class: string): int;
 	attackdamagewith:	fn(actor: ref Character, target: ref Character, a: ref Ability,

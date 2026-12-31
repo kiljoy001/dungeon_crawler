@@ -28,8 +28,8 @@ BACK:	con int 16r0C0A0CFF;
 HELP:	con int 16r4C90B0FF;
 HARM:	con int 16r8C3A2CFF;
 
-names := array[] of { "sear", "bleed", "poison", "fear", "warded", "dazed", "knockout", "backlash", "enervate", "maimed", "down", "up" };
-colours := array[] of { int 16rFF8A32FF, int 16rE8323CFF, int 16r7ED24AFF, int 16rB98CFFFF, int 16r7FD0F0FF, int 16rFFE05AFF, int 16rA8B4FFFF, int 16rFF5AB4FF, int 16rC878C8FF, int 16rE0D8C8FF, int 16rE07A5AFF, int 16r8AE07AFF };
+names := array[] of { "sear", "bleed", "poison", "fear", "warded", "dazed", "knockout", "backlash", "enervate", "maimed", "in-the-wall", "down", "up" };
+colours := array[] of { int 16rFF8A32FF, int 16rE8323CFF, int 16r7ED24AFF, int 16rB98CFFFF, int 16r7FD0F0FF, int 16rFFE05AFF, int 16rA8B4FFFF, int 16rFF5AB4FF, int 16rC878C8FF, int 16rE0D8C8FF, int 16r8878C0FF, int 16rE07A5AFF, int 16r8AE07AFF };
 glyphs := array[] of {
 	array[] of { ".....#......", ".....##.....", "....###.....", "...####..#..",
 		"..#####.##..", "..########..", ".####+####..", ".###+++####.",
@@ -61,6 +61,9 @@ glyphs := array[] of {
 	array[] of { ".........##.", "........####", ".......#####", "......###.#.",
 		".....##.....", "...#...#....", "....#...#...", ".....##.....",
 		".#.###......", "#####.......", "####........", ".##........." },
+	array[] of { "############", "#..........#", "#....##....#", "#...####...#",
+		"#...+##+...#", "#....##....#", "#..######..#", "#.#.####.#.#",
+		"#.#.####.#.#", "#...####...#", "#...#..#...#", "############" },
 	array[] of { "............", "....####....", "....####....", "....####....",
 		"....####....", "....####....", ".##########.", "..########..",
 		"...######...", "....####....", ".....##.....", "............" },

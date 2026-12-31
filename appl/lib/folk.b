@@ -391,3 +391,135 @@ lines(st: ref Street): string
 		}
 	return out;
 }
+
+# Whether the party can go there, through a door or over whatever is on the
+# floor: all but what is walled, and the way out of the floor.
+passed(st: ref Street, x, y: int): int
+{
+	case cell(st, x, y) {
+	'#' or ' ' or '~' or 'D' or 'O' or 'o' or '=' or '<' or '>' or 'X' or 'Y' or 'B' =>
+		return 0;
+	}
+	return 1;
+}
+
+# How far each cell is from the party on foot, -1 for out of reach.
+paces(st: ref Street, px, py: int): array of int
+{
+	far := array[st.w * st.h] of { * => -1 };
+	queue := array[st.w * st.h] of int;
+	n := 0;
+	queue[n++] = py * st.w + px;
+	far[py * st.w + px] = 0;
+	for(i := 0; i < n; i++)
+		for(k := 0; k < 4; k++){
+			nx := queue[i] % st.w + DX[k];
+			ny := queue[i] / st.w + DY[k];
+			if(!passed(st, nx, ny) || far[ny * st.w + nx] >= 0)
+				continue;
+			far[ny * st.w + nx] = far[queue[i]] + 1;
+			queue[n++] = ny * st.w + nx;
+		}
+	return far;
+}
+
+floorof(rows: array of string, shut: list of (int, int), seed: big): ref Street
+{
+	w := 0;
+	for(i := 0; i < len rows; i++)
+		if(len rows[i] > w)
+			w = len rows[i];
+	return ref Street(rows, w, len rows, nil, shut, nil, rngmod->new(seed * big 40503 + big 9176), 1);
+}
+
+# How far off a stretch of wall is seen from, straight before it.
+VIEW: con 3;
+
+# A stretch of wall to stand on, from so many steps of the party to so many:
+# one that goes on past it, for it to go along, and, if there are any such,
+# that is seen from some way off.
+stand(st: ref Street, h: ref Haunt, px, py, least, most: int): int
+{
+	far := paces(st, px, py);
+	seen := plain := 0;
+	(wasx, wasy) := (h.x, h.y);
+	for(y := 0; y < st.h; y++)
+		for(x := 0; x < st.w; x++){
+			d := far[y * st.w + x];
+			if(d < least || d > most || !stood(st, x, y) || x == wasx && y == wasy)
+				continue;
+			for(k := 0; k < 4; k++){
+				(wx, wy) := (x - DX[k], y - DY[k]);
+				(ax, ay) := (1, 0);
+				if(k == 1 || k == 3)
+					(ax, ay) = (0, 1);
+				if(cell(st, wx, wy) != '#' || cell(st, wx + ax, wy + ay) != '#' ||
+					cell(st, x + ax, y + ay) != '.')
+					continue;
+				open := 1;
+				while(open < VIEW && walked(st, x + DX[k] * open, y + DY[k] * open))
+					open++;
+				if(open == VIEW && below(st.rng, ++seen) == 0 ||
+					open < VIEW && seen == 0 && below(st.rng, ++plain) == 0)
+					(h.x, h.y, h.dir) = (x, y, k);
+			}
+		}
+	h.near = 0;
+	return seen + plain > 0;
+}
+
+haunt(rows: array of string, shut: list of (int, int), seed: big, px, py: int): ref Haunt
+{
+	inits();
+	if(len rows == 0)
+		return nil;
+	h := ref Haunt(-1, -1, 0, 0, 0);
+	if(!stand(floorof(rows, shut, seed), h, px, py, 8, 24))
+		return nil;
+	return h;
+}
+
+# Whether a party at px, py looks towards the wall the thing is on.
+sees(h: ref Haunt, px, py, facing: int): int
+{
+	(x, y) := (h.x - DX[h.dir] - px, h.y - DY[h.dir] - py);
+	ahead := x * DX[facing] + y * DY[facing];
+	aside := x * DY[facing] + y * DX[facing];
+	if(aside < 0)
+		aside = -aside;
+	return ahead > 0 && aside <= ahead;
+}
+
+stalk(h: ref Haunt, rows: array of string, shut: list of (int, int), seed: big, px, py, facing: int): int
+{
+	inits();
+	if(h == nil || len rows == 0)
+		return STAYED;
+	st := floorof(rows, shut, seed + big (h.slips * 131 + py * 997 + px));
+	if(h.y < 0 || h.y >= st.h || h.x < 0 || h.x >= st.w)
+		return STAYED;
+	d := paces(st, px, py)[h.y * st.w + h.x];
+	out := (px - h.x) * DX[h.dir] + (py - h.y) * DY[h.dir];
+	if(h.slips >= SLIPS && d == out && out <= 2)
+		return COMES;
+	if(h.slips < SLIPS && (h.near > 0 || d >= 0 && d <= SEEN && sees(h, px, py, facing)))
+		h.near++;
+	# It has had its steps to go in, or been left behind.
+	if(h.near > SEEN){
+		if(!stand(st, h, px, py, 6, 11))
+			return STAYED;
+		h.slips++;
+		return WENT;
+	}
+	if((d < 0 || d > 16) && stand(st, h, px, py, 6, 11))
+		return WENT;
+	return STAYED;
+}
+
+shade(h: ref Haunt): string
+{
+	if(h == nil)
+		return "";
+	(x, y) := (h.x - DX[h.dir], h.y - DY[h.dir]);
+	return sys->sprint("place shade:%d:%d %d %d %d %d\n", h.dir, h.slips >= SLIPS, x, y, x, y);
+}

@@ -63,6 +63,8 @@ init(nil: ref Draw->Context, nil: list of string)
 	t.asserteq(rules->maxpsycho(w), 35, "warden psycho");
 	t.asserteq(rules->speed(w), 94, "warden speed");
 	t.asserteq(rules->guile(w), 15, "warden guile");
+	t.asserteq(rules->resolve(w), 6, "resolve is a fifth of willpower and charisma, in a hundred");
+	t.asserteq(rules->resolve(Stats(10, 10, 150, 150, 10)), 40, "and stops at forty");
 
 	d := rules->derived(w);
 	t.asserteq(d.health, 52, "derived health");

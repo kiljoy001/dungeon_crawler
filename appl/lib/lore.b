@@ -64,6 +64,8 @@ add(run: ref Save->Run, day: int, verb, who, what, place: string)
 	run.facts = rev(f :: rev(run.facts));
 }
 
+PASSENGER: con "the Dark Passenger";
+
 known(ch: ref History->Chronicle, run: ref Save->Run, mine: list of ref Pub->Deed): list of ref Fact
 {
 	inits();
@@ -91,6 +93,9 @@ known(ch: ref History->Chronicle, run: ref Save->Run, mine: list of ref Pub->Dee
 		out = ref Fact("sealed", (hd s).name, (hd s).burden, place, 0) :: out;
 		if(tl s != nil)		# all but the youngest have failed
 			out = ref Fact("broke", (hd s).name, (hd s).burden, place, 0) :: out;
+		# The first of them went through the seal, and left a shadow.
+		if(s == ch.sealers && !has(run, "slew", PASSENGER))
+			out = ref Fact("casts", (hd s).name, PASSENGER, place, 0) :: out;
 	}
 	for(r := ch.relics; r != nil; r = tl r)
 		if(!has(run, "took", (hd r).name))
