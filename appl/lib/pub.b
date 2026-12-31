@@ -119,12 +119,7 @@ greet(id: string, party: array of ref Save->Member, n: int): string
 			"Oh!  I thought you were a bill.",
 			"This town has written everything down, and read none of it." }, n);
 	}
-	if(down != "")
-		return "Put " + down + " by the fire.  It won't cure them, but it's warm.  What'll the rest of you have?";
-	return oneof(array[] of {
-		"Evening.  What'll it be?  It's all strong, and it all bites back.",
-		"Mind your heads on the lantern.  Everybody does, once.",
-		"Drink it here or take it down with you.  The regulars talk, if you wet their tongues." }, n);
+	return "";
 }
 
 spent(id: string): string

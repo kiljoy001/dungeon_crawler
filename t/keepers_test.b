@@ -79,6 +79,22 @@ init(nil: ref Draw->Context, nil: list of string)
 			keepers->speak(tr, Keepers->GREET, party, nil, 1), "or that someone is badly hurt");
 		party[1].c.hp = rules->charmaxhp(party[1].c);
 	}
+	# Well, badly hurt, or with someone down: no two of them say it in the same words.
+	all := array[] of { "smith", "goods", "relief", "camp", "pub", "inn" };
+	same := "";
+	for(how := 0; how < 3; how++){
+		if(how > 0)
+			party[1].c.hp = 2 - how;
+		for(i = 0; i < len all; i++)
+			for(j := 0; j < i; j++)
+				for(what := Keepers->GREET; what <= Keepers->BUYING; what++)
+					for(n := 0; n < 9; n++)
+						if(what != Keepers->LOOK && keepers->speak(all[i], what, party, blade, n / 3) ==
+						    keepers->speak(all[j], what, party, blade, n % 3))
+							same = all[i] + " and " + all[j] + ": " + keepers->speak(all[i], what, party, blade, n / 3);
+	}
+	party[1].c.hp = rules->charmaxhp(party[1].c);
+	t.assertseq(same, "", "no two keepers say the same thing");
 	t.assert(keepers->inn(1, 0) != keepers->inn(0, 0), "the innkeeper knows who has paid");
 	for(q := 0; q < 3; q++){
 		ask := keepers->speak("inn", Keepers->GREET, party, nil, q);

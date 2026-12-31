@@ -189,18 +189,27 @@ meet(g: ref Game->State, facts: list of ref Save->Fact): ref Data->Event
 {
 	r := dice(g, "nouns");
 	(asked, answered) := spent(g);
-	a, b: ref Data->Noun;
-	fa, fb: ref Data->NounFact;
+	a: ref Data->Noun;
+	fa: ref Data->NounFact;
 	n := 0;
 	for(l := g.cat.nouns; l != nil; l = tl l){
 		f := lore->so(facts, hd l);
-		if(f != nil && f.leads != "" && !has(asked, (hd l).id + "." + f.id) && below(r, ++n) == 0)
+		if(f != nil && f.leads != "" && (hd l).look == 0 && !has(asked, (hd l).id + "." + f.id) && below(r, ++n) == 0)
 			(a, fa) = (hd l, f);
 	}
 	if(a == nil)
 		return nil;
-	n = 0;
-	for(l = g.cat.nouns; l != nil; l = tl l){
+	return towards(g, facts, r, a, fa, answered);
+}
+
+# What a, with this fact, leads the party to.
+towards(g: ref Game->State, facts: list of ref Save->Fact, r: ref Rng->State,
+	a: ref Data->Noun, fa: ref Data->NounFact, answered: list of string): ref Data->Event
+{
+	b: ref Data->Noun;
+	fb: ref Data->NounFact;
+	n := 0;
+	for(l := g.cat.nouns; l != nil; l = tl l){
 		f := lore->so(facts, hd l);
 		if(f != nil && hd l != a && member((hd l).kind, fa.leads) && !has(answered, (hd l).id + "." + f.id) && below(r, ++n) == 0)
 			(b, fb) = (hd l, f);
@@ -208,6 +217,48 @@ meet(g: ref Game->State, facts: list of ref Save->Fact): ref Data->Event
 	if(b == nil)
 		return nil;
 	return pair(a, fa, b, fb);
+}
+
+astray(g: ref Game->State, facts: list of ref Save->Fact): ref Data->Noun
+{
+	inits();
+	if(g == nil || g.run == nil || g.cat == nil || g.walk == nil)
+		return nil;
+	r := rngmod->new(big hash(string g.run.seed + ":astray:" + g.walk.f.id + ":" + string g.walk.f.roomseed));
+	rngmod->nextu(r);
+	if(below(r, ASTRAY) != 0)
+		return nil;
+	(asked, nil) := spent(g);
+	who: ref Data->Noun;
+	n := 0;
+	for(l := g.cat.nouns; l != nil; l = tl l){
+		f := lore->so(facts, hd l);
+		if((hd l).look != 0 && f != nil && f.leads != "" && !has(asked, (hd l).id + "." + f.id) && below(r, ++n) == 0)
+			who = hd l;
+	}
+	return who;
+}
+
+met(g: ref Game->State, ch: ref History->Chronicle, facts: list of ref Save->Fact, who: string, behind: int): ref Happening
+{
+	inits();
+	n := lore->noun(g.cat, who);
+	if(n == nil)
+		return nil;
+	f := lore->so(facts, n);
+	(asked, answered) := spent(g);
+	if(f == nil || f.leads == "" || has(asked, n.id + "." + f.id))
+		return nil;
+	e := towards(g, facts, dice(g, "met"), n, f, answered);
+	if(e == nil)
+		return nil;
+	h := fits(g, ch, facts, e);
+	if(h == nil)
+		return nil;
+	g.run.facts = append(g.run.facts, ref Save->Fact("event", "", e.id, "", int g.run.playtime));
+	if(behind && n.jump != "")
+		h.text = n.jump + " " + h.text;
+	return h;
 }
 
 change(n: ref Data->Noun, goes: string): string

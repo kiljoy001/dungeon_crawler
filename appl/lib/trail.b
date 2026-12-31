@@ -47,6 +47,8 @@ generate(seed, w, h, mode: int): (string, int, int, int, int)
 		grid[3][1] = int 'H';
 		grid[3][2] = int 'E';
 		grid[1][7] = int '>';
+		# The lift is come at from its front alone: a tree stands beside it.
+		grid[1][6] = int '#';
 		out0 := "";
 		for(y = 0; y < h; y++){
 			rb0 := array[w] of byte;

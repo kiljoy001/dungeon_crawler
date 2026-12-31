@@ -99,6 +99,7 @@ greet(trade: string, party: array of ref Save->Member, n: int): string
 		case trade {
 		"smith" =>	return "That's " + down + " you're carrying.  Iron won't mend that.  Go and see Linnet.";
 		"relief" =>	return "Oh, " + down + "!  Lay them here.  I have salts that will wake them, if you can pay for the jar.";
+		"pub" =>	return "Put " + down + " by the fire.  It won't cure them, but it's warm.  What'll the rest of you have?";
 		"camp" =>	return down + " won't walk out of here alone.  I've something for that.  I always do.";
 		* =>	return "Dear me, is that " + down + "?  The relief stall is the place for it, my friends, not mine.";
 		}
@@ -106,6 +107,7 @@ greet(trade: string, party: array of ref Save->Member, n: int): string
 		case trade {
 		"smith" =>	return "You're bleeding on my floor.  Better plate, or quicker feet.  I only sell the one.";
 		"relief" =>	return "Sit down before you fall down.  The salve is the green one.";
+		"pub" =>	return "That's a lot of red on you.  Sit, before you slide.  First thing's a clean cloth, and that's free.";
 		"camp" =>	return "I smelled the blood before I saw your light.  So will they.  Buy something.";
 		* =>	return "You look half dead!  Which half is buying?";
 		}
@@ -120,6 +122,11 @@ greet(trade: string, party: array of ref Save->Member, n: int): string
 			"Cures and charms.  Take more than you think you need.  Everyone wishes they had.",
 			"Good morning.  Nobody hurt?  Then let's keep it so.",
 			"Read the label before you drink it.  Please." }, n);
+	"pub" =>
+		return oneof(array[] of {
+			"Evening.  What'll it be?  It's all strong, and it all bites back.",
+			"Mind your heads on the lantern.  Everybody does, once.",
+			"Drink it here or take it down with you.  The regulars talk, if you wet their tongues." }, n);
 	"camp" =>
 		return oneof(array[] of {
 			"No one follows me down here.  So I charge what I like.",
@@ -201,7 +208,7 @@ speak(trade: string, what: int, party: array of ref Save->Member, it: ref Rules-
 	NOTHING =>
 		return (array[] of { "Point at something.", "Which one, dear?", "Pick.", "Which one takes your fancy?", "Name your poison." })[t];
 	}
-	return (array[] of { "What'll it be?", "What do you need?", "Well?", "What will you have?", "What'll it be?" })[t];
+	return (array[] of { "Speak up, the bellows are loud.", "What do you need?", "Well?", "What will you have?", "What'll it be?" })[t];
 }
 
 # At the inn's desk, before the party has said whether it stays.

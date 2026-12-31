@@ -686,7 +686,7 @@ loadnountext(cat: ref Catalog, nountext: string): (ref Catalog, string)
 	t := vtab->parse(nountext);
 	if(t == nil)
 		return (nil, "nouns: no schema");
-	err := requirecols(t, "nouns", "id kind name start tell show turn turndo turnto leads open ask take does goes no nodo nogoes");
+	err := requirecols(t, "nouns", "id kind name look jump start tell show turn turndo turnto leads open ask take does goes no nodo nogoes");
 	if(err != nil)
 		return (nil, err);
 	# A noun's own row comes first and its facts, "noun.fact", after it.
@@ -699,7 +699,8 @@ loadnountext(cat: ref Catalog, nountext: string): (ref Catalog, string)
 		if(i == len id){
 			if(facts == nil)
 				return (nil, "nouns: no facts of " + id);
-			cat.nouns = ref Noun(id, vtab->get(e, "kind"), vtab->get(e, "name"), facts) :: cat.nouns;
+			cat.nouns = ref Noun(id, vtab->get(e, "kind"), vtab->get(e, "name"),
+				parseint(vtab->get(e, "look"), 0), vtab->get(e, "jump"), facts) :: cat.nouns;
 			facts = nil;
 			continue;
 		}

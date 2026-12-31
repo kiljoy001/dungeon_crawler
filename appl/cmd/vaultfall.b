@@ -938,12 +938,80 @@ streetof(g: ref Game->State): ref Folk->Street
 	return street;
 }
 
+# Somebody lost on this floor, if there is anybody: they wander until the party
+# comes on them, and what they want is asked then.
+astray: ref Folk->Street;
+astraywalk: ref Explore->Walk;
+astraywho: string;
+metat := 0;		# when what they want is asked; 0 for not yet met
+metbehind := 0;
+JUMPS: con 1100;	# ms they are left to jump in
+TURNS: con 450;		# and to turn round in
+
+astrayof(g: ref Game->State): ref Folk->Street
+{
+	if(g == nil || g.run == nil || g.walk == nil || g.walk.f == nil || folkmod == nil || eventmod == nil || lore == nil)
+		return nil;
+	f := g.walk.f;
+	if(astraywalk == g.walk)
+		return astray;
+	astraywalk = g.walk;
+	astray = nil;
+	astraywho = "";
+	metat = 0;
+	if(f.id == "town" || f.outdoor || f.depth < 1 || len f.levels > 1 || game->resident(g) != nil)
+		return nil;
+	n := eventmod->astray(g, lore->known(chronicle(g), g.run, pubmod->loaddeeds(savepath)));
+	if(n == nil)
+		return nil;
+	astray = folkmod->lost(g.walk.rows, nil, n.look, g.run.seed + big (f.depth * 7919), g.walk.x, g.walk.y);
+	if(astray == nil)
+		return nil;
+	astraywho = n.id;
+	beatat = animms + Folk->BEAT;
+	(wasx, wasy) = (g.walk.x, g.walk.y);
+	return astray;
+}
+
+# The party is beside them: they jump, or turn round, and then ask.  Whether
+# anything is to be drawn.
+comeon(g: ref Game->State): int
+{
+	st := astrayof(g);
+	if(st == nil || astraywho == "" || mode != EXPLORE || says != nil)
+		return 0;
+	if(metat == 0){
+		if(folkmod->near(st, g.walk.x, g.walk.y, 0, 0) < 0)
+			return 0;
+		w := st.who[0];
+		metbehind = folkmod->behind(w, g.walk.x, g.walk.y);
+		folkmod->meet(w, g.walk.x, g.walk.y, metbehind);
+		metat = animms + TURNS;
+		if(metbehind)
+			metat = animms + JUMPS;
+		beatat = metat + Folk->BEAT;
+		return 1;
+	}
+	if(animms < metat)
+		return 0;
+	metat = 0;
+	who := astraywho;
+	astraywho = "";		# they ask the once
+	ch := chronicle(g);
+	h := eventmod->met(g, ch, lore->known(ch, g.run, pubmod->loaddeeds(savepath)), who, metbehind);
+	if(h != nil)
+		show(h);
+	return 1;
+}
+
 # A tenth of a second of the street: whether anyone in it has moved.
 tickstreet(g: ref Game->State): int
 {
 	if(mode != EXPLORE || animms < beatat)
 		return 0;
 	st := streetof(g);
+	if(st == nil)
+		st = astrayof(g);
 	if(st == nil)
 		return 0;
 	beatat = animms + Folk->BEAT;
@@ -957,6 +1025,8 @@ wasx, wasy: int;
 passby(g: ref Game->State)
 {
 	st := streetof(g);
+	if(st == nil)
+		st = astrayof(g);
 	if(st == nil)
 		return;
 	folkmod->giveway(st, g.walk.x, g.walk.y, wasx, wasy);
@@ -1391,7 +1461,7 @@ inspectat(g: ref Game->State)
 			say("The wall sinks into the floor.  Behind it is a small room that somebody shut up on purpose.");
 		lastnotice = "SECRET DOOR OPENED!";
 		mapdirty = 1;
-		playsfx("secret", g.walk);
+		playsfx("secret", g);
 		return;
 	}
 	y := g.walk.y;
@@ -1787,7 +1857,7 @@ confirmTap(g: ref Game->State, x, y, w, h: int)
 			offer = tl offer;
 			game->takequest(g, q);
 			logmsg("TAKEN: " + jobline(q));
-			playsfx("notice", g.walk);
+			playsfx("notice", g);
 			nextoffer(g);
 		}
 	CA_SAVE =>
@@ -1835,7 +1905,7 @@ confirmTap(g: ref Game->State, x, y, w, h: int)
 		e = game->save(g, savepath);
 		if(e != nil)
 			logmsg("autosave: "+e);
-		playsfx("climb", g.walk);
+		playsfx("climb", g);
 		if(upid == "")
 			say("The stair comes out into daylight.  The forest closes behind you.");
 		else{
@@ -2595,7 +2665,7 @@ run(g: ref Game->State)
 				"recall" or "r" =>
 					re := game->recallskill(g);
 					if(re == "recall"){
-						playsfx("waystone", g.walk);
+						playsfx("waystone", g);
 						gototown(g);
 					}else
 						logmsg(re);
@@ -2650,7 +2720,7 @@ run(g: ref Game->State)
 			}
 		<-tick =>
 			drawnow = tickbattle(g);
-			if(tickstreet(g)){
+			if(comeon(g) + tickstreet(g)){
 				# The prompt goes with whoever it is for.
 				(was, nil, nil) := nearseen;
 				(nearseen.t0, nearseen.t1, nearseen.t2) = nearspot(g);
@@ -2658,6 +2728,9 @@ run(g: ref Game->State)
 					writescene(g, g.walk);
 				if(!use3d || nearseen.t0 != was)
 					mapdirty = 1;
+				# What they ask is seen as it is asked, not at the next key.
+				if(mode != EXPLORE)
+					drawnow = 1;
 			}
 			# In 3D mode the WebGPU scene animates itself.  The minimap is
 			# repainted on the next timer tick, after the scene write has
@@ -2814,6 +2887,12 @@ begin(g: ref Game->State, l: list of ref Data->Event): int
 	h := eventmod->choose(g, chronicle(g), lore->known(chronicle(g), g.run, pubmod->loaddeeds(savepath)), l);
 	if(h == nil)
 		return 0;
+	show(h);
+	return 1;
+}
+
+show(h: ref Event->Happening)
+{
 	mapdirty = 1;
 	if(eventmod->asks(h)){
 		asked = h;
@@ -2821,7 +2900,6 @@ begin(g: ref Game->State, l: list of ref Data->Event): int
 		askconfirm(h.text, CA_EVENT);
 	}else
 		say(h.text);
-	return 1;
 }
 
 # The party has said yes or no to it.
@@ -2890,7 +2968,7 @@ handlestep(g: ref Game->State, step: ref Explore->Step)
 		else{
 			say("The seal gives.  Beyond it the walls are warm, and something small runs from the light.");
 			lastnotice = "THE LOWER PENS";
-			playsfx("seal", g.walk);
+			playsfx("seal", g);
 			mode = EXPLORE;
 			screens = nil;
 			mapdirty = 1;
@@ -2912,11 +2990,11 @@ handlestep(g: ref Game->State, step: ref Explore->Step)
 			lastnotice = "THE SEAL BREAKS - THE STAIR IS OPEN";
 		}
 		if(step.item == "sealed")
-			playsfx("sealed", g.walk);
+			playsfx("sealed", g);
 		else if(step.count > 0)
-			playsfx("lever", g.walk);
+			playsfx("lever", g);
 		else
-			playsfx("seal", g.walk);
+			playsfx("seal", g);
 		mapdirty = 1;
 	}else if(step.kind == Explore->GATE){
 		setout(g);
@@ -2973,9 +3051,9 @@ handlestep(g: ref Game->State, step: ref Explore->Step)
 			lastnotice = tmsg;
 		}
 		if(len tmsg > 0 && tmsg[0] == 'T')
-			playsfx("trap", g.walk);
+			playsfx("trap", g);
 		else
-			playsfx("disarm", g.walk);
+			playsfx("disarm", g);
 		if(ambush && g.walk != nil && g.walk.f != nil && g.walk.f.encounters != nil){
 			(eid, nil) := hd g.walk.f.encounters;
 			ast := ref Explore->Step(Explore->ENCOUNTER, step.index, 2, "", eid);
@@ -2990,7 +3068,7 @@ handlestep(g: ref Game->State, step: ref Explore->Step)
 		sg := shrinegospel(g);
 		if(sg != "")
 			say("The shrine tells: " + sg);
-		playsfx("shrine", g.walk);
+		playsfx("shrine", g);
 	}else if(step.kind == Explore->FOUNTAIN){
 		(fmsg, isCurse) := game->fountain(g, step.index);
 		if(fmsg != ""){
@@ -2998,9 +3076,9 @@ handlestep(g: ref Game->State, step: ref Explore->Step)
 			lastnotice = fmsg;
 		}
 		if(isCurse)
-			playsfx("curse", g.walk);
+			playsfx("curse", g);
 		else
-			playsfx("fountain", g.walk);
+			playsfx("fountain", g);
 	}else if(step.kind == Explore->NOTICE){
 		# A notice on the wall, from the age the floor belongs to.
 		ch := chronicle(g);
@@ -3011,7 +3089,7 @@ handlestep(g: ref Game->State, step: ref Explore->Step)
 		if(text == "")
 			text = "A notice was nailed here once.  The nails are left.";
 		say(text);
-		playsfx("notice", g.walk);
+		playsfx("notice", g);
 	}else if(step.kind == Explore->BOARD){
 		# The town board's notices, one each time the party
 		# stands at it, in turn.
@@ -3025,7 +3103,7 @@ handlestep(g: ref Game->State, step: ref Explore->Step)
 		if(text == "")
 			text = "The town board is bare.";
 		say(text);
-		playsfx("notice", g.walk);
+		playsfx("notice", g);
 	}else if(step.kind == Explore->STAIRS)
 		askconfirm("The stair breathes cold air.  Descend?", CA_DESCEND);
 	else if(step.kind == Explore->UPSTAIR){
@@ -3045,7 +3123,7 @@ handlestep(g: ref Game->State, step: ref Explore->Step)
 			lastnotice = "LEVEL " + string exploremod->level(g.walk.f, g.walk.x, g.walk.y);
 			mapdirty = 1;
 		}
-		playsfx("climb", g.walk);
+		playsfx("climb", g);
 	}
 	else if(step.kind == Explore->BLOCKED){
 		if(step.item == "ledge" && exploremod->raised(g.walk.rows, g.walk.x, g.walk.y))
@@ -3076,7 +3154,7 @@ handlestep(g: ref Game->State, step: ref Explore->Step)
 			else
 				say(q.name + " is here, thin and blinking at your light.  You point out the way back, and stay until the footsteps fade upward.  The town board will want to know.");
 			lastnotice = "FOUND: " + q.name;
-			playsfx("chest", g.walk);
+			playsfx("chest", g);
 		}else{
 			(truth, it) := game->cachefound(g, step.index);
 			if(truth == 1){
@@ -3086,7 +3164,7 @@ handlestep(g: ref Game->State, step: ref Explore->Step)
 				say("Bones, a dead lamp, and a pack nobody came back for.  The tale was true.  You put stones over them, and take " +
 					got + " and " + string (10 * g.walk.f.depth) + " gold.");
 				lastnotice = "FOUND: " + got;
-				playsfx("chest", g.walk);
+				playsfx("chest", g);
 				mapdirty = 1;
 			}else if(truth == 0){
 				say("An empty crate, with a playing card pinned to it: the two of cups.  There was never anything here.  Somebody at the Low Lantern is laughing.");
@@ -3096,19 +3174,19 @@ handlestep(g: ref Game->State, step: ref Explore->Step)
 		}
 	}else if(step.kind == Explore->SPIN){
 		lastnotice = "THE FLOOR TURNS UNDER YOU";
-		playsfx("spin", g.walk);
+		playsfx("spin", g);
 	}else if(step.kind == Explore->DOOR){
 		if(step.item == "oneway"){
 			say("The door swings to behind you.  There is no handle on this side.");
 			lastnotice = "THE DOOR SHUTS BEHIND YOU";
-			playsfx("door", g.walk);
+			playsfx("door", g);
 		}else if(step.item != "wheel"){
 			lastnotice = "THE DOOR SWINGS OPEN";
-			playsfx("door", g.walk);
+			playsfx("door", g);
 		}else{
 			say("The wheel turns, hand over hand.  Somewhere above, iron lifts.");
 			lastnotice = "THE GATE ABOVE IS OPEN";
-			playsfx("gate", g.walk);
+			playsfx("gate", g);
 		}
 		mapdirty = 1;
 	}else if(step.kind == Explore->MOVED && (lastnotice == "BLOCKED" ||
@@ -3187,7 +3265,7 @@ tap(g: ref Game->State, ev: ref Input->Event, w, h: int)
 		Ui->A_RECALL =>
 			e := game->recallskill(g);
 			if(e == "recall"){
-				playsfx("waystone", g.walk);
+				playsfx("waystone", g);
 				gototown(g);
 			}else
 				logmsg(e);
@@ -3253,7 +3331,7 @@ tap(g: ref Game->State, ev: ref Input->Event, w, h: int)
 			mname := partymembername(g, partysel);
 			e := bagTap(g, Game->BAG_USE, ba.index, partysel);
 			if(e == "recall"){
-				playsfx("waystone", g.walk);
+				playsfx("waystone", g);
 				gototown(g);
 				return;
 			}
@@ -3263,7 +3341,7 @@ tap(g: ref Game->State, ev: ref Input->Event, w, h: int)
 			}else{
 				bagmsg = "USED " + iname + " ON " + mname;
 				logmsg(bagmsg);
-				playsfx("use", g.walk);
+				playsfx("use", g);
 			}
 		Screen->B_EQUIP =>
 			iname := bagitemname(g, ba.index);
@@ -3275,7 +3353,7 @@ tap(g: ref Game->State, ev: ref Input->Event, w, h: int)
 			}else{
 				bagmsg = "EQUIPPED " + iname + " ON " + mname;
 				logmsg(bagmsg);
-				playsfx("equip", g.walk);
+				playsfx("equip", g);
 			}
 		}
 		return;
@@ -3976,7 +4054,7 @@ pubsit(g: ref Game->State, id: string)
 		townmsg = "OVERHEARD AS YOU SIT DOWN";
 		pubtell(g, t);
 	}
-	playsfx("chair", g.walk);
+	playsfx("chair", g);
 }
 
 pubround(g: ref Game->State)
@@ -3990,7 +4068,7 @@ pubround(g: ref Game->State)
 	}
 	townmsg = "";
 	pubtell(g, t);
-	playsfx("mugs", g.walk);
+	playsfx("mugs", g);
 }
 
 pubTap(g: ref Game->State, a: ref Screen->TownAction)
@@ -4010,7 +4088,7 @@ pubTap(g: ref Game->State, a: ref Screen->TownAction)
 		pubwho = "";
 		townmsg = tradename("pub");
 		keepersay(g, Keepers->BUYING, "");
-		playsfx("chair", g.walk);
+		playsfx("chair", g);
 	}
 }
 
@@ -4087,7 +4165,7 @@ staynight(g: ref Game->State)
 	after = "rest";
 	townmsg = "HP, MP & PP RESTORED";
 	keepersays = keepers->inn(1, g.run.steps);
-	playsfx("rest", g.walk);
+	playsfx("rest", g);
 	e = game->save(g, savepath);
 	if(e != nil)
 		logmsg("autosave: "+e);
@@ -4184,7 +4262,7 @@ townTap(g: ref Game->State, x, y, w, h: int)
 			else
 				keepersay(g, Keepers->POOR, id);
 		}else{
-			playsfx("coin", g.walk);
+			playsfx("coin", g);
 			keepersay(g, Keepers->BOUGHT, id);
 			it := data->finditem(cat, id);
 			if(it != nil)
@@ -4212,7 +4290,7 @@ townTap(g: ref Game->State, x, y, w, h: int)
 		if(e != nil)
 			townmsg = e;
 		else{
-			playsfx("coin", g.walk);
+			playsfx("coin", g);
 			keepersay(g, Keepers->SOLD, id);
 			it := data->finditem(cat, id);
 			if(it != nil)
@@ -5203,14 +5281,15 @@ writeoverscene()
 	sys->write(scenefd, by, len by);
 }
 
-playsfx(tag: string, w: ref Explore->Walk)
+# A sound goes with the scene as it is, whoever is in it.
+playsfx(tag: string, g: ref Game->State)
 {
 	sfxseq++;
 	sfxtag = tag;
 	if(use3d && mode == TOWN)
 		writeroomscene();
-	else if(use3d && w != nil)
-		writescene(nil, w);
+	else if(use3d && g != nil && g.walk != nil)
+		writescene(g, g.walk);
 }
 
 # What the view is told at a counter: whose room it is, any sound, and the
@@ -5557,7 +5636,8 @@ sceneText(g: ref Game->State, w: ref Explore->Walk): string
 		st := streetof(g);
 		if(st != nil)
 			bline += folkmod->lines(st);
-	}
+	}else if(g != nil && g.walk == w && (st := astrayof(g)) != nil)
+		bline += folkmod->lines(st);
 	# Up in a great hall's gallery the eye is a storey higher, and looks
 	# down when it is turned to the hall.
 	pitch := 0;
@@ -6280,7 +6360,7 @@ boardwork(g: ref Game->State): int
 		say(t + ".");
 	}
 	if(paid != nil){
-		playsfx("use", g.walk);
+		playsfx("use", g);
 		return 1;
 	}
 	offer = game->offers(g);
@@ -6398,7 +6478,7 @@ usetech(g: ref Game->State, caster, target: int, id: string)
 {
 	(e, report) := game->fieldtech(g, caster, target, id);
 	if(e == "recall"){
-		playsfx("waystone", g.walk);
+		playsfx("waystone", g);
 		gototown(g);
 		return;
 	}
@@ -6409,7 +6489,7 @@ usetech(g: ref Game->State, caster, target: int, id: string)
 	}
 	partymsg = report;
 	logmsg(report);
-	playsfx("use", g.walk);
+	playsfx("use", g);
 }
 
 logmsg(s: string)

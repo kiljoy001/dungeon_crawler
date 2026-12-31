@@ -288,3 +288,17 @@ Feature: The world below is made fresh, but it holds together
     # proves: dungeon_crawler/t/app_test.b :: no two of a party share a name
     # proves: dungeon_crawler/t/app_test.b :: another party has other names
     # proves: dungeon_crawler/t/history_test.b :: an older run keeps its names
+
+  Scenario: Somebody is lost on the floor
+    Given a floor where one of the people of the tales has lost their way
+    When the party goes about it
+    Then they wander one part of it, looking about, feeling along walls, crouching and sitting down
+    And they are never at the foot of the stair the party comes by
+    And whoever is come up on from behind jumps first
+    And what they want is asked when the party reaches them, and only once
+    # proves: dungeon_crawler/t/folk_test.b :: whoever is lost is not met at the foot of the stair
+    # proves: dungeon_crawler/t/folk_test.b :: they look about, feel the wall, crouch and sit
+    # proves: dungeon_crawler/t/event_test.b :: they jump only when come up on from behind
+    # proves: Online_Resume/scripts/test_webgpu_modules.mjs :: mechanisms: whoever is lost feels along a wall, looks about, and jumps at once
+    # proves: Online_Resume/scripts/test_webgpu_modules.mjs :: scene-mesh: whoever is lost on a floor stands there in a paint of their own
+    # proves: dungeon_crawler/t/event_test.b :: they ask it once

@@ -151,7 +151,7 @@ start(rows: array of string, spots: list of (string, int, int), shut: list of (i
 	if(len rows == 0)
 		return nil;
 	st := ref Street(rows, len rows[0], len rows, spots, shut, array[len looks] of ref Walker,
-		rngmod->new(seed * big 40503 + big 9176));
+		rngmod->new(seed * big 40503 + big 9176), 0);
 	for(i := 0; i < len looks; i++){
 		x := y := 0;
 		tries := 0;
@@ -163,9 +163,93 @@ start(rows: array of string, spots: list of (string, int, int), shut: list of (i
 		}
 		if(tries == 400)
 			continue;
-		st.who[i] = ref Walker(looks[i], x, y, 'o', below(st.rng, 4), 0, stops[i], "", nil);
+		st.who[i] = ref Walker(looks[i], x, y, 'o', 's', below(st.rng, 4), 0, stops[i], "", nil);
 	}
 	return st;
+}
+
+within(l: list of (int, int), n: int): int
+{
+	for(; l != nil; l = tl l)
+		if(--n < 0)
+			return 0;
+	return 1;
+}
+
+# What one who is lost does when they stop, one as often as another.
+DOES: con "khhkci";
+
+lost(rows: array of string, shut: list of (int, int), look: int, seed: big, px, py: int): ref Street
+{
+	inits();
+	if(len rows == 0)
+		return nil;
+	w := 0;
+	for(i := 0; i < len rows; i++)
+		if(len rows[i] > w)
+			w = len rows[i];
+	st := ref Street(rows, w, len rows, nil, shut, array[1] of ref Walker,
+		rngmod->new(seed * big 40503 + big 9176), 1);
+	# How far each cell is from the party, on foot.
+	far := array[st.w * st.h] of { * => -1 };
+	queue := array[st.w * st.h] of int;
+	n := 0;
+	queue[n++] = py * st.w + px;
+	far[py * st.w + px] = 0;
+	at := -1;
+	seen := 0;
+	for(i = 0; i < n; i++){
+		cx := queue[i] % st.w;
+		cy := queue[i] / st.w;
+		d := far[queue[i]];
+		if(d >= NEAREST && d <= FURTHEST && stood(st, cx, cy) && below(st.rng, ++seen) == 0)
+			at = queue[i];
+		for(k := 0; k < 4; k++){
+			nx := cx + DX[k];
+			ny := cy + DY[k];
+			if(!walked(st, nx, ny) || far[ny * st.w + nx] >= 0)
+				continue;
+			far[ny * st.w + nx] = d + 1;
+			queue[n++] = ny * st.w + nx;
+		}
+	}
+	if(at < 0)
+		return nil;
+	x := at % st.w;
+	y := at / st.w;
+	stops: list of string;
+	room := 0;
+	for(i = 0; i < n; i++){
+		cx := queue[i] % st.w;
+		cy := queue[i] / st.w;
+		if(apart(cx, cy, x, y) <= 4 && stood(st, cx, cy) && (queue[i] == at || within(route(st, x, y, cx, cy), 7))){
+			if(queue[i] != at)
+				room++;
+			name := string queue[i];
+			st.spots = (name, cx, cy) :: st.spots;
+			stops = name :: stops;
+		}
+	}
+	if(room == 0)
+		return nil;
+	st.who[0] = ref Walker(look, x, y, 'k', "nesw"[below(st.rng, 4)], 2, 0, stops, "", nil);
+	return st;
+}
+
+behind(w: ref Walker, px, py: int): int
+{
+	side := way(w.x, w.y, px, py);
+	return side != 'o' && side != w.face;
+}
+
+meet(w: ref Walker, px, py, jump: int)
+{
+	w.face = way(w.x, w.y, px, py);
+	w.path = nil;
+	w.stay = 3;
+	w.dir = 'o';
+	if(jump)
+		w.dir = 'j';
 }
 
 beat(st: ref Street, px, py: int): int
@@ -179,11 +263,15 @@ beat(st: ref Street, px, py: int): int
 		if(w == nil || moved[i])
 			continue;
 		was := w.dir;
-		w.dir = 'o';
+		if(!st.astray || w.stay == 0 && w.path != nil)
+			w.dir = 'o';
 		if(apart(w.x, w.y, px, py) <= 1)
 			;	# they stop for whoever stops by them
-		else if(w.stay > 0)
+		else if(w.stay > 0){
+			if(st.astray && (w.dir == 'o' || w.dir == 'j' || going(w.dir)))
+				w.dir = pause(st, w);
 			w.stay--;
+		}
 		else if(w.path == nil)
 			errand(st, w);
 		else{
@@ -197,13 +285,13 @@ beat(st: ref Street, px, py: int): int
 				if(o >= 0){
 					# Two who meet in a lane pass each other.
 					v := st.who[o];
-					v.dir = way(v.x, v.y, w.x, w.y);
+					v.dir = v.face = way(v.x, v.y, w.x, w.y);
 					(v.x, v.y) = (w.x, w.y);
 					v.path = tl v.path;
 					arrive(st, v);
 					moved[o] = 1;
 				}
-				w.dir = way(w.x, w.y, nx, ny);
+				w.dir = w.face = way(w.x, w.y, nx, ny);
 				(w.x, w.y) = (nx, ny);
 				w.path = tl w.path;
 				w.balked = 0;
@@ -216,6 +304,26 @@ beat(st: ref Street, px, py: int): int
 			changed = 1;
 	}
 	return changed;
+}
+
+going(dir: int): int
+{
+	return dir == 'n' || dir == 'e' || dir == 's' || dir == 'w';
+}
+
+# What they stop for.  A wall is felt along only where there is one to feel.
+pause(st: ref Street, w: ref Walker): int
+{
+	d := DOES[below(st.rng, len DOES)];
+	if(d == 'h'){
+		for(k := 0; k < 4; k++)
+			if(cell(st, w.x + DX[k], w.y + DY[k]) == '#'){
+				w.face = way(0, 0, DX[k], DY[k]);
+				return d;
+			}
+		d = 'k';
+	}
+	return d;
 }
 
 arrive(st: ref Street, w: ref Walker)
@@ -262,7 +370,7 @@ giveway(st: ref Street, px, py, ox, oy: int): int
 		if(nx < 0)
 			return i;
 	}
-	w.dir = way(px, py, nx, ny);
+	w.dir = w.face = way(px, py, nx, ny);
 	(w.x, w.y) = (nx, ny);
 	# Where they were going they go to from here.
 	w.path = nil;

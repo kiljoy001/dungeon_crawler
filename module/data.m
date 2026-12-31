@@ -128,6 +128,8 @@ Data: module
 	Noun: adt
 	{
 		id, kind, name: string;	# kind is person, thing or place
+		look: int;	# how a person met below is drawn (Folk's walkers), 0 for not at all
+		jump: string;	# what they do when they are come up on from behind
 		facts: list of ref NounFact;
 	};
 

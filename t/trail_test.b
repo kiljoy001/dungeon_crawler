@@ -46,6 +46,7 @@ init(nil: ref Draw->Context, nil: list of string)
 	t.asserteq(int rows[sy][sx], 'E', "short entrance");
 	t.asserteq(int rows[sy][1], 'H', "short town gate");
 	t.asserteq(int rows[ey][ex], '>', "short vault stairs");
+	t.assert(rows[ey][ex-1] == '#' && rows[ey][ex+1] == '#' && rows[ey+1][ex] == '.', "the vault's lift is come at from its front alone");
 	t.asserteq(reaches(rows, sx, sy, ex, ey), 1, "short path connects");
 	(map2, sx2, sy2, ex2, ey2) := trail->generate(7, 9, 5, 0);
 	t.assertseq(map2, map, "short path is fixed");

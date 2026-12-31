@@ -316,6 +316,62 @@ cutat(s: string, c: int): (string, string)
 	return (s, "");
 }
 
+# Those among the nouns who can be met wandering a floor.
+strays(t: ref T, cat: ref Data->Catalog)
+{
+	floors := some := asked := jumped := again := loose := 0;
+	for(seed := 1; seed <= 60; seed++){
+		g := at(cat, seed, 2);
+		if(g == nil)
+			continue;
+		floors++;
+		ch := history->generate(cat, g.run.seed);
+		n := event->astray(g, facts(g, ch));
+		if(n == nil)
+			continue;
+		some++;
+		if(n != event->astray(g, facts(g, ch)))
+			t.error("a floor has now one, now another");
+		if(n.look == 0 || n.kind != "person")
+			t.error(n.id + " cannot be seen");
+		h := event->met(g, ch, facts(g, ch), n.id, seed % 2);
+		if(h == nil)
+			continue;
+		if(event->asks(h) && has(h.text, "?"))
+			asked++;
+		if(seed % 2 && has(h.text, n.jump))
+			jumped++;
+		if(seed % 2 == 0 && has(h.text, n.jump))
+			loose++;
+		if(len h.text > 420)
+			t.error("too long: " + h.text);
+		if(event->met(g, ch, facts(g, ch), n.id, 0) != nil)
+			again++;
+	}
+	# However deep they are found, they have something to say.
+	dumb := deep := 0;
+	for(seed = 1; seed <= 60; seed++)
+		for(depth := 1; depth <= 14; depth++){
+			g := at(cat, seed, depth);
+			if(g == nil)
+				break;
+			ch := history->generate(cat, g.run.seed);
+			n := event->astray(g, facts(g, ch));
+			if(n == nil)
+				continue;
+			deep++;
+			if(event->met(g, ch, facts(g, ch), n.id, 1) == nil)
+				dumb++;
+		}
+	t.assert(deep > 40, "there are some on " + string deep + " floors of every depth");
+	t.asserteq(dumb, 0, "nobody jumps and then says nothing");
+	t.log(string some + " of " + string floors + " floors have somebody lost, " + string asked + " ask");
+	t.assert(some * 6 > floors && some * 3 < floors * 2, "a floor in a few has somebody lost on it");
+	t.assert(asked > some / 2, "and they ask something of whoever comes");
+	t.assert(jumped > 0 && loose == 0, "they jump only when come up on from behind");
+	t.asserteq(again, 0, "they ask it once");
+}
+
 # The nouns: what is made of every two of them that go together reads whole
 # in its window, and each fact asks and answers somewhere.
 nouns(t: ref T, cat: ref Data->Catalog)
@@ -411,6 +467,7 @@ changes(t: ref T, cat: ref Data->Catalog)
 	t.assert(other > 0, "another run begins with another fact");
 	lore->become(g.run, 1, "pell", "stole");
 	lore->become(g.run, 1, "bell", "warns");
+	strays(t, cat);
 	h := event->choose(g, ch, facts(g, ch), event->paired(cat, "pell.stole+bell.warns") :: nil);
 	t.assert(h != nil && event->asks(h) && has(h.text, "the black bell"), "one noun leads to another");
 	event->settle(g, h, 1);

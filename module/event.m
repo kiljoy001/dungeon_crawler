@@ -45,6 +45,15 @@ Event: module
 	paired:	fn(cat: ref Data->Catalog, id: string): ref Data->Event;	# or one of the table's
 	pairs:	fn(cat: ref Data->Catalog): list of string;	# every one there is
 
+	# Of the people among the nouns who have a look, one who would have something
+	# to ask of a party on this floor, by the floor's own dice; nil for nobody.
+	# None of them asks but by being met.
+	ASTRAY: con 3;		# one floor in so many
+	astray:	fn(g: ref Game->State, facts: list of ref Save->Fact): ref Data->Noun;
+	# What comes of meeting them: as choose.  From behind, they jump first.
+	met:	fn(g: ref Game->State, ch: ref History->Chronicle, facts: list of ref Save->Fact,
+			who: string, behind: int): ref Happening;
+
 	did:	fn(g: ref Game->State, tag: string): int;
 	happened:	fn(g: ref Game->State): int;	# how many this run
 	# What is wrong with the table: names of nothing, a tag nothing leaves.

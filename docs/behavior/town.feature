@@ -205,6 +205,7 @@ Feature: Town talk has a purpose
     # proves: dungeon_crawler/t/keepers_test.b :: a keeper says who in the party can use a thing
     # proves: dungeon_crawler/t/keepers_test.b :: and does not say so of one who cannot
     # proves: dungeon_crawler/t/keepers_test.b :: a keeper sees who is down
+    # proves: dungeon_crawler/t/keepers_test.b :: no two keepers say the same thing
     # proves: dungeon_crawler/t/keepers_test.b :: the innkeeper knows who has paid
 
   Scenario: The public house has its regulars, and they talk

@@ -259,6 +259,15 @@ Feature: The renderer shows the right place, from the right seat
     And walls, ground, trees and the rest of the scenery keep their own graded light and carry no ink
     # proves: Online_Resume/scripts/test_webgpu_modules.mjs :: renderer: creatures are cel-shaded in two tones and ringed in ink; scenery is not
 
+  Scenario: The way into the vault is a broken lift
+    Given the party at the end of the forest trail
+    When they come to the way down
+    Then it is the head of a lift shaft, rusted and overgrown with the forest's leaves, its doors jammed and its car at the bottom
+    And wooden steps have been built down the shaft since, with no grass over them
+    And the lamps over the door, one for each floor, are broken, and only the last still flickers
+    # proves: Online_Resume/scripts/test_webgpu_modules.mjs :: scene-mesh: the way into the vault is a lift shaft, open to the bottom, with steps built down it
+    # proves: dungeon_crawler/t/trail_test.b :: the vault's lift is come at from its front alone
+
   Scenario: A fight on the trail is fought under a moving sky
     Given a fight on the trail
     When the fight is built for the screen

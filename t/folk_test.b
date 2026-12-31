@@ -204,7 +204,81 @@ init(nil: ref Draw->Context, nil: list of string)
 	t.asserteq(folk->near(st, 0, 0, 0, 0), -1, "no one is near a corner of the wall");
 	(n, nil) := sys->tokenize(folk->lines(st), "\n");
 	t.asserteq(n, Lore->PEOPLE, "a line for each of them");
+	astray(t);
 	finish(t);
+}
+
+# Somebody lost below: round and round one part of the floor.
+astray(t: ref T)
+{
+	rows := array[] of {
+		"####################",
+		"#........#.........#",
+		"#.######.#.#######.#",
+		"#.#....#...#.....#.#",
+		"#.#.##.#####.###.#.#",
+		"#...##.......###...#",
+		"####################",
+	};
+	near := far := through := walls := still := 0;
+	does := array[128] of { * => 0 };
+	for(seed := 1; seed <= 40; seed++){
+		st := folk->lost(rows, nil, 6, big seed, 1, 1);
+		if(st == nil){
+			t.error("a floor with room has nobody");
+			return;
+		}
+		w := st.who[0];
+		(x0, y0) := (w.x, w.y);
+		if(abs(w.x - 1) + abs(w.y - 1) < 3)
+			near++;
+		steps := 0;
+		for(i := 0; i < 300; i++){
+			(x, y) := (w.x, w.y);
+			folk->beat(st, 1, 1);
+			if(abs(w.x - 1) + abs(w.y - 1) <= 1){
+				steps += 5;	# come upon the party
+				break;
+			}
+			if(rows[w.y][w.x] != '.' || abs(x - w.x) + abs(y - w.y) > 1)
+				through++;
+			if(x != w.x || y != w.y)
+				steps++;
+			if(abs(w.x - x0) + abs(w.y - y0) > 12)
+				far++;
+			does[w.dir]++;
+			if(w.dir == 'h'){
+				(dx, dy) := (0, 0);
+				case w.face {
+				'n' =>	dy = -1;
+				's' =>	dy = 1;
+				'e' =>	dx = 1;
+				'w' =>	dx = -1;
+				}
+				if(rows[w.y + dy][w.x + dx] != '#')
+					walls++;
+			}
+		}
+		if(steps < 5)
+			still++;
+	}
+	t.asserteq(near, 0, "whoever is lost is not met at the foot of the stair");
+	t.asserteq(through, 0, "they go by the floor, a cell at a time");
+	t.asserteq(far, 0, "and keep to one part of it");
+	t.asserteq(walls, 0, "a wall is felt along where there is one");
+	t.asserteq(still, 0, "nobody only stands");
+	t.assert(does['k'] > 0 && does['h'] > 0 && does['c'] > 0 && does['i'] > 0, "they look about, feel the wall, crouch and sit");
+	t.assert(folk->lost(array[] of { "###", "#.#", "###" }, nil, 6, big 1, 1, 1) == nil, "there is nobody where there is no room");
+
+	st := folk->lost(rows, nil, 6, big 3, 1, 1);
+	w := st.who[0];
+	w.face = 'n';
+	t.assert(folk->behind(w, w.x, w.y + 1), "behind them is not seen");
+	t.assert(!folk->behind(w, w.x, w.y - 1), "before them is");
+	folk->meet(w, w.x, w.y + 1, 1);
+	t.assert(w.dir == 'j' && w.face == 's', "they jump, and turn to the party");
+	folk->meet(w, w.x, w.y + 1, 0);
+	t.asserteq(w.dir, 'o', "or only turn");
 }
 
 finish(t: ref T)
