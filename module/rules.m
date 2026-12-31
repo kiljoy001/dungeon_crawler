@@ -9,7 +9,7 @@ Rules: module
 	STATS: con 5;
 
 	# Effect kinds.
-	STAT, DOT, SKIP, WARD, DRAIN, BACKFIRE, GIVE: con iota;
+	STAT, DOT, SKIP, WARD, DRAIN, BACKFIRE, GIVE, CURE, MISS: con iota;
 
 	Stats: adt
 	{
@@ -119,6 +119,8 @@ Rules: module
 	backlashshare:	fn(e: ref Effect, caster, target: ref Character): int;
 	expireeffects:	fn(c: ref Character);		# at end of turn
 	cleareffects:	fn(c: ref Character);
+	# Rid them of what does harm turn by turn; how many there were.
+	cure:	fn(c: ref Character): int;
 	haseffect:	fn(c: ref Character, id: string): int;
 	effectchance:	fn(e: ref Effect, caster_stat: int, target: ref Character): int;
 
@@ -154,6 +156,8 @@ Rules: module
 	raising:	fn(itemuse: string): int;
 	unfit:	fn(c: ref Character, it: ref Item): string;
 	rawdamage:	fn(actor: ref Character, target: ref Character, a: ref Ability): int;
+	# How much likelier it is to miss, in a hundred, with an attack of any kind.
+	unsteady:	fn(c: ref Character): int;
 	attackaccuracy:	fn(actor: ref Character, target: ref Character, a: ref Ability): int;
 	critchance:	fn(c: ref Character, class: string): int;
 	attackdamagewith:	fn(actor: ref Character, target: ref Character, a: ref Ability,

@@ -78,6 +78,41 @@ Feature: Moving through the floors
     # proves: dungeon_crawler/t/game_test.b :: salve added
     # proves: dungeon_crawler/t/game_test.b :: empty chest refused
 
+  Scenario: A walled-up room is part of the town's history
+    Given a room that one of the old keepers walled up in each part of the vault
+    When the party asks about town, or passes by with a Wayfarer on their feet
+    Then somebody may tell them who walled it up, where and with what, and the mason always can
+    And the Wayfarer may feel a draught from the wall
+    And the room has no way in but its secret door
+    And when it is opened the party learns whose it was, and the town talks of it
+    # proves: dungeon_crawler/t/dungeon_test.b :: a walled-up room has no way in but its secret door
+    # proves: dungeon_crawler/t/dungeon_test.b :: and there is one in every part of the vault
+    # proves: dungeon_crawler/t/dungeon_test.b :: a Wayfarer feels the draught of some
+    # proves: dungeon_crawler/t/lore_test.b :: the mason knows of every walled-up room
+    # proves: dungeon_crawler/t/lore_test.b :: a room that is opened is known by its floor
+
+  Scenario: A great hall is two storeys high, with a gallery over it
+    Given a room with rock enough behind it
+    When the party looks into it
+    Then its ceiling is twice as high, and a railed gallery runs along its back wall with a chest at the end
+    And the ladder below the gallery goes up to it, and from up there the party looks down over the hall
+    And nobody walks off the gallery, or up into it but by the ladder
+    # proves: dungeon_crawler/t/dungeon_test.b :: most floors of one level have a great hall
+    # proves: dungeon_crawler/t/dungeon_test.b :: nobody walks off a gallery, or up into it
+    # proves: dungeon_crawler/t/dungeon_test.b :: the hall's ladder goes up and down
+    # proves: dungeon_crawler/t/dungeon_test.b :: a gallery has its chest
+    # proves: Online_Resume/scripts/test_webgpu_modules.mjs :: scene-mesh: a great hall is two storeys high, and its gallery has a rail over the drop
+    # proves: Online_Resume/scripts/test_webgpu_modules.mjs :: mechanisms: a hall's ladder is climbed in sight
+
+  Scenario: Pillars stand in the open rooms
+    Given a room below with floor to spare
+    When the party walks at one of its pillars
+    Then the pillar stops them as a wall does, and they go round it
+    And no pillar shuts off a door, a stair or anything else on the floor
+    # proves: dungeon_crawler/t/dungeon_test.b :: and nobody walks through one
+    # proves: dungeon_crawler/t/dungeon_test.b :: pillars cut nothing off
+    # proves: Online_Resume/scripts/test_webgpu_modules.mjs :: scene-mesh: a pillar stands floor to ceiling where the map has one
+
   Scenario: Traps, shrines, and fountains answer a single step
     Given a hidden trap underfoot, an old shrine, or a fountain on the floor
     When the party steps onto that square for the first time
@@ -104,6 +139,7 @@ Feature: Moving through the floors
     When the party steps onto either ladder
     Then the party climbs at once to the ladder at the other end
     # proves: dungeon_crawler/t/dungeon_test.b :: gallery is ladder-only
+    # proves: dungeon_crawler/t/dungeon_test.b :: most floors below the first have a ladder
     # proves: dungeon_crawler/t/dungeon_test.b :: ladder joins the gallery
     # proves: dungeon_crawler/t/dungeon_test.b :: stepping on a ladder climbs
     # proves: dungeon_crawler/t/dungeon_test.b :: the climb lands at the other ladder
@@ -214,3 +250,44 @@ Feature: Moving through the floors
     # proves: dungeon_crawler/t/app_test.b :: a notice opens the message window with its whole text
     # proves: dungeon_crawler/t/app_test.b :: a tap closes the window and the party walks on
     # proves: dungeon_crawler/t/app_test.b :: a plain step opens no window
+
+  Scenario: A floor may be several levels high
+    Given the floors of many runs
+    When each is laid out
+    Then many have a second level or a third, few have four or five, and a tower of ten is rare
+    And the levels are rooms apart on one map, and no level is walked into from another
+    And every cell is come to, up and down the ladders, and the ways in and down are on the ground
+    And upstairs there are rooms with a keeper or a gate, and some of the floor's levers
+    # proves: dungeon_crawler/t/dungeon_test.b :: floors with levels are common:
+    # proves: dungeon_crawler/t/dungeon_test.b :: tall ones are not:
+    # proves: dungeon_crawler/t/dungeon_test.b :: and a tower of ten is rare:
+    # proves: dungeon_crawler/t/dungeon_test.b :: no level is walked into from another
+    # proves: dungeon_crawler/t/dungeon_test.b :: every cell of a floor is come to, up and down its ladders
+    # proves: dungeon_crawler/t/dungeon_test.b :: the way in and the way down are on the ground
+    # proves: dungeon_crawler/t/dungeon_test.b :: rooms upstairs are kept or gated:
+    # proves: dungeon_crawler/t/dungeon_test.b :: some levers are upstairs:
+
+  Scenario: A ladder is climbed from one level to the next
+    Given the party beside the foot of a ladder
+    When the party steps onto it
+    Then the party stands on the level above, right over the ladder's foot, facing a way to go
+    And a save made there loads on the same level of the same floor
+    When the party takes the ladder's head
+    Then the party is back at its foot
+    # proves: dungeon_crawler/t/dungeon_test.b :: a step onto the ladder climbs it
+    # proves: dungeon_crawler/t/dungeon_test.b :: right over the ladder's foot
+    # proves: dungeon_crawler/t/dungeon_test.b :: facing a way to go
+    # proves: dungeon_crawler/t/dungeon_test.b :: loaded on the same level of the same floor
+    # proves: dungeon_crawler/t/dungeon_test.b :: to the ladder's foot
+    # proves: dungeon_crawler/t/ui_test.b :: the header names the level
+    # proves: dungeon_crawler/t/ui_test.b :: a climb writes the header again, and a step does not
+
+  Scenario: A hall is looked down on from the level above
+    Given a level with a hall open below it
+    When the party stands at the rail
+    Then the hall is seen below, with no floor between, lit by a great fire hung from its ceiling
+    And the air over the hall is over its floor, and no pillar stands in it
+    # proves: dungeon_crawler/t/dungeon_test.b :: a hall's air is over its floor
+    # proves: dungeon_crawler/t/dungeon_test.b :: no pillar stands in a hall open above
+    # proves: Online_Resume/scripts/test_webgpu_modules.mjs :: levels: the upper stands on the lower, open to it over the hall
+    # proves: Online_Resume/scripts/test_webgpu_modules.mjs :: levels: a tall hall has a fire on every other level of it

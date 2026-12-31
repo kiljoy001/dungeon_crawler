@@ -101,6 +101,23 @@ Feature: Callings shape what each party companion can do
     # proves: dungeon_crawler/t/battle_test.b :: the transfer needs a downed ally
     # proves: dungeon_crawler/t/battle_test.b :: the last of one's health cannot be given
 
+  Scenario: The Mender takes burning, bleeding and poison out of a friend
+    Given a Mender whose turn it is, and a friend who is losing health turn by turn
+    When the Mender draws it out, or with more will clears the whole party at once
+    Then what does harm turn by turn is gone, and a ward is left as it was
+    And no magic can be spent on someone with nothing to draw out
+    # proves: dungeon_crawler/t/rules_test.b :: a cure takes the burning and the poison
+    # proves: dungeon_crawler/t/rules_test.b :: and leaves the ward
+    # proves: dungeon_crawler/t/battle_test.b :: there is nothing to draw out of the well
+    # proves: dungeon_crawler/t/battle_test.b :: the poison is drawn out
+    # proves: dungeon_crawler/t/battle_test.b :: doing it for everyone takes more will
+
+  Scenario: Gear does not teach a skill
+    Given a skill that asks for more of a stat than a hero has trained
+    When the hero wears something that lends them the difference
+    Then the skill is still locked until they have trained for it
+    # proves: dungeon_crawler/t/rules_test.b :: gear does not teach a skill
+
   Scenario: The Mender heals outside a fight from the party page
     Given a party with a Mender, out of battle
     When the party page is opened on the Mender

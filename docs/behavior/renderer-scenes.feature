@@ -50,13 +50,15 @@ Feature: The renderer shows the right place, from the right seat
     And pressing R returns the view to its starting pose
     # proves: NONE - no automated test drives camera following, the far-jump snap, drag look, manual takeover, or the R reset pose
 
-  Scenario: Town patrols walk their lanes at a walking pace
-    Given folk walking the market avenue, the plaza, and the side streets in town
-    When they walk to the end of a lane and turn around
-    Then they keep a steady walking pace the whole way
-    And their legs keep stepping at the turn instead of freezing mid-stride
-    # proves: Online_Resume/scripts/test_webgpu_modules.mjs :: walk-cycle: patrols move at walking speed, not a sprint
-    # proves: Online_Resume/scripts/test_webgpu_modules.mjs :: webgpu3d: patrols walk at a constant speed and never collapse to bind pose
+  Scenario: Those who walk about the town walk where the game says
+    Given the game telling the view which cell each of them is in, a cell at a beat
+    When they go down a street and round a corner
+    Then they keep a walking pace, face the way they go, and do not stop between one cell and the next
+    And their legs step as far as they have gone
+    And a step of theirs does not build the town again
+    When the party stops by one who stands
+    Then they turn to look at it
+    # proves: Online_Resume/scripts/test_webgpu_modules.mjs :: town: those who walk about walk where the game says, at a walking pace
 
   Scenario: Walkers make way for the party
     Given someone walking a street the party is in
@@ -226,7 +228,7 @@ Feature: The renderer shows the right place, from the right seat
   Scenario: A generated town is built where its places say
     Given a town the game generated, and the places its scene sends
     When the town is built for the screen
-    Then each of its people stands at their place, and walkers walk its longest streets
+    Then each of its people stands at their place, and those who walk about are where the game has them
     And banners hang on the town wall either side of the gate and on the houses about the square, with the gate's hero banner, and the people wear their capes
     And its well is drawn on its own cell, and its troubles stand at its own places: the barn it names burned, its low street flooded
     And a town given no places still builds

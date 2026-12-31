@@ -103,6 +103,34 @@ Data: module
 		power: int;		# hundredths of the parts' power together
 	};
 
+	# A small thing that happens, now and then: see Event.
+	Event: adt
+	{
+		id, at, when, fact, cast, text: string;
+		odds, risk: int;
+		does, say, baddo, bad, nodo, no: string;
+	};
+
+	# A person, a thing or a place (data/nouns.tab) and the few facts that can
+	# be so of it, one at a time.  See Event for what is made of them.
+	NounFact: adt
+	{
+		id: string;
+		start: int;		# whether a run may begin with it
+		tell: string;		# how the town has it
+		show: string;		# what is seen of the noun when another leads to it
+		turn, turndo, turnto: string;	# what comes of a yes then, and the fact after
+		leads: string;		# the kinds it can lead the party to, or ""
+		open, ask: string;	# how it does, with {it} for the other
+		take, does, goes: string;	# a yes, and the fact after
+		no, nodo, nogoes: string;
+	};
+	Noun: adt
+	{
+		id, kind, name: string;	# kind is person, thing or place
+		facts: list of ref NounFact;
+	};
+
 	Catalog: adt
 	{
 		abilities: list of ref Rules->Ability;
@@ -121,6 +149,8 @@ Data: module
 		rarities: list of ref Rarity;
 		town: ref Town;
 		combos: list of ref Combo;
+		events: list of ref Event;
+		nouns: list of ref Noun;
 	};
 
 	loadtext:	fn(abilities, effects, items, enemies: string): (ref Catalog, string);
@@ -138,6 +168,9 @@ Data: module
 			(ref Catalog, string);
 	loadcombotext:	fn(cat: ref Catalog, combotext: string):
 			(ref Catalog, string);
+	loadeventtext:	fn(cat: ref Catalog, eventtext: string):
+			(ref Catalog, string);
+	loadnountext:	fn(cat: ref Catalog, nountext: string): (ref Catalog, string);
 	loaddir:	fn(dir: string): (ref Catalog, string);
 	# Whether a town record holds together: one E, R and G, a shop,
 	# only the cells a town has, and its doors reached from E; nil if so.

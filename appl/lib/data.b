@@ -154,6 +154,8 @@ parseeffect(e: ref Vtab->Entry): ref Rules->Effect
 	"drain" =>	kind = Rules->DRAIN;
 	"backfire" =>	kind = Rules->BACKFIRE;
 	"give" =>	kind = Rules->GIVE;
+	"cure" =>	kind = Rules->CURE;
+	"miss" =>	kind = Rules->MISS;
 	}
 	return ref Rules->Effect(vtab->get(e, "id"), vtab->get(e, "name"),
 		kind, vtab->get(e, "stat"),
@@ -654,6 +656,65 @@ loadspicetext(cat: ref Catalog, spicetext: string): (ref Catalog, string)
 	return (cat, nil);
 }
 
+loadeventtext(cat: ref Catalog, eventtext: string): (ref Catalog, string)
+{
+	inits();
+	if(cat == nil)
+		return (nil, "nil catalog");
+	t := vtab->parse(eventtext);
+	if(t == nil)
+		return (nil, "events: no schema");
+	cerr := requirecols(t, "events", "id at odds when fact cast text does say risk baddo bad nodo no");
+	if(cerr != nil)
+		return (nil, cerr);
+	for(el := backwards(t.entries); el != nil; el = tl el){
+		e := hd el;
+		cat.events = ref Event(vtab->get(e, "id"), vtab->get(e, "at"), vtab->get(e, "when"),
+			vtab->get(e, "fact"), vtab->get(e, "cast"), vtab->get(e, "text"),
+			parseint(vtab->get(e, "odds"), 0), parseint(vtab->get(e, "risk"), 0),
+			vtab->get(e, "does"), vtab->get(e, "say"), vtab->get(e, "baddo"), vtab->get(e, "bad"),
+			vtab->get(e, "nodo"), vtab->get(e, "no")) :: cat.events;
+	}
+	return (cat, nil);
+}
+
+loadnountext(cat: ref Catalog, nountext: string): (ref Catalog, string)
+{
+	inits();
+	if(cat == nil)
+		return (nil, "nil catalog");
+	t := vtab->parse(nountext);
+	if(t == nil)
+		return (nil, "nouns: no schema");
+	err := requirecols(t, "nouns", "id kind name start tell show turn turndo turnto leads open ask take does goes no nodo nogoes");
+	if(err != nil)
+		return (nil, err);
+	# A noun's own row comes first and its facts, "noun.fact", after it.
+	facts: list of ref NounFact;
+	for(el := backwards(t.entries); el != nil; el = tl el){
+		e := hd el;
+		id := vtab->get(e, "id");
+		for(i := 0; i < len id && id[i] != '.'; i++)
+			;
+		if(i == len id){
+			if(facts == nil)
+				return (nil, "nouns: no facts of " + id);
+			cat.nouns = ref Noun(id, vtab->get(e, "kind"), vtab->get(e, "name"), facts) :: cat.nouns;
+			facts = nil;
+			continue;
+		}
+		facts = ref NounFact(id[i+1:], parseint(vtab->get(e, "start"), 0),
+			vtab->get(e, "tell"), vtab->get(e, "show"),
+			vtab->get(e, "turn"), vtab->get(e, "turndo"), vtab->get(e, "turnto"),
+			vtab->get(e, "leads"), vtab->get(e, "open"), vtab->get(e, "ask"),
+			vtab->get(e, "take"), vtab->get(e, "does"), vtab->get(e, "goes"),
+			vtab->get(e, "no"), vtab->get(e, "nodo"), vtab->get(e, "nogoes")) :: facts;
+	}
+	if(facts != nil)
+		return (nil, "nouns: facts of nothing");
+	return (cat, nil);
+}
+
 loadmaterialtext(cat: ref Catalog, materialtext: string):
 	(ref Catalog, string)
 {
@@ -894,8 +955,8 @@ loadtextfull(abilitytext, effecttext, itemtext, enemytext, floortext,
 	if(sys == nil || vtab == nil)
 		return (nil, "cannot load Sys or Vtab");
 
-	cat := ref Catalog(nil, nil, nil, nil, nil, nil, nil, nil, nil, nil,
-		nil, nil, nil, nil, nil, nil);
+	cat := ref Catalog(nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil,
+		nil, nil, nil, nil, nil, nil, nil);
 	at := vtab->parse(abilitytext);
 	et := vtab->parse(effecttext);
 	it := vtab->parse(itemtext);
@@ -1053,6 +1114,10 @@ loaddir(dir: string): (ref Catalog, string)
 	if(twne != nil) return (nil, twne);
 	(cmb, cmbe) := readfile(d+"combos.tab");
 	if(cmbe != nil) return (nil, cmbe);
+	(evs, evse) := readfile(d+"events.tab");
+	if(evse != nil) return (nil, evse);
+	(nns, nnse) := readfile(d+"nouns.tab");
+	if(nnse != nil) return (nil, nnse);
 	# The catalog is checked once, when all of it is in.
 	whole = 1;
 	(cat, err) := loadtextfull(ab, ef, it, en, fl, xc, cl, nm);
@@ -1088,7 +1153,13 @@ loaddir(dir: string): (ref Catalog, string)
 	err = check(cat6);
 	if(err != nil)
 		return (nil, err);
-	return loadcombotext(cat6, cmb);
+	(cat6, err) = loadcombotext(cat6, cmb);
+	if(err != nil)
+		return (nil, err);
+	(cat6, err) = loadeventtext(cat6, evs);
+	if(err != nil)
+		return (nil, err);
+	return loadnountext(cat6, nns);
 }
 
 dupcheck(seen: list of string, id, kind: string): string

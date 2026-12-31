@@ -64,6 +64,7 @@ Ui: module
 	drawExplore3d:	fn(b: ref Draw9->Batch, l: ref Layout, w: ref Explore->Walk,
 			cat: ref Data->Catalog, ms: int,
 			party: array of ref Member);
+	wherename:	fn(w: ref Explore->Walk): string;	# the header's words
 	drawExploreMap:	fn(b: ref Draw9->Batch, l: ref Layout, w: ref Explore->Walk);
 	drawExploreStatus: fn(b: ref Draw9->Batch, l: ref Layout,
 			w: ref Explore->Walk, notice: string, view3d: int);

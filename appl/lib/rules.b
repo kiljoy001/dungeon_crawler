@@ -296,6 +296,16 @@ tickeffects(c: ref Character): int
 	return total;
 }
 
+unsteady(c: ref Character): int
+{
+	n := 0;
+	if(c != nil)
+		for(el := c.effects; el != nil; el = tl el)
+			if((hd el).kind == MISS)
+				n += (hd el).magnitude;
+	return n;
+}
+
 backlash(c: ref Character, whole: int): int
 {
 	total := 0;
@@ -340,6 +350,21 @@ cleareffects(c: ref Character)
 		c.effects = nil;
 }
 
+cure(c: ref Character): int
+{
+	n := 0;
+	if(c == nil)
+		return 0;
+	out: list of ref Applied;
+	for(el := c.effects; el != nil; el = tl el)
+		if((hd el).kind == DOT)
+			n++;
+		else
+			out = appendapplied(out, hd el);
+	c.effects = out;
+	return n;
+}
+
 haseffect(c: ref Character, id: string): int
 {
 	if(c == nil)
@@ -360,12 +385,14 @@ effectchance(e: ref Effect, caster_stat: int, target: ref Character): int
 
 # ---- requirements -------------------------------------------------
 
+# Judged by the stats a hero was born with and has trained, as what they may
+# wear is (unfit): what gear lends teaches nobody a skill.
 requirementmet(c: ref Character, reqs: list of (string, int)): int
 {
 	for(rl := reqs; rl != nil; rl = tl rl){
 		(s, need) := hd rl;
 		i := statindex(s);
-		if(i < 0 || permanent_stat(c, i) < need)
+		if(c == nil || i < 0 || getstat(c.stats, i) < need)
 			return 0;
 	}
 	return 1;
@@ -444,7 +471,7 @@ nextskill(all: list of ref Ability, c: ref Character, stat: int): (string, int)
 			continue;
 		for(l := a.requires; l != nil; l = tl l){
 			(s, n) := hd l;
-			if(statindex(s) == stat && n > effective_stat(c, stat) && (at == 0 || n < at))
+			if(statindex(s) == stat && n > getstat(c.stats, stat) && (at == 0 || n < at))
 				(name, at) = (a.name, n);
 		}
 	}

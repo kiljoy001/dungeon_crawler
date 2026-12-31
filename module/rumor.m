@@ -42,6 +42,8 @@ Rumor: module
 
 	# The floor's holder, or nil when the floor breeds
 	# nothing or holds no item worth naming.
+	# Which way a cell is from the party, and how far: "north-east, a short walk".
+	hintfor:	fn(w: ref Explore->Walk, x, y: int): string;
 	holder:	fn(cat: ref Data->Catalog, f: ref Explore->Floor):
 		ref Holder;
 

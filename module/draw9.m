@@ -8,6 +8,7 @@ Draw9: module
 		n: int;
 		w, h: int;
 		fontready: int;
+		pics: big;		# which of Icons' pictures the server has, a bit each
 		fontid, imgid: int;
 	};
 

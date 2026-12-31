@@ -17,6 +17,16 @@ Explore: module
 		material: string;
 		lightcolor, lightpower, lightrange, ambient, fog, roomseed: int;
 		outdoor: int;
+		levels: array of ref Level;	# nil for a floor of one
+	};
+
+	# A floor may have levels one over the other, set side by side on its map:
+	# '(' is the foot of a ladder up, ')' the head of one down, and 'o' the open
+	# air of a hall on a level below.  A level is the cells x, y, w by h of the
+	# map, and lies over the ground (the first of them) from the cell gx, gy.
+	Level: adt
+	{
+		x, y, w, h, gx, gy: int;
 	};
 
 	FloorState: adt
@@ -49,6 +59,14 @@ Explore: module
 			steps, calm: int): ref Walk;
 	descend:	fn(w: ref Walk, next: ref Floor): ref Walk;
 	deltas:	fn(facing: int): (int, int);
+	# A great hall's gallery is a strip of 'r' a storey up along its back wall.
+	ledge:	fn(a, b, dy: int): int;	# no walking from cell a to cell b
+	raised:	fn(rows: array of string, x, y: int): int;	# a cell of a gallery
+	level:	fn(f: ref Floor, x, y: int): int;	# 1 is the level the stair comes to
+	ground:	fn(f: ref Floor, x, y: int): (int, int);	# the ground's cell under a cell
+	onlevel:	fn(f: ref Floor, level, gx, gy: int): (int, int);	# a level's cell over the ground's, or -1
+	ladder:	fn(f: ref Floor, x, y: int): (int, int);	# the other end of a ladder between levels, or -1
+	overlooks:	fn(rows: array of string, x, y: int): int;	# at the rail of a hall below
 	faceopen:	fn(w: ref Walk): int;
 	turnleft:	fn(w: ref Walk): int;
 	turnright:	fn(w: ref Walk): int;

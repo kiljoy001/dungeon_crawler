@@ -1144,6 +1144,12 @@ drawConfirm(b: ref d9->Batch, l: ref ConfirmLayout, prompt: string)
 	drawPanel(b, l.body);
 	drawwrapped(b, l.body.x+16, l.body.y+16, 2, FG, prompt, l.body.w-32,
 		l.yes.y - 4);
+	drawYesNo(b, l);
+}
+
+drawYesNo(b: ref d9->Batch, l: ref ConfirmLayout)
+{
+	inits();
 	drawButton(b, l.yes, "YES");
 	drawButton(b, l.no, "NO");
 }

@@ -154,3 +154,22 @@ elf(rng: ref Rng->State): string
 	return elfheads[below(rng, len elfheads)] +
 		elftails[below(rng, len elftails)];
 }
+
+fill(text: string, names: array of (string, string)): string
+{
+	out := "";
+	for(i := 0; i < len text; ){
+		k := 0;
+		for(; k < len names; k++){
+			(mark, name) := names[k];
+			if(i + len mark <= len text && text[i:i + len mark] == mark){
+				out += name;
+				i += len mark;
+				break;
+			}
+		}
+		if(k == len names)
+			out[len out] = text[i++];
+	}
+	return out;
+}

@@ -117,9 +117,9 @@ Feature: The world below is made fresh, but it holds together
     # proves: dungeon_crawler/t/room_test.b :: dust in bounds
 
   Scenario: Talk on a floor speaks of that floor's own things
-    Given a party talking with someone who lives on this floor
-    When the person chooses what to speak of
-    Then the talk can turn on the floor itself, a chest or door here, a prize held here, a creature that hunts here, or the stair down
+    Given a party on a floor, and a tale to be made of it
+    When what to speak of is chosen
+    Then the tale can turn on the floor itself, a chest or door here, a prize held here, a creature that hunts here, or the stair down
     And the spoken words name the thing spoken of
     And no talk invents prize gold that this floor does not hold
     # proves: dungeon_crawler/t/rumor_test.b :: fallback substitutes name
@@ -127,18 +127,40 @@ Feature: The world below is made fresh, but it holds together
     # proves: dungeon_crawler/t/rumor_test.b :: topic kind range
     # proves: dungeon_crawler/t/rumor_test.b :: kind has a name
 
-  Scenario: A named teller never repeats a tale and stops after two
-    Given a party talking with the person who lives at the entry
-    When the party asks that same person again and again
-    Then the first talk starts a tale
-    And the second talk tells a new tale, not the first one again
-    And the second talk adds one tale to what the party has heard
-    And the third talk still answers, but adds no new tale
-    # proves: dungeon_crawler/t/talk_test.b :: talk at the entrance starts a rumor
-    # proves: dungeon_crawler/t/talk_test.b :: second talk tells a new rumor
-    # proves: dungeon_crawler/t/talk_test.b :: second talk adds one record
-    # proves: dungeon_crawler/t/talk_test.b :: third talk still answers
-    # proves: dungeon_crawler/t/talk_test.b :: third talk adds no record
+  Scenario: Those who live in the vault are there to be seen and talked to
+    Given the upper stair, the cistern and the ash vault, each with somebody who lives on it
+    When the party comes down to one of them
+    Then the person stands a few steps from the way in, where they can be walked up to
+    And they are in the way of nothing, and nobody walks through them
+    And they are in the same place when the party comes back
+    And they answer from beside them, and not to a party that has only come in
+    # proves: dungeon_crawler/t/dungeon_test.b :: somebody lives on each of the three floors that have people
+    # proves: dungeon_crawler/t/dungeon_test.b :: and are in the way of nothing
+    # proves: dungeon_crawler/t/dungeon_test.b :: nobody walks through them
+    # proves: dungeon_crawler/t/dungeon_test.b :: and they keep their place
+    # proves: dungeon_crawler/t/dungeon_test.b :: a few steps from the way in
+    # proves: dungeon_crawler/t/talk_test.b :: nobody unseen answers at the way in
+    # proves: dungeon_crawler/t/talk_test.b :: beside them, E talks
+
+  Scenario: Those who live in the vault speak for themselves
+    Given a party talking with somebody who lives in the vault
+    When the party asks them again and again
+    Then they say who they are first, in words nobody else has
+    And they tell the way to the stair down, once
+    And they are right about their own floor, whatever they have wrong of the rest
+    And they always answer, and do not repeat themselves while they have more to say
+    # proves: dungeon_crawler/t/talk_test.b :: and they say who they are, in words of their own
+    # proves: dungeon_crawler/t/talk_test.b :: they tell the way to the stair down, once
+    # proves: dungeon_crawler/t/talk_test.b :: they always answer
+    # proves: dungeon_crawler/t/talk_test.b :: and do not repeat themselves
+    # proves: dungeon_crawler/t/lore_test.b :: each of those below has words of their own
+    # proves: dungeon_crawler/t/lore_test.b :: does not know their own floor
+
+  Scenario: A stranger is met on the road down, now and then
+    Given the floors of the vault where nobody lives
+    When many dungeons are walked
+    Then on a few of those floors, and no more, the road stranger is sitting
+    # proves: dungeon_crawler/t/dungeon_test.b :: now and then a stranger is met on another floor
 
   Scenario: Talk in town comes from the person the party stands beside
     Given a party standing by the shop in town
@@ -202,6 +224,56 @@ Feature: The world below is made fresh, but it holds together
     # proves: dungeon_crawler/t/spice_test.b :: hash draw stable
     # proves: dungeon_crawler/t/rumor_test.b :: assembled rumors vary beyond core templates
     # proves: dungeon_crawler/t/rumor_test.b :: fallback phrasing varies by topic
+
+  Scenario: Small things happen along the way, each at long odds of its own
+    Given a table of small events, each with its odds, what must be so for it, and what comes of it
+    When the party walks
+    Then every hundred steps or two one of them happens, and never one on the heels of another
+    And none happens twice in a run, and most of a run's are not those of the run before
+    And its names are those of the party, of the place, or of the fact it is about
+    And the dice it throws are its own, so nothing else of the run moves for it
+    # proves: dungeon_crawler/t/event_test.b :: there are hundreds of them
+    # proves: dungeon_crawler/t/event_test.b :: every event can happen
+    # proves: dungeon_crawler/t/event_test.b :: no name is left unfilled
+    # proves: dungeon_crawler/t/event_test.b :: the table names nothing that is not there
+    # proves: dungeon_crawler/t/event_test.b :: one every hundred steps or two
+    # proves: dungeon_crawler/t/event_test.b :: never one on the heels of another
+    # proves: dungeon_crawler/t/event_test.b :: most of a run's are not those of the run before
+    # proves: dungeon_crawler/t/event_test.b :: nothing happens twice
+    # proves: dungeon_crawler/t/event_test.b :: events throw dice of their own
+
+  Scenario: What the party answers is remembered, and more comes of it
+    Given an event that asks the party something
+    When they say yes or no
+    Then what comes of it is read, and a yes may go wrong and end in a fight
+    And a later event may follow from the answer, in this run or after it is saved and loaded
+    And one of the townspeople may have heard of it, and tells them so
+    # proves: dungeon_crawler/t/app_test.b :: a yes is answered in the message window
+    # proves: dungeon_crawler/t/app_test.b :: a yes that goes wrong ends in a fight, once it is read
+    # proves: dungeon_crawler/t/event_test.b :: the sausage is remembered
+    # proves: dungeon_crawler/t/event_test.b :: and is kept in the save
+    # proves: dungeon_crawler/t/event_test.b :: the dog follows whoever fed it
+    # proves: dungeon_crawler/t/event_test.b :: one of the town has heard of it
+
+  Scenario: Each person, thing and place has a few facts of its own, and events come of two of them
+    Given a hundred nouns, and for each the few facts that can be so of it
+    When a run begins
+    Then the run's history has one fact so of each, and another run's has others
+    And the townspeople know and tell them as they do the rest of its history, now and then wrongly
+    And below ground a noun may lead the party to another, and what comes of a yes is the other's fact
+    And either may be changed by it to another of its own facts, which is kept, and which one of the town tells
+    # proves: dungeon_crawler/t/event_test.b :: a hundred nouns make events by the thousand
+    # proves: dungeon_crawler/t/event_test.b :: every fact of every noun has its event
+    # proves: dungeon_crawler/t/event_test.b :: and says it with no name left out
+    # proves: dungeon_crawler/t/event_test.b :: any two of them can be read in the window
+    # proves: dungeon_crawler/t/event_test.b :: another run begins with another fact
+    # proves: dungeon_crawler/t/event_test.b :: one noun leads to another
+    # proves: dungeon_crawler/t/event_test.b :: the one who asked is changed by a yes
+    # proves: dungeon_crawler/t/event_test.b :: and so is what was asked about
+    # proves: dungeon_crawler/t/event_test.b :: one fact at a time is so of a noun
+    # proves: dungeon_crawler/t/event_test.b :: the town knows of the nouns as it does of the seals
+    # proves: dungeon_crawler/t/event_test.b :: and no two of them say it in the same words
+    # proves: dungeon_crawler/t/event_test.b :: and one of the town tells how things stand now
 
   Scenario: The people of each run have names of their own
     Given a player making a new party

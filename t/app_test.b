@@ -39,11 +39,14 @@ Cmd: module {
 	lookTest: fn(g: ref Game->State): string;
 	offersTest: fn(g: ref Game->State, yes: int): int;
 	messageTest: fn(g: ref Game->State, step: ref Explore->Step): string;
+	eventTest: fn(g: ref Game->State, id: string, yes: int): string;
 	partyTechTest: fn(g: ref Game->State, w, h, caster, k, target: int): string;
 	shopTest: fn(g: ref Game->State, trade: string, w, h: int, taps: list of string): string;
 	createCycleTest: fn(): int;
 	createSeedTest: fn(): int;
 	rumorTest: fn(g: ref Game->State): int;
+	townTalkTest: fn(g: ref Game->State): int;
+	townNpcAtTest: fn(g: ref Game->State): string;
 	titleTapTest: fn(g: ref Game->State, w, h, row: int): int;
 	menuTapTest: fn(g: ref Game->State, dir: string, w, h, row: int): int;
 	pendingTest: fn(): ref Game->State;
@@ -224,6 +227,24 @@ init(nil: ref Draw->Context, nil: list of string)
 					"EXPLORE", "a plain step opens no window");
 				t.asserteq(findsub(st, "burden "), findsub(st, "\nburden ") + 1,
 					"the burden line is a line of its own");
+				# A small event is asked about, answered and read, and
+				# whoever it wakes comes on when it has been read.
+				ev := cmd->eventTest(bg, "stray-dog", 1);
+				t.assert(findsub(ev, "ASKED: A dog is sitting ") == 0 &&
+					findsub(ev, "MESSAGE: The dog eats it in one bite") > 0 &&
+					findsub(ev, "explore") > 0, "a yes is answered in the message window: " + ev);
+				t.assertseq(cmd->eventTest(bg, "stray-dog", 1), "NOTHING", "and it does not come again");
+				bg.run.gold = 50;
+				bg.run.party[0].c.stats.agility = 40;
+				fought := 0;
+				for(tries := 0; tries < 60 && !fought; tries++){
+					bg.run.playtime++;
+					keep := bg.run.facts;
+					ev = cmd->eventTest(bg, "warm-stone", 1);
+					bg.run.facts = keep;
+					fought = findsub(ev, "It was asleep behind it.\nbattle") > 0;
+				}
+				t.assert(fought, "a yes that goes wrong ends in a fight, once it is read");
 				te := game->entertown(bg);
 				t.assert(te == nil && bg.walk != nil && bg.walk.f.id == "town", "back in town");
 				if(bg.walk != nil){
@@ -236,6 +257,30 @@ init(nil: ref Draw->Context, nil: list of string)
 					t.assert(findsub(tst, "\nplace npc:town-gate ") >= 0 && findsub(tst, "\nplace well ") >= 0 &&
 						findsub(tst, "\nplace barn ") >= 0,
 						"the town scene says where its people and landmarks stand");
+					# Those who go about are in it too, and one of
+					# them met in the street says who they are, once.
+					(sx, sy) := (bg.walk.x, bg.walk.y);
+					met := 0;
+					for(wi := 0; wi < 5; wi++){
+						ww := findsub(tst, "\nplace walk:" + string wi + ":");
+						t.assert(ww >= 0, "the town scene says where those who walk about are");
+						if(ww < 0 || met)
+							continue;
+						(nil, wl) := sys->tokenize(tst[ww:], " \n");
+						(bg.walk.x, bg.walk.y) = (int hd tl tl wl, int hd tl tl tl wl);
+						who := cmd->townNpcAtTest(bg);
+						if(findsub(who, "folk:") != 0)
+							continue;	# one with a place is as near
+						met = 1;
+						t.asserteq(cmd->townTalkTest(bg), 1, "one who walks about can be talked to");
+						r0 := hd bg.run.rumors;
+						t.assert(r0.npcid == who && r0.topic == "hello" && len r0.text > 20,
+							"and says who they are");
+						t.asserteq(cmd->townTalkTest(bg), 1, "and then something else");
+						t.assert((hd bg.run.rumors).topic != "hello", "not the same again");
+					}
+					t.assert(met, "someone who walks about is met");
+					(bg.walk.x, bg.walk.y) = (sx, sy);
 					# The board, read three times, tells three notices in turn.
 					kidx := -1;
 					for(ky := 0; ky < len bg.walk.rows && kidx < 0; ky++)

@@ -853,7 +853,27 @@ generate(cat: ref Data->Catalog, seed: big): ref Chronicle
 		"and no one has learned where they went.") :: events;
 
 	return ref Chronicle(town, founder, faction, tradegood, problem,
-		factions, relics, events, sealers, made);
+		factions, relics, events, sealers, nounsof(cat, rng), made);
+}
+
+# Of the few facts each person, thing and place can have, the one it has when the run
+# begins.  Rolled last, so that the rest of the history stands, and
+# by the dice's high bits: the low ones take turns.
+nounsof(cat: ref Data->Catalog, rng: ref Rng->State): list of (string, string)
+{
+	out: list of (string, string);
+	for(l := cat.nouns; l != nil; l = tl l){
+		n := 0;
+		is := "";
+		for(f := (hd l).facts; f != nil; f = tl f)
+			if((hd f).start && int ((big rngmod->nextu(rng) * big ++n) >> 31) == 0)
+				is = (hd f).id;
+		out = ((hd l).id, is) :: out;
+	}
+	back: list of (string, string);
+	for(; out != nil; out = tl out)
+		back = hd out :: back;
+	return back;
 }
 
 appends(l: list of ref Sealer, s: ref Sealer): list of ref Sealer
@@ -1025,6 +1045,7 @@ quarterwords := array[] of {
 
 quarter(ch: ref Chronicle, n: int): (string, string)
 {
+	inits();
 	if(ch == nil || n < 0 || n >= QUARTERS)
 		return ("", "");
 	if(n == QUARTERS - 1)
@@ -1045,7 +1066,7 @@ quarter(ch: ref Chronicle, n: int): (string, string)
 			b := s.burden;
 			if(quarterwords[i][0:8] == "{burden}" || strin(quarterwords[i], ".  {burden}") || strin(quarterwords[i], "?  {burden}"))
 				b[0] = 'T';
-			return (quarterstyles[i], fill(quarterwords[i], array[] of {
+			return (quarterstyles[i], spicemod->fill(quarterwords[i], array[] of {
 				("{burden}", b), ("{keeper}", s.name), ("{year}", string year) }));
 		}
 	return ("", "");
@@ -1377,29 +1398,10 @@ sign(cat: ref Data->Catalog, ch: ref Chronicle, place: string, depth, k, n: int)
 	b := a;
 	for(i = 0; i < 20 && (b == a || b == s.name); i++)
 		b = pickname(cat, rng, ch.made);
-	return fill(text, array[] of {
+	return spicemod->fill(text, array[] of {
 		("{a}", a), ("{b}", b), ("{keeper}", s.name),
 		("{town}", ch.town), ("{place}", placename(place)),
 	});
-}
-
-fill(text: string, names: array of (string, string)): string
-{
-	out := "";
-	for(i := 0; i < len text; ){
-		k := 0;
-		for(; k < len names; k++){
-			(mark, name) := names[k];
-			if(i + len mark <= len text && text[i:i + len mark] == mark){
-				out += name;
-				i += len mark;
-				break;
-			}
-		}
-		if(k == len names)
-			out[len out] = text[i++];
-	}
-	return out;
 }
 
 # "the Rust Choir" -> "rust-choir"

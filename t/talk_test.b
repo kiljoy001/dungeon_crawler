@@ -32,6 +32,20 @@ Cmd: module {
 
 stderr: ref Sys->FD;
 
+# Stand the party on a walkable cell next to somebody, looking at them.
+beside(g: ref Game->State, p: ref Game->TownPlace)
+{
+	dx := array[] of { 0, -1, 0, 1 };	# they are north, east, south, west
+	dy := array[] of { 1, 0, -1, 0 };
+	for(d := 0; d < 4; d++){
+		(x, y) := (p.x + dx[d], p.y + dy[d]);
+		if(g.walk.rows[y][x] == '.'){
+			(g.walk.x, g.walk.y, g.walk.facing) = (x, y, d);
+			return;
+		}
+	}
+}
+
 init(nil: ref Draw->Context, nil: list of string)
 {
 	sys = load Sys Sys->PATH;
@@ -63,32 +77,31 @@ init(nil: ref Draw->Context, nil: list of string)
 			(g, e2) := game->newrun(cat, big 5);
 			t.assert(g != nil && e2 == nil, "new run");
 			if(g != nil){
-				# The stranger waits on the entrance cell.  A hold
-				# there talks; procgen phrasing from
-				# /data/rumors.tab must answer.
-				t.asserteq(cmd->talkTest(g), 1,
-					"talk at the entrance starts a rumor");
-				# Each NPC tells at most two rumors, never the
-				# same one twice: the second talk must tell a
-				# new rumor and add one record, and the third
-				# talk must add none.
-				g.run.rumors = nil;
-				txt1 := cmd->talkText(g);
-				t.assert(len txt1 > 0,
-					"first talk starts a rumor");
-				n := len g.run.rumors;
-				txt2 := cmd->talkText(g);
-				t.assert(len txt2 > 0,
-					"second talk starts a rumor");
-				t.assert(txt2 != txt1,
-					"second talk tells a new rumor");
-				t.asserteq(len g.run.rumors, n + 1,
-					"second talk adds one record");
-				txt3 := cmd->talkText(g);
-				t.assert(len txt3 > 0,
-					"third talk still answers");
-				t.asserteq(len g.run.rumors, n + 1,
-					"third talk adds no record");
+				# The way in is empty: whoever lives here stands a
+				# few steps on, and answers only from beside them.
+				t.asserteq(cmd->talkTest(g), 0, "nobody unseen answers at the way in");
+				p := game->resident(g);
+				t.assert(p != nil && p.name == "npc stair-warden", "the stair warden stands on the upper stair");
+				if(p != nil){
+					beside(g, p);
+					t.asserteq(cmd->talkTest(g), 1, "beside them, E talks");
+					t.assert(findsub((hd g.run.rumors).text, "I'm the warden here") >= 0,
+						"and they say who they are, in words of their own");
+					said: list of string;
+					way := again := 0;
+					for(k := 0; k < 30; k++){
+						s := cmd->talkText(g);
+						t.assert(len s > 0, "they always answer");
+						if(findsub(s, "The way down?") >= 0)
+							way++;
+						for(sl := said; sl != nil && k < 6; sl = tl sl)
+							if(hd sl == s)
+								again++;
+						said = s :: said;
+					}
+					t.asserteq(way, 1, "they tell the way to the stair down, once");
+					t.asserteq(again, 0, "and do not repeat themselves");
+				}
 				# In town no one walks up to the party: talk is
 				# pressed for, standing by whoever is to answer.
 				if(game->entertown(g) == nil){

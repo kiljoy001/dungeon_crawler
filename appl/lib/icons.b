@@ -14,13 +14,15 @@ d9: Draw9;
 callings := array[] of { "warden", "wayfarer", "arcwright", "cantor", "mender" };
 sizes := array[] of { 32, 48, 64 };
 # After the classes' faces in the file, one each of these, FACE on a side.
-people := array[] of { "smith", "goods", "relief", "camp", "inn", "guard", "keeper", "merchant" };
+people := array[] of { "smith", "goods", "relief", "camp", "inn", "guard", "keeper", "merchant", "villager",
+	"lamplighter", "carrier", "watch", "mason", "shrouds", "clerk",
+	"pub", "hunter", "delver", "gambler", "singer", "scribe",
+	"stairwarden", "cisterngirl", "ashpilgrim", "stranger" };
 faces: array of byte;	# data/portraits.bin, as build_portraits.py writes it
 looked: int;
 
 COLOURS: con 64;
 FIRSTID: con 16;	# images of the draw server below this are the fonts
-FIRSTBIT: con 3;	# as are the bits of a batch's fontready
 
 BACK:	con int 16r0C0A0CFF;
 HELP:	con int 16r4C90B0FF;
@@ -191,8 +193,8 @@ person(b: ref Draw9->Batch, x, y: int, id: string): int
 # The nth picture, size on a side, at o in the file.
 picture(b: ref Draw9->Batch, x, y, n, size, o: int)
 {
-	bit := 1 << (FIRSTBIT + n);
-	if((b.fontready & bit) == 0){
+	bit := big 1 << n;
+	if((b.pics & bit) == big 0){
 		pal := faces[o:o + COLOURS*3];
 		ink := faces[o + COLOURS*3:];
 		pix := array[size*size*4] of byte;
@@ -202,7 +204,7 @@ picture(b: ref Draw9->Batch, x, y, n, size, o: int)
 			pix[4*i+3] = byte 255;
 		}
 		d9->image(b, FIRSTID + n, size, size, pix, 0);
-		b.fontready |= bit;
+		b.pics |= bit;
 	}
 	d9->blit(b, FIRSTID + n, 0, 0, size, size, x, y);
 }

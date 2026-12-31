@@ -25,14 +25,36 @@ name(trade: string): string
 	}
 }
 
+walkers := array[] of {
+	(" the lamplighter", "lamplighter"), (" the water carrier", "carrier"), (" of the watch", "watch"),
+	(" the mason", "mason"), (" the shroud maker", "shrouds"), (" the old clerk", "clerk"),
+};
+
 faceof(who: string): string
 {
 	case who {
 	"Watchman Vance" =>	return "guard";
 	"Bramwell the Merchant" =>	return "merchant";
 	"The threshold keeper" =>	return "keeper";
+	"Maren of Threshold" =>	return "villager";
 	INNKEEPER =>	return "inn";
-	PUBLICAN =>	return "merchant";
+	PUBLICAN =>	return "pub";
+	"Sabra the Hunter" =>	return "hunter";
+	"Old Garrick" =>	return "delver";
+	"Fenn Lucky" =>	return "gambler";
+	"Tansy Reed" =>	return "singer";
+	"Osric the Clerk" =>	return "scribe";
+	"The stair warden" =>	return "stairwarden";
+	"The cistern girl" =>	return "cisterngirl";
+	"The ash pilgrim" =>	return "ashpilgrim";
+	"A road stranger" =>	return "stranger";
+	}
+	# Those who walk about have a name of their own in every run, and are known
+	# by their trade (Lore's titles).
+	for(i := 0; i < len walkers; i++){
+		(title, face) := walkers[i];
+		if(len who > len title && who[len who - len title:] == title)
+			return face;
 	}
 	return "";
 }

@@ -56,6 +56,7 @@ def constant(file, name):
 MIGHT, MIGHTGROW, LIFE, LIFEGROW, BOSSLIFE, BOSSGROW, DOTSHARE, AMBUSH, DODGEMOST = (
     constant("battle", n) for n in
     ("MIGHT", "MIGHTGROW", "LIFE", "LIFEGROW", "BOSSLIFE", "BOSSGROW", "DOTSHARE", "AMBUSH", "DODGEMOST"))
+MISSMOST = constant("battle", "MISSMOST")
 HABIT, DRAW, FADE, PRESENCE = (constant("battle", n) for n in ("HABIT", "DRAW", "FADE", "PRESENCE"))
 HEXMIN, HEXMAX = constant("rules", "BACKLASHMIN"), constant("rules", "BACKLASHMAX")
 PACK = [int(x) for x in re.search(r"packlife := array\[\] of \{([^}]*)\}",
@@ -87,7 +88,7 @@ def swing(cls, stat, power, scale, accuracy):
                         scale=scale, cost=0, accuracy=accuracy, **{"class": cls}))
 
 
-EFFECT = {r["id"]: (r["kind"], IDX.get(r.get("stat"), -1), int(r["delta"] or 0),
+EFFECT = {r["id"]: (r["kind"], IDX.get(r.get("stat"), -1), int(r.get("delta") or 0),
                     int(r["magnitude"] or 0), int(r["turns"] or 0), int(r["chance"] or 0))
           for r in table("effects")}
 ABILITY = {r["id"]: Ability(r) for r in table("abilities")}
@@ -125,6 +126,8 @@ FAMILY = dict(warden="blade axe maul spear great-boomerang", wayfarer="knives ra
               mender="staff scalpel beads")
 SCHOOL = dict(physical=(AGI, PHY, "wayfarer"), magic=(INT, WIL, "arcwright"),
               psycho=(CHA, WIL, "cantor"))
+# Whose plain attack goes over the front row: castfrom and thrown in battle.b.
+FAR = "staff wand orb beads handbell chime-staff boomerang great-boomerang".split()
 SLOTS = "weapon armor helm gloves boots charm ring amulet".split()
 
 
@@ -292,7 +295,7 @@ class Unit:
 
     def learn(self):
         self.refresh()
-        can = lambda a: all(self.perm(i) >= n for i, n in a.needs)
+        can = lambda a: all(self.base[i] >= n for i, n in a.needs)
         self.skills = [a for a in ABILITY.values() if a.owner == self.calling and can(a)
                        and a.id != "recall-chant" and not (a.next and can(a.next))
                        and (not a.mix or self.arm)]
@@ -411,6 +414,12 @@ def raw(u, t, a):
 
 
 def hitchance(u, t, a):
+    n = aimed(u, t, a)
+    off = sum(e[3] for e in u.eff.values() if e[0] == "miss")
+    return max(100 - MISSMOST, n - off) if off else n
+
+
+def aimed(u, t, a):
     if t.hero and not u.hero and a.cls == "physical":
         edge = t.s[AGI] - max(1, u.s[AGI] - u.quick)
         return clamp((a.accuracy or 90) - (edge if edge >= 0 else -(-edge//2)), 100 - DODGEMOST, 98)
@@ -446,6 +455,9 @@ class Fight:
     def reach(self, u, a):
         up = self.alive(self.foes if u.hero else self.party)
         if not u.hero or a.cls != "physical" and not a.mix or (u.weapon and u.weapon["wtype"] == "bow"):
+            return up
+        held = getattr(a, "weapon", None) or u.weapon
+        if a.id == "" and not a.mix and held and held["wtype"] in FAR:
             return up
         front = [f for f in up if not f.back]
         return front or up
@@ -526,7 +538,7 @@ class Fight:
                 return
             eid = self.rng.choice(has)
         kind, stat, delta, mag, turns, chance = EFFECT[eid]
-        if kind in ("drain", "give"):
+        if kind in ("drain", "give", "cure"):
             return
         v = u.s[a.stat] if a.stat >= 0 else 0
         ch = 100 if u.hero == t.hero else clamp(chance + v//2 - t.s[WIL]//2, 5, 95)
@@ -794,6 +806,14 @@ class Fight:
             for a in skills:
                 if a.target == "ally" and a.power:
                     return a, t
+        if self.policy == "dim":
+            # Enervation over them, while the fight has some way to go.
+            up_ = self.alive(self.foes)
+            bare = [f for f in up_ if "enervate" not in f.eff]
+            if len(bare)*2 >= len(up_) and bare and sum(f.hp for f in up_) >= 3*sum(raw(p, weak, p.swing) for p in up):
+                for a in skills:
+                    if a.effect == "enervate":
+                        return a, bare[0]
         if self.policy in ("hex", "wise"):
             for a in skills:
                 if a.effect == "backlash":
@@ -900,7 +920,7 @@ def check(o, pool):
     labels, jobs = [], []
     for kind in ("mixed", "boss"):
         for level in (1, 10, 20, 35):
-            for policy in ("plain", "damage", "hex", "shield"):
+            for policy in ("plain", "damage", "hex", "dim", "shield"):
                 labels.append(f"{kind:5} level {level:2} {policy:6}")
                 jobs.append((USUAL, level, level, kind, policy, None, False, o.n, o.s))
     show(pool, labels, jobs)

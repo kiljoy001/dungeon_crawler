@@ -633,9 +633,10 @@ townplaces(seed: big): list of ref TownPlace
 }
 
 # Procedural dungeon generator:
-# rooms + winding corridors + loops + secret room & secret door ('D') +
+# rooms + winding corridors + loops +
 # traps ('^') + shrine ('A') + fountains ('F') + chests + ambush + waystone + stairs/boss.
-nethackmap(w, h, depth, hasFixed, hasBoss, seed: int): string
+# A floor with levels has its halls and ladders put in by levelstack.
+nethackmap(w, h, depth, hasFixed, hasBoss, levels, seed: int): string
 {
 	r := rngmod->new(big seed);
 	grid := array[h] of array of byte;
@@ -753,51 +754,6 @@ nethackmap(w, h, depth, hasFixed, hasBoss, seed: int): string
 			grid[y2][xx] = byte '.';
 	}
 
-	# Carve a hidden Secret Room sealed behind a Secret Door ('D')!
-	# Look for a solid 3x3 wall pocket separated by 1 wall tile from an open cell.
-	secretPlaced := 0;
-	for(stry := 0; stry < 80 && !secretPlaced; stry++){
-		sx0 := 1 + rngmod->range(r, w - 4);
-		sy0 := 1 + rngmod->range(r, h - 4);
-		# Check all 3x3 cells are solid '#'
-		solid := 1;
-		for(yy := sy0; yy < sy0 + 3 && solid; yy++)
-			for(xx := sx0; xx < sx0 + 3; xx++)
-				if(grid[yy][xx] != byte '#')
-					solid = 0;
-		if(!solid)
-			continue;
-		# Check if any cardinal neighbor 2 steps away from center (sx0+1, sy0+1) is open '.'
-		cx := sx0 + 1; cy := sy0 + 1;
-		ddx := array[4] of { 0, 1, 0, -1 };
-		ddy := array[4] of { -1, 0, 1, 0 };
-		for(d := 0; d < 4; d++){
-			dx := ddx[d]; dy := ddy[d];
-			doorx := cx + dx; doory := cy + dy;
-			outx := cx + dx * 2; outy := cy + dy * 2;
-			if(outx <= 0 || outx >= w - 1 || outy <= 0 || outy >= h - 1)
-				continue;
-			if(grid[outy][outx] == byte '.'){
-				# Carve inner hidden chamber & place secret door + guaranteed treasure!
-				grid[cy][cx] = byte 'C';
-				if(dx != 0){
-					if(cy - 1 > 0 && grid[cy - 1][cx] == byte '#')
-						grid[cy - 1][cx] = byte 'T';
-					if(cy + 1 < h - 1 && grid[cy + 1][cx] == byte '#')
-						grid[cy + 1][cx] = byte '.';
-				}else{
-					if(cx - 1 > 0 && grid[cy][cx - 1] == byte '#')
-						grid[cy][cx - 1] = byte 'T';
-					if(cx + 1 < w - 1 && grid[cy][cx + 1] == byte '#')
-						grid[cy][cx + 1] = byte '.';
-				}
-				grid[doory][doorx] = byte 'D';
-				secretPlaced = 1;
-				break;
-			}
-		}
-	}
-
 	# Place core dungeon features across distinct rooms:
 	# Room 0 = Entry (E), Last room = Stairs down (>) or Boss (B)
 	grid[rcy[0]][rcx[0]] = byte 'E';
@@ -896,17 +852,28 @@ nethackmap(w, h, depth, hasFixed, hasBoss, seed: int): string
 		}
 	}
 
+	# A great hall, on most floors with the rock for one: two storeys
+	# high, its gallery looked up at from the floor and down from.
+	hall := levels || greathall(grid, w, h, rx, ry, rw, rh, nrooms, seed);
+
 	# Vertical room (absolute depth 2 and down): a gallery
 	# carved into solid rock, joined to a pit room by a ladder
 	# pair ('U') and by nothing else.  The gallery keeps a
 	# chest for whoever climbs.
-	if(depth >= 2 && nrooms >= 4){
+	if(!hall && depth >= 2 && nrooms >= 4){
 		placed := 0;
-		for(gy0 := 1; gy0 + 5 < h - 1 && !placed; gy0++)
-			for(gx0 := 1; gx0 + 6 < w - 1 && !placed; gx0++){
+		# As big a gallery as there is rock for: the small floors near
+		# the top have room for a loft, and seldom for a hall.
+		gws := array[] of { 4, 3, 2, 3, 2, 1 };
+		ghs := array[] of { 3, 2, 2, 1, 1, 2 };
+		for(gi := 0; gi < len gws && !placed; gi++){
+		gw := gws[gi];
+		gh := ghs[gi];
+		for(gy0 := 1; gy0 + gh + 2 < h - 1 && !placed; gy0++)
+			for(gx0 := 1; gx0 + gw + 2 < w - 1 && !placed; gx0++){
 				solid := 1;
-				for(yy := gy0; yy < gy0 + 5 && solid; yy++)
-					for(xx := gx0; xx < gx0 + 6; xx++)
+				for(yy := gy0; yy < gy0 + gh + 2 && solid; yy++)
+					for(xx := gx0; xx < gx0 + gw + 2; xx++)
 						if(grid[yy][xx] != byte '#')
 							solid = 0;
 				if(!solid)
@@ -925,14 +892,20 @@ nethackmap(w, h, depth, hasFixed, hasBoss, seed: int): string
 						}
 				if(px < 0)
 					continue;
-				for(ay := gy0 + 1; ay < gy0 + 4; ay++)
-					for(ax := gx0 + 1; ax < gx0 + 5; ax++)
+				for(ay := gy0 + 1; ay <= gy0 + gh; ay++)
+					for(ax := gx0 + 1; ax <= gx0 + gw; ax++)
 						grid[ay][ax] = byte '.';
-				grid[gy0 + 2][gx0 + 2] = byte 'U';
-				grid[gy0 + 1][gx0 + 4] = byte 'T';
+				if(gh == 3){
+					grid[gy0 + 2][gx0 + 2] = byte 'U';
+					grid[gy0 + 1][gx0 + 4] = byte 'T';
+				}else{
+					grid[gy0 + gh][gx0 + 1] = byte 'U';
+					grid[gy0 + 1][gx0 + gw] = byte 'T';
+				}
 				grid[py][px] = byte 'U';
 				placed = 1;
 			}
+		}
 		# Fallback: split a wide room with a wall row.  The
 		# strip above the wall is the gallery, and the ladder
 		# pair is the only way across the wall.
@@ -1043,7 +1016,17 @@ nethackmap(w, h, depth, hasFixed, hasBoss, seed: int): string
 	return out;
 }
 
+# A floor as big as (ow, oh), which a run saved on it knows it to be: floors
+# were once of other sizes.
 dungeonfloor(cat: ref Data->Catalog, id: string, trailseed, ow, oh: int): ref Explore->Floor
+{
+	f := makefloor(cat, id, trailseed, 0, 0);
+	if(f == nil || ow <= 0 || oh <= 0 || (f.width == ow && f.height == oh))
+		return f;
+	return makefloor(cat, id, trailseed, ow, oh);
+}
+
+makefloor(cat: ref Data->Catalog, id: string, trailseed, ow, oh: int): ref Explore->Floor
 {
 	(baseid, sub) := parsefloorid(id);
 	f := datamod->findfloor(cat, baseid);
@@ -1071,6 +1054,7 @@ dungeonfloor(cat: ref Data->Catalog, id: string, trailseed, ow, oh: int): ref Ex
 	isBoss := (f.boss != "" && sub == subcnt);
 	hasFix := (f.fixedgroup != "" && sub == 1);
 	m: string;
+	levels: array of ref Explore->Level;
 	fname := f.name + " (B" + string ad + ")";
 	if(ad >= 2 && !isBoss && !hasFix && mazeroll(fseed)){
 		if(w > MAZEW) w = MAZEW;
@@ -1078,9 +1062,27 @@ dungeonfloor(cat: ref Data->Catalog, id: string, trailseed, ow, oh: int): ref Ex
 		m = addupstair(mazemap(w, h, ad, fseed), w, h);
 		fname = f.name + " (B" + string ad + " Maze)";
 	}else{
-		m = addupstair(nethackmap(w, h, ad, hasFix, isBoss, fseed), w, h);
+		maps := levelstack(w, h, ad, hasFix, isBoss, fseed);
+		m = addupstair(maps[0], w, h);
 		m = addpensdoor(m, w, h, fseed, f.depth, isBoss);
-		m = adddoors(m, w, h, ad, fseed);
+		for(lv := 0; lv < len maps; lv++){
+			rseed := fseed;
+			if(lv > 0){
+				m = maps[lv];
+				rseed = fseed ^ ((lv + 1) * 16r3C6EF35F);
+			}
+			m = adddoors(m, w, h, ad, rseed);
+			if(lv > 0)
+				m = addkept(m, w, h, rseed);
+			m = addsecret(m, w, h, rseed);
+			over := "";
+			if(lv + 1 < len maps)
+				over = maps[lv + 1];
+			maps[lv] = addpillars(m, w, h, rseed, over);
+		}
+		m = maps[0];
+		if(len maps > 1)
+			(m, w, h, levels) = onemap(maps, w, h);
 	}
 	if(isBoss)
 		fname = f.name + " (B" + string ad + " Sanctum)";
@@ -1124,7 +1126,711 @@ dungeonfloor(cat: ref Data->Catalog, id: string, trailseed, ow, oh: int): ref Ex
 	return ref Explore->Floor(makefloorid(baseid, sub), fname, ad, w, h,
 		f.rate, f.calm, f.encounters, f.fixedgroup, gchests, f.boss, m,
 		mat, lcol, f.lightpower, f.lightrange, amb,
-		fogv, fseed, f.outdoor);
+		fogv, fseed, f.outdoor, levels);
+}
+
+# Two upper levels in three have a room cut in the rock with two chests in it:
+# behind a door, with a keeper ('M') between them, or behind an iron gate ('=')
+# whose wheel ('J') is somewhere on the level.
+addkept(m: string, w, h, fseed: int): string
+{
+	rows := splitmap(m);
+	if(len rows != h)
+		return m;
+	r := rngmod->new(big (fseed ^ 16r4EE9E4));
+	if(rngmod->range(r, 3) == 0)
+		return m;
+	at := findcell(rows, ')');
+	if(at < 0)
+		return m;
+	dist := walkdist(rows, w, h, at % w, at / w);
+	n := 0;
+	took := -1;
+	for(i := 0; i < w * h * 4; i++)
+		if(secretfits(rows, w, h, i, 3, dist)){
+			n++;
+			if(rngmod->range(r, n) == 0)
+				took = i;
+		}
+	if(took < 0)
+		return m;
+	(x, y, d) := (took / 4 % w, took / 4 / w, took % 4);
+	(dx, dy) := exploremod->deltas(d);
+	(door, inside) := ('+', 'M');
+	if(rngmod->range(r, 2) == 0){
+		(jx, jy) := wheelcell(rows, w, h, x, y, r);
+		if(jx >= 0){
+			(door, inside) = ('=', '.');
+			rows[jy][jx] = 'J';
+		}
+	}
+	rows[y][x] = door;
+	rows[y + dy][x + dx] = inside;
+	rows[y + dy + dx][x + dx + dy] = 'T';
+	rows[y + dy - dx][x + dx - dy] = 'T';
+	return joinmap(rows);
+}
+
+# The first cell of a kind, or -1.
+findcell(rows: array of string, c: int): int
+{
+	for(y := 0; y < len rows; y++)
+		for(x := 0; x < len rows[y]; x++)
+			if(rows[y][x] == c)
+				return y * len rows[y] + x;
+	return -1;
+}
+
+# A room walled up: a chest or two in the rock behind a secret door ('D'),
+# which is the only way in.  It goes in last, with dice of its own, so that
+# nothing is cut into it after and nothing else on the floor moves for it.
+# The door is off plain floor that is walked to from the entry; as big a room
+# as there is rock for, down to a cupboard.
+addsecret(m: string, w, h, fseed: int): string
+{
+	rows := splitmap(m);
+	if(len rows != h)
+		return m;
+	ex := ey := -1;
+	shut := array[h] of string;	# no way round by a gate
+	for(y := 0; y < h; y++){
+		row := rows[y];
+		for(x := 0; x < len row; x++){
+			if(row[x] == 'E' || (ex < 0 && row[x] == ')'))
+				(ex, ey) = (x, y);
+			if(row[x] == '=')
+				row[x] = '#';
+		}
+		shut[y] = row;
+	}
+	if(ex < 0)
+		return m;
+	dist := walkdist(shut, w, h, ex, ey);
+	r := rngmod->new(big (fseed ^ 16r5EC2E7));
+	for(size := 3; size > 0; size--){
+		n := 0;
+		took := -1;
+		for(i := 0; i < w * h * 4; i++){
+			if(!secretfits(rows, w, h, i, size, dist))
+				continue;
+			n++;
+			if(rngmod->range(r, n) == 0)
+				took = i;
+		}
+		if(took < 0)
+			continue;
+		(x, y0, d) := (took / 4 % w, took / 4 / w, took % 4);
+		(dx, dy) := exploremod->deltas(d);
+		rows[y0][x] = 'D';
+		x += dx;
+		y0 += dy;
+		rows[y0][x] = 'C';
+		if(size > 1)
+			rows[y0 + dx][x + dy] = 'T';
+		if(size > 2)
+			rows[y0 - dx][x - dy] = '.';
+		return joinmap(rows);
+	}
+	return m;
+}
+
+# One room is made a great hall: as wide and deep as the rock about it lets it
+# be, up to seven cells by five, with a gallery ('r') cut into the rock behind
+# its back wall a storey up. The ladder goes up at one end, one 'U' right
+# below the other, and at the other end the gallery runs on to a nook with a
+# chest. Its dice are its own. Returns whether there is one.
+greathall(grid: array of array of byte, w, h: int, rx, ry, rw, rh: array of int, nrooms, seed: int): int
+{
+	r := rngmod->new(big (seed ^ 16r6A1177));
+	if(rngmod->range(r, 100) >= 80)
+		return 0;
+	took := -1;
+	left := n := 0;
+	for(i := 0; i < nrooms; i++)
+		for(side := 0; side < 2; side++)
+			if(hallfits(grid, w, h, rx[i], ry[i], rw[i], rh[i], side)){
+				n++;
+				if(rngmod->range(r, n) == 0){
+					took = i;
+					left = side;
+				}
+			}
+	if(took < 0)
+		return 0;
+	(x0, y0, x1, y1) := (rx[took], ry[took], rx[took] + rw[took] - 1, ry[took] + rh[took] - 1);
+	for(y := y0; y <= y1; y++)
+		for(x := x0; x <= x1; x++)
+			if(grid[y][x] == byte '#')
+				grid[y][x] = byte '.';
+	# out to the sides and down while there is rock, and rock past that
+	for(grew := 1; grew;){
+		grew = 0;
+		if(x1 - x0 < 6 && allrock(grid, w, h, x1 + 1, y0 - 2, x1 + 3, y1 + 1)){
+			x1++;
+			for(y = y0; y <= y1; y++)
+				grid[y][x1] = byte '.';
+			grew = 1;
+		}
+		if(x1 - x0 < 6 && allrock(grid, w, h, x0 - 3, y0 - 2, x0 - 1, y1 + 1)){
+			x0--;
+			for(y = y0; y <= y1; y++)
+				grid[y][x0] = byte '.';
+			grew = 1;
+		}
+		if(y1 - y0 < 4 && allrock(grid, w, h, x0 - 1, y1 + 1, x1 + 1, y1 + 2)){
+			y1++;
+			for(x = x0; x <= x1; x++)
+				grid[y1][x] = byte '.';
+			grew = 1;
+		}
+	}
+	(rx[took], ry[took], rw[took], rh[took]) = (x0, y0, x1 - x0 + 1, y1 - y0 + 1);
+	for(x = x0; x <= x1; x++)
+		grid[y0 - 1][x] = byte 'r';
+	(foot, nook) := (x0, x1 + 1);
+	if(!left)
+		(foot, nook) = (x1, x0 - 1);
+	grid[y0][foot] = byte 'U';
+	grid[y0 - 1][foot] = byte 'U';
+	grid[y0 - 1][nook] = byte 'T';
+	return 1;
+}
+
+# A floor may be more than one level high.  They are all on the one map, each
+# upper level a set of rooms walled off from the rest, over some part of the
+# ground: the ladders alone lead to it.  A level is joined to the one under it
+# by a hall and by ladders: the hall is a room below and open air ('o') above,
+# with a gallery to walk all round it, and its ladder stands in a corner, '('
+# below and ')' above.  A hall may go up through level after level.  The levels
+# are made one over the other, on maps as wide as the ground, and then put side
+# by side on one (onemap).
+Hall: adt
+{
+	x0, y0, x1, y1: int;
+	corner: int;	# of its ladder: 1 is the right side, 2 the near
+};
+
+MAXLEVELS: con 10;
+
+# How many levels a floor would have, by its seed: mostly one to three, and
+# seldom a tower.  The first floors down are too small for many.
+levelroll(ad, fseed: int): int
+{
+	r := rngmod->new(big (fseed ^ 16r1E7E15));
+	k := rngmod->range(r, 1000);
+	n := 1;
+	if(k >= 985)
+		n = MAXLEVELS;
+	else if(k >= 880)
+		n = 4 + rngmod->range(r, 2);
+	else if(k >= 700)
+		n = 3;
+	else if(k >= 350)
+		n = 2;
+	if(n > ad + 1)
+		n = ad + 1;
+	return n;
+}
+
+# The floor's levels, first to last, before their doors and secrets.
+levelstack(w, h, ad, hasfix, isboss, fseed: int): array of string
+{
+	n := 1;
+	if(!isboss)
+		n = levelroll(ad, fseed);
+	maps := array[n] of array of string;
+	top := 1;
+	if(n > 1){
+		maps[0] = splitmap(nethackmap(w, h, ad, hasfix, isboss, 1, fseed));
+		r := rngmod->new(big (fseed ^ 16r57AC4));
+		hall: ref Hall;
+		for(; top < n; top++){
+			a := maps[top - 1];
+			if(hall != nil && rngmod->range(r, 100) < 55)
+				hall = ref Hall(hall.x0, hall.y0, hall.x1, hall.y1, hall.corner ^ 3);
+			else
+				hall = findhall(a, w, h, r);
+			(cx, cy) := (w / 2, h / 2);
+			if(hall != nil)
+				(cx, cy) = ((hall.x0 + hall.x1) / 2, (hall.y0 + hall.y1) / 2);
+			up := upperlevel(w, h, ad, top + 1, cx, cy, fseed ^ ((top + 1) * 16r2545F491));
+			if(!joinlevels(a, up, w, h, hall, r))
+				break;
+			maps[top] = up;
+		}
+		if(top > 1)
+			spread(maps[0:top], r);
+	}
+	out := array[top] of string;
+	if(top == 1)
+		out[0] = nethackmap(w, h, ad, hasfix, isboss, 0, fseed);
+	else{
+		if(top >= 4)
+			hoard(maps[top - 1]);
+		for(i := 0; i < top; i++)
+			out[i] = joinmap(maps[i]);
+	}
+	return out;
+}
+
+UPW: con 20;
+UPH: con 14;
+
+# An upper level's rooms, about (cx, cy), in rock as wide as the floor.
+upperlevel(w, h, ad, level, cx, cy, seed: int): array of string
+{
+	(bw, bh) := (UPW, UPH);
+	if(bw > w)
+		bw = w;
+	if(bh > h)
+		bh = h;
+	part := splitmap(nethackmap(bw, bh, ad, 0, 0, 1, seed));
+	bare(part, level);
+	x0 := within(cx - bw / 2, w - bw);
+	y0 := within(cy - bh / 2, h - bh);
+	rows := array[h] of string;
+	for(y := 0; y < h; y++){
+		row := "";
+		for(x := 0; x < w; x++)
+			row[x] = '#';
+		if(y >= y0 && y < y0 + bh)
+			row = row[0:x0] + part[y - y0] + row[x0 + bw:];
+		rows[y] = row;
+	}
+	return rows;
+}
+
+within(n, most: int): int
+{
+	if(n > most)
+		n = most;
+	if(n < 0)
+		n = 0;
+	return n;
+}
+
+# A lever on the ground may turn out to be upstairs: the stair down stays
+# sealed until somebody has been up there.
+spread(maps: array of array of string, r: ref Rng->State)
+{
+	ground := maps[0];
+	for(y := 0; y < len ground; y++)
+		for(x := 0; x < len ground[y]; x++){
+			if(ground[y][x] != 'L' || rngmod->range(r, 2) == 0)
+				continue;
+			rows := maps[1 + rngmod->range(r, len maps - 1)];
+			n := 0;
+			took := -1;
+			for(j := 1; j < len rows - 1; j++)
+				for(i := 1; i < len rows[j] - 1; i++)
+					if(rows[j][i] == '.' && roomy(rows, i, j) && !nook(rows, i, j)){
+						n++;
+						if(rngmod->range(r, n) == 0)
+							took = j * len rows[j] + i;
+					}
+			if(took < 0)
+				continue;
+			ground[y][x] = '.';
+			rows[took / len rows[0]][took % len rows[0]] = 'L';
+		}
+}
+
+# The levels put on one map: the ground where it was, and each of the others
+# cut out with a wall of rock round it and set down beside or below it, in rows.
+MAPWIDE: con 60;
+
+onemap(maps: array of string, w, h: int): (string, int, int, array of ref Explore->Level)
+{
+	levels := array[len maps] of ref Explore->Level;
+	levels[0] = ref Explore->Level(0, 0, w, h, 0, 0);
+	(x, y, tall) := (w, 0, 0);
+	(tw, th) := (w, h);
+	for(i := 1; i < len maps; i++){
+		rows := splitmap(maps[i]);
+		(x0, y0, x1, y1) := (w, h, 0, 0);
+		for(j := 0; j < h; j++)
+			for(k := 0; k < w; k++)
+				if(rows[j][k] != '#'){
+					if(k - 1 < x0) x0 = k - 1;
+					if(k + 1 > x1) x1 = k + 1;
+					if(j - 1 < y0) y0 = j - 1;
+					if(j + 1 > y1) y1 = j + 1;
+				}
+		(lw, lh) := (x1 - x0 + 1, y1 - y0 + 1);
+		if(x + lw > MAPWIDE || (y < h && y + lh > h)){
+			# the next row: beside the ground while there is room, then under it
+			y += tall;
+			tall = 0;
+			x = w;
+			if(w + lw > MAPWIDE || y + lh > h){
+				if(y < h)
+					y = h;
+				x = 0;
+			}
+		}
+		levels[i] = ref Explore->Level(x, y, lw, lh, x0, y0);
+		x += lw;
+		if(lh > tall)
+			tall = lh;
+		if(x > tw)
+			tw = x;
+		if(y + lh > th)
+			th = y + lh;
+	}
+	out := array[th] of string;
+	for(y = 0; y < th; y++){
+		row := "";
+		for(x = 0; x < tw; x++)
+			row[x] = '#';
+		out[y] = row;
+	}
+	for(i = 0; i < len maps; i++){
+		rows := splitmap(maps[i]);
+		l := levels[i];
+		for(j := 0; j < l.h; j++){
+			row := out[l.y + j];
+			out[l.y + j] = row[0:l.x] + rows[l.gy + j][l.gx:l.gx + l.w] + row[l.x + l.w:];
+		}
+	}
+	return (joinmap(out), tw, th, levels);
+}
+
+# An upper level keeps its chests, traps and springs, and a shrine on every
+# other one.
+bare(rows: array of string, level: int)
+{
+	for(y := 0; y < len rows; y++)
+		for(x := 0; x < len rows[y]; x++)
+			case rows[y][x] {
+			'#' or 'C' or 'T' or '^' or 'F' =>
+				;
+			'A' =>
+				if(level % 2 == 0)
+					rows[y][x] = '.';
+			* =>
+				rows[y][x] = '.';
+			}
+}
+
+# At the top of a tower somebody kept the best of it.
+hoard(rows: array of string)
+{
+	for(pass := 0; pass < 2; pass++)
+		for(y := 0; y < len rows; y++)
+			for(x := 0; x < len rows[y]; x++)
+				if((pass == 0 && rows[y][x] == 'C') || (pass == 1 && rows[y][x] == 'T')){
+					rows[y][x] = 'Q';
+					return;
+				}
+}
+
+# Join level a to b over it.  Returns whether it could be done: a floor with no
+# place for it stops there.
+joinlevels(a, b: array of string, w, h: int, hall: ref Hall, r: ref Rng->State): int
+{
+	(lx, ly) := (-1, -1);
+	if(hall != nil){
+		for(y := hall.y0 - 1; y <= hall.y1 + 1; y++)
+			for(x := hall.x0 - 1; x <= hall.x1 + 1; x++)
+				if(x >= hall.x0 && x <= hall.x1 && y >= hall.y0 && y <= hall.y1)
+					b[y][x] = 'o';
+				else if(b[y][x] == '#')
+					b[y][x] = '.';
+		(lx, ly) = hallcorner(hall, hall.corner);
+		a[ly][lx] = '(';
+		b[ly][lx] = ')';
+		linkup(b, w, h, hall.x0 - 1, hall.y0 - 1);
+	}
+	# another ladder, off by itself, makes a way round
+	if(hall == nil || rngmod->range(r, 100) < 45){
+		n := 0;
+		took := -1;
+		for(y := 1; y < h - 1; y++)
+			for(x := 1; x < w - 1; x++){
+				if(lx >= 0 && abs(x - lx) + abs(y - ly) < 8)
+					continue;
+				if(!nook(a, x, y) || !nook(b, x, y))
+					continue;
+				n++;
+				if(rngmod->range(r, n) == 0)
+					took = y * w + x;
+			}
+		if(took >= 0){
+			a[took / w][took % w] = '(';
+			b[took / w][took % w] = ')';
+		}else if(hall == nil)
+			return 0;
+	}
+	return 1;
+}
+
+hallcorner(l: ref Hall, corner: int): (int, int)
+{
+	(x, y) := (l.x0, l.y0);
+	if(corner & 1)
+		x = l.x1;
+	if(corner & 2)
+		y = l.y1;
+	return (x, y);
+}
+
+# A corner of plain floor, or the end of a passage: rock on two sides that
+# meet or on three, so that a ladder there is in nobody's way.
+nook(rows: array of string, x, y: int): int
+{
+	if(rows[y][x] != '.')
+		return 0;
+	open := array[4] of { * => 0 };
+	n := 0;
+	for(d := 0; d < 4; d++){
+		(dx, dy) := exploremod->deltas(d);
+		c := rows[y + dy][x + dx];
+		if(c == '#')
+			continue;
+		if(!footing(c))
+			return 0;
+		open[d] = 1;
+		n++;
+	}
+	if(n == 1)
+		return 1;
+	if(n != 2 || open[Explore->NORTH] == open[Explore->SOUTH])
+		return 0;
+	(dx, dy) := (1, 1);
+	if(open[Explore->WEST])
+		dx = -1;
+	if(open[Explore->NORTH])
+		dy = -1;
+	return footing(rows[y + dy][x + dx]);
+}
+
+# The biggest room of level a that has a corner for the ladder and a ring of
+# cells about it inside the floor's edge, made as wide as the rock lets it be.
+findhall(a: array of string, w, h: int, r: ref Rng->State): ref Hall
+{
+	sizes := array[] of { (6, 4), (5, 4), (6, 3), (5, 3), (4, 4), (4, 3), (3, 3) };
+	for(i := 0; i < len sizes; i++){
+		(rw, rh) := sizes[i];
+		n := 0;
+		took: ref Hall;
+		for(y := 2; y + rh < h - 1; y++)
+			for(x := 2; x + rw < w - 1; x++){
+				l := ref Hall(x, y, x + rw - 1, y + rh - 1, -1);
+				if(!hallroom(a, l) || !ladderside(a, l, nil))
+					continue;
+				n++;
+				if(rngmod->range(r, n) == 0)
+					took = l;
+			}
+		if(took == nil)
+			continue;
+		for(y = took.y0; y <= took.y1; y++)
+			for(x = took.x0; x <= took.x1; x++)
+				if(a[y][x] == '#')
+					a[y][x] = '.';
+		widen(a, w, h, took);
+		if(!ladderside(a, took, r))
+			return nil;
+		return took;
+	}
+	return nil;
+}
+
+# Open floor all over, but for the odd pillar of rock inside.
+hallroom(a: array of string, l: ref Hall): int
+{
+	for(y := l.y0; y <= l.y1; y++)
+		for(x := l.x0; x <= l.x1; x++)
+			case a[y][x] {
+			'.' or 'N' or 'C' or 'T' or 'E' or 'A' or 'F' or 'L' or '^' or '!' or 'X' =>
+				;
+			'#' =>
+				if(x == l.x0 || x == l.x1 || y == l.y0 || y == l.y1)
+					return 0;
+			* =>
+				return 0;
+			}
+	return 1;
+}
+
+# Which corner of a hall its ladder can stand in, by the dice when there are any.
+ladderside(a: array of string, l: ref Hall, r: ref Rng->State): int
+{
+	n := 0;
+	for(c := 0; c < 4; c++){
+		(x, y) := hallcorner(l, c);
+		if(!nook(a, x, y))
+			continue;
+		n++;
+		if(r != nil && rngmod->range(r, n) == 0)
+			l.corner = c;
+	}
+	return n > 0;
+}
+
+widen(a: array of string, w, h: int, l: ref Hall)
+{
+	for(grew := 1; grew;){
+		grew = 0;
+		if(l.x1 - l.x0 < 6 && l.x1 + 1 < w - 2 && rock(a, l.x1 + 1, l.y0 - 1, l.x1 + 2, l.y1 + 1)){
+			l.x1++;
+			for(y := l.y0; y <= l.y1; y++)
+				a[y][l.x1] = '.';
+			grew = 1;
+		}
+		if(l.x1 - l.x0 < 6 && l.x0 - 1 > 1 && rock(a, l.x0 - 2, l.y0 - 1, l.x0 - 1, l.y1 + 1)){
+			l.x0--;
+			for(y := l.y0; y <= l.y1; y++)
+				a[y][l.x0] = '.';
+			grew = 1;
+		}
+		if(l.y1 - l.y0 < 4 && l.y1 + 1 < h - 2 && rock(a, l.x0 - 1, l.y1 + 1, l.x1 + 1, l.y1 + 2)){
+			l.y1++;
+			for(x := l.x0; x <= l.x1; x++)
+				a[l.y1][x] = '.';
+			grew = 1;
+		}
+	}
+}
+
+rock(a: array of string, x0, y0, x1, y1: int): int
+{
+	for(y := y0; y <= y1; y++)
+		for(x := x0; x <= x1; x++)
+			if(a[y][x] != '#')
+				return 0;
+	return 1;
+}
+
+# Dig from what is reached from (sx, sy) to what is not, the shortest way
+# through the rock, until all of the level is one place.
+linkup(rows: array of string, w, h, sx, sy: int)
+{
+	for(;;){
+		dist := walkdist(rows, w, h, sx, sy);
+		from := array[w * h] of { * => -1 };
+		q := array[w * h] of int;
+		qh := qt := 0;
+		for(i := 0; i < w * h; i++)
+			if(dist[i] >= 0 && rows[i / w][i % w] != ')'){
+				from[i] = i;
+				q[qt++] = i;
+			}
+		end := -1;
+		while(qh < qt && end < 0){
+			c := q[qh++];
+			for(d := 0; d < 4 && end < 0; d++){
+				(dx, dy) := exploremod->deltas(d);
+				(x, y) := (c % w + dx, c / w + dy);
+				if(x < 1 || y < 1 || x > w - 2 || y > h - 2)
+					continue;
+				at := y * w + x;
+				if(from[at] >= 0 || rows[y][x] == 'o' || rows[y][x] == ')')
+					continue;
+				from[at] = c;
+				q[qt++] = at;
+				if(rows[y][x] != '#')
+					end = c;
+			}
+		}
+		if(end < 0)
+			return;
+		for(; from[end] != end; end = from[end])
+			rows[end / w][end % w] = '.';
+	}
+}
+
+# Rock behind the back wall for the gallery, its nook and what is round them,
+# and plain floor for the ladder's foot; side is 1 for a ladder at the left.
+hallfits(grid: array of array of byte, w, h, x0, y0, rw, rh, side: int): int
+{
+	if(rw < 4 || rh < 3 || x0 + rw > w - 1 || y0 + rh > h - 1)
+		return 0;
+	x1 := x0 + rw - 1;
+	(foot, a, b) := (x0, x0 - 1, x1 + 2);
+	if(!side)
+		(foot, a, b) = (x1, x0 - 2, x1 + 1);
+	return grid[y0][foot] == byte '.' && allrock(grid, w, h, a, y0 - 2, b, y0 - 1);
+}
+
+allrock(grid: array of array of byte, w, h, x0, y0, x1, y1: int): int
+{
+	if(x0 < 0 || y0 < 0 || x1 >= w || y1 >= h)
+		return 0;
+	for(y := y0; y <= y1; y++)
+		for(x := x0; x <= x1; x++)
+			if(grid[y][x] != byte '#')
+				return 0;
+	return 1;
+}
+
+# Pillars ('O') hold up the open rooms, and stand in the way as rock does.
+# One takes the place of plain floor with floor on all eight sides of it, so
+# it is always walked round and nothing is cut off. Beside it there is at most
+# one thing the party would rather not tread on: there is the other way round.
+# None stands in a hall that is open to the level over it.
+addpillars(m: string, w, h, fseed: int, over: string): string
+{
+	rows := splitmap(m);
+	above := splitmap(over);
+	if(len rows != h)
+		return m;
+	r := rngmod->new(big (fseed ^ 16r9111A2));
+	for(y := 1; y < h - 1; y++)
+		for(x := 1; x < w - 1; x++)
+			if(pillarfits(rows, x, y) && !(over != "" && (above[y][x] == 'o' || above[y][x] == ')')) &&
+				rngmod->range(r, 100) < 38)
+				rows[y][x] = 'O';
+	return joinmap(rows);
+}
+
+pillarfits(rows: array of string, x, y: int): int
+{
+	if(rows[y][x] != '.')
+		return 0;
+	other := 0;
+	for(j := y - 1; j <= y + 1; j++)
+		for(i := x - 1; i <= x + 1; i++)
+			case rows[j][i] {
+			'.' or 'N' or 'C' or 'T' or 'E' =>
+				;
+			'L' or 'A' or 'F' or 'X' or 'U' or 'S' or 'P' or '>' or '^' or '!' =>
+				other++;
+			* =>
+				return 0;
+			}
+	return other <= 1;
+}
+
+# Whether rock cell i/4 can be a secret door going in the way i%4, to a room
+# of so many cells: across the way in, with rock all round.
+secretfits(rows: array of string, w, h, i, size: int, dist: array of int): int
+{
+	(x, y) := (i / 4 % w, i / 4 / w);
+	(dx, dy) := exploremod->deltas(i % 4);
+	(ox, oy) := (x - dx, y - dy);
+	if(x < 1 || y < 1 || x > w - 2 || y > h - 2 || rows[y][x] != '#' ||
+		rows[oy][ox] != '.' || dist[oy * w + ox] < 1)
+		return 0;
+	j: int;
+	lo := hi := 0;
+	if(size > 1)
+		hi = 1;
+	if(size > 2)
+		lo = -1;
+	for(k := 0; k < 3; k++)
+		for(j = lo - 1; j <= hi + 1; j++){
+			(cx, cy) := (x + k * dx + j * dy, y + k * dy + j * dx);
+			if(cx < 0 || cy < 0 || cx >= w || cy >= h || rows[cy][cx] != '#')
+				return 0;
+		}
+	# The room itself is inside the floor's edge.
+	for(j = lo; j <= hi; j++){
+		(cx, cy) := (x + dx + j * dy, y + dy + j * dx);
+		if(cx < 1 || cy < 1 || cx > w - 2 || cy > h - 2)
+			return 0;
+	}
+	return 1;
 }
 
 # The way up ('<') is a stair cut into the wall, with rock on its other
@@ -1557,6 +2263,7 @@ roomy(rows: array of string, x, y: int): int
 # whose wheel ('J') is somewhere on the floor below.
 furnishgallery(rows: array of string, w, h: int, r: ref Rng->State)
 {
+	furnishhall(rows, w, h, r);
 	for(y := 2; y < h - 2; y++)
 		for(x := 2; x < w - 3; x++){
 			if(rows[y][x] != 'U' || !galleryat(rows, x - 1, y - 1, w, h))
@@ -1575,6 +2282,40 @@ furnishgallery(rows: array of string, w, h: int, r: ref Rng->State)
 			rows[y+1][x+1] = '#';
 			rows[y-1][x+2] = 'T';
 			rows[y+1][x+2] = 'C';
+			return;
+		}
+}
+
+# A great hall's gallery too, where the rock past its nook goes deep enough:
+# the chest is moved on behind a keeper's door, or a gate with one more by it.
+furnishhall(rows: array of string, w, h: int, r: ref Rng->State)
+{
+	for(y := 1; y < h - 1; y++)
+		for(x := 1; x < w - 1; x++){
+			if(rows[y][x] != 'T' || (rows[y][x-1] != 'r' && rows[y][x+1] != 'r'))
+				continue;
+			dx := 1;
+			if(rows[y][x+1] == 'r')
+				dx = -1;
+			for(k := 1; k <= 3; k++)
+				for(j := y - 1; j <= y + 1; j++)
+					if(x + k * dx < 0 || x + k * dx >= w || rows[j][x + k * dx] != '#')
+						return;
+			if(rngmod->range(r, 3) == 0)
+				return;		# a chest and no more
+			if(rngmod->range(r, 2) == 0){
+				rows[y][x] = '+';
+				rows[y][x + dx] = 'M';
+				rows[y][x + 2 * dx] = 'T';
+				return;
+			}
+			(jx, jy) := wheelcell(rows, w, h, x, y, r);
+			if(jx < 0)
+				return;
+			rows[jy][jx] = 'J';
+			rows[y][x] = '=';
+			rows[y][x + dx] = 'T';
+			rows[y][x + 2 * dx] = 'C';
 			return;
 		}
 }
@@ -1599,7 +2340,7 @@ wheelcell(rows: array of string, w, h, gx, gy: int, r: ref Rng->State): (int, in
 	ex := ey := -1;
 	for(y := 0; y < h; y++)
 		for(x := 0; x < w; x++)
-			if(rows[y][x] == 'E'){
+			if(rows[y][x] == 'E' || (ex < 0 && rows[y][x] == ')')){
 				ex = x;
 				ey = y;
 			}
@@ -1617,6 +2358,9 @@ wheelcell(rows: array of string, w, h, gx, gy: int, r: ref Rng->State): (int, in
 		for(y = 1; y < h - 1; y++)
 			for(x := 1; x < w - 1; x++){
 				if(rows[y][x] != '.' || dist[y*w+x] < 4 || !roomy(rows, x, y))
+					continue;
+				# never before the stair up
+				if(rows[y-1][x] == '<' || rows[y+1][x] == '<' || rows[y][x-1] == '<' || rows[y][x+1] == '<')
 					continue;
 				if(x >= gx - 1 && x <= gx + 2 && y >= gy - 1 && y <= gy + 1)
 					continue;
@@ -1692,7 +2436,7 @@ pensfloor(cat: ref Data->Catalog, outer: ref Explore->Floor): ref Explore->Floor
 	pseed := outer.roomseed ^ 16r50E115;
 	if(pseed == 0)
 		pseed = 16r50E115;
-	rows := splitmap(nethackmap(w, h, outer.depth, 1, 0, pseed));
+	rows := splitmap(nethackmap(w, h, outer.depth, 1, 0, 0, pseed));
 	ex := -1; ey := -1;
 	for(y := 0; y < len rows; y++)
 		for(x := 0; x < len rows[y]; x++)
@@ -1739,7 +2483,7 @@ pensfloor(cat: ref Data->Catalog, outer: ref Explore->Floor): ref Explore->Floor
 	return ref Explore->Floor(id, pf.name + " (B" + string outer.depth + ")",
 		outer.depth, w, h, pf.rate, pf.calm, pf.encounters,
 		pf.fixedgroup, pchests, "", m, pf.material, pf.lightcolor,
-		pf.lightpower, pf.lightrange, pf.ambient, pf.fog, pseed, 0);
+		pf.lightpower, pf.lightrange, pf.ambient, pf.fog, pseed, 0, nil);
 }
 
 # The plain floor cell farthest from (sx, sy) by steps, going only
@@ -1762,6 +2506,17 @@ farthest(rows: array of string, w, h, sx, sy: int): (int, int)
 # without searching or climbing.
 walkdist(rows: array of string, w, h, sx, sy: int): array of int
 {
+	return walk(nil, rows, w, h, sx, sy);
+}
+
+# The same over all of a floor's levels, up and down its ladders.
+walkall(f: ref Explore->Floor, rows: array of string, sx, sy: int): array of int
+{
+	return walk(f, rows, f.width, f.height, sx, sy);
+}
+
+walk(f: ref Explore->Floor, rows: array of string, w, h, sx, sy: int): array of int
+{
 	dist := array[w * h] of { * => -1 };
 	q := array[w * h] of int;
 	qh := 0;
@@ -1772,6 +2527,17 @@ walkdist(rows: array of string, w, h, sx, sy: int): array of int
 		c := q[qh++];
 		cx := c % w;
 		cy := c / w;
+		# a ladder to another level is not walked over
+		if(dist[c] > 0 && (rows[cy][cx] == '(' || rows[cy][cx] == ')')){
+			(lx, ly) := (-1, -1);
+			if(f != nil)
+				(lx, ly) = exploremod->ladder(f, cx, cy);
+			if(lx < 0)
+				continue;
+			(cx, cy) = (lx, ly);
+			if(dist[cy * w + cx] < 0)
+				dist[cy * w + cx] = dist[c];
+		}
 		for(d := 0; d < 4; d++){
 			nx := cx; ny := cy;
 			case d {
@@ -1785,7 +2551,7 @@ walkdist(rows: array of string, w, h, sx, sy: int): array of int
 				continue;
 			ch := rows[ny][nx];
 			if(ch == '#' || ch == '~' || ch == 'D' || ch == 'O' || ch == 'K' || ch == '<' ||
-				exploremod->oneway(ch) >= 0)
+				exploremod->oneway(ch) >= 0 || exploremod->ledge(rows[cy][cx], ch, ny - cy))
 				continue;
 			if(dist[ny * w + nx] < 0){
 				dist[ny * w + nx] = dist[c] + 1;
@@ -1843,7 +2609,7 @@ tofloor(f: ref Data->Floor): ref Explore->Floor
 	return ref Explore->Floor(f.id, f.name, f.depth, f.width, f.height,
 		f.rate, f.calm, f.encounters, f.fixedgroup, f.chests,
 		f.boss, f.map, f.material, f.lightcolor, f.lightpower,
-		f.lightrange, f.ambient, f.fog, f.roomseed, f.outdoor);
+		f.lightrange, f.ambient, f.fog, f.roomseed, f.outdoor, nil);
 }
 
 replacefloor(l: list of ref Explore->FloorState,
@@ -1971,7 +2737,7 @@ questplaces(run: ref Save->Run, f: ref Explore->Floor): list of (int, ref Save->
 			for(y := 0; y < len rows && dist == nil; y++)
 				for(x := 0; x < len rows[y]; x++)
 					if(rows[y][x] == 'E'){
-						dist = walkdist(rows, w, f.height, x, y);
+						dist = walkall(f, rows, x, y);
 						break;
 					}
 			if(dist == nil)
@@ -2042,7 +2808,7 @@ cacheplaces(run: ref Save->Run, f: ref Explore->Floor, map: string): list of (in
 			for(y := 0; y < len rows && dist == nil; y++)
 				for(x := 0; x < len rows[y]; x++)
 					if(rows[y][x] == 'E'){
-						dist = walkdist(rows, f.width, f.height, x, y);
+						dist = walkall(f, rows, x, y);
 						break;
 					}
 			if(dist == nil)
@@ -2213,12 +2979,12 @@ remade(fl: ref Explore->Floor, fs: ref Explore->FloorState, x, y: int): int
 		return 1;
 	if(fl.depth <= 0)
 		return 0;
-	if(rows[y][x] == '#')
+	if(rows[y][x] == '#' || rows[y][x] == 'O')
 		return 1;
 	n := 0;
 	for(j := 0; j < len rows; j++)
 		for(i := 0; i < len rows[j] && i < len fs.seen[j]; i++)
-			if(rows[j][i] == '#' && fs.seen[j][i] != '#' && fs.seen[j][i] != ' ')
+			if((rows[j][i] == '#' || rows[j][i] == 'O') && fs.seen[j][i] != rows[j][i] && fs.seen[j][i] != ' ')
 				n++;
 	return n > 12;
 }
@@ -2439,7 +3205,7 @@ newrunwith(cat: ref Data->Catalog, seed: big,
 	bag = bagadd(bag, "waystone", 1);
 	run := ref Save->Run(seed, rngmod->save(rng), 0, fl.id,
 		walk.x, walk.y, walk.facing, walk.steps, walk.calm, 0, 0, 0,
-		big 0, party, bag, walk.state :: nil, nil, nil, nil, nil);
+		big 0, party, bag, walk.state :: nil, nil, nil, nil, nil, nil);
 	return (ref State(cat, run, walk, nil, rng, nil, nil, nil, nil), nil);
 }
 
@@ -2960,8 +3726,12 @@ folk: list of ref TownPlace;
 
 personat(g: ref State, x, y: int): int
 {
-	if(g.run == nil || g.walk.f == nil || g.walk.f.id != "town")
+	if(g.run == nil || g.walk.f == nil)
 		return 0;
+	if(g.walk.f.id != "town"){
+		p := resident(g);
+		return p != nil && p.x == x && p.y == y;
+	}
 	if(folk == nil || folkseed != g.run.seed){
 		folkseed = g.run.seed;
 		folk = nil;
@@ -2970,6 +3740,139 @@ personat(g: ref State, x, y: int): int
 				folk = hd l :: folk;
 	}
 	return towntaken(folk, x, y);
+}
+
+# Whoever stands on the party's floor, worked out once for it.
+residentof: ref Explore->Floor;
+residentis: ref TownPlace;
+
+resident(g: ref State): ref TownPlace
+{
+	inits();
+	if(g == nil || g.run == nil || g.cat == nil || g.walk == nil || g.walk.f == nil)
+		return nil;
+	f := g.walk.f;
+	if(residentof == f)
+		return residentis;
+	residentof = f;
+	residentis = nil;
+	if(f.id == "town" || f.outdoor || f.depth < 1 || pensid(f.id))
+		return nil;
+	who := "";
+	for(l := g.cat.npcs; l != nil; l = tl l)
+		if((hd l).where == f.id)
+			who = (hd l).id;
+	if(who == ""){
+		if(g.run.trailseed == 0 ||
+			rngmod->range(rngmod->new(big g.run.trailseed * big 31 + big idhash(f.id)), STRANGE) != 0)
+			return nil;
+		for(l = g.cat.npcs; l != nil; l = tl l)
+			if((hd l).where == "any")
+				who = (hd l).id;
+	}
+	if(who == "")
+		return nil;
+	(x, y) := standing(f);
+	if(x >= 0)
+		residentis = ref TownPlace("npc " + who, x, y, x, y);
+	return residentis;
+}
+
+pensid(id: string): int
+{
+	return len id >= len PENSPREFIX && id[0:len PENSPREFIX] == PENSPREFIX;
+}
+
+idhash(s: string): int
+{
+	h := 7;
+	for(i := 0; i < len s; i++)
+		h = (h * 31 + s[i]) & 16rFFFFFF;
+	return h;
+}
+
+# A cell for somebody to stand on near the way in: where the party looks as it
+# comes, by a wall if there is one, and never where they would shut off any
+# part of the floor or stand before a door, a stair or a wall that opens.  It is in the near half of the floor, for the quests and
+# the caches keep to the far one.
+standing(f: ref Explore->Floor): (int, int)
+{
+	w := exploremod->new(f);
+	if(w == nil)
+		return (-1, -1);
+	rows := splitmap(f.map);
+	dist := walkall(f, rows, w.x, w.y);
+	far := 0;
+	n := 0;
+	for(i := 0; i < len dist; i++){
+		if(dist[i] > far)
+			far = dist[i];
+		if(dist[i] >= 0)
+			n++;
+	}
+	(fx, fy) := exploremod->deltas(w.facing);
+	tried := array[len dist] of { * => 0 };
+	for(;;){
+		best := -1;
+		bests := 1000;
+		for(i = 0; i < len dist; i++){
+			x := i % f.width;
+			y := i / f.width;
+			if(tried[i] || dist[i] < 2 || dist[i] * 2 >= far || rows[y][x] != '.' ||
+				!plain(rows[y-1][x]) || !plain(rows[y+1][x]) || !plain(rows[y][x-1]) || !plain(rows[y][x+1]))
+				continue;
+			s := dist[i];
+			dx := x - w.x;
+			dy := y - w.y;
+			ahead := dx * fx + dy * fy;
+			aside := dx * fy - dy * fx;
+			if(aside < 0)
+				aside = -aside;
+			if(!insight(rows, w.x, w.y, x, y))
+				s += 30;
+			if(ahead <= 0 || aside * 2 > ahead)
+				s += 20;
+			if(aside == 0)
+				s++;
+			if(rows[y-1][x] != '#' && rows[y+1][x] != '#' && rows[y][x-1] != '#' && rows[y][x+1] != '#')
+				s += 2;
+			if(s < bests){
+				bests = s;
+				best = i;
+			}
+		}
+		if(best < 0)
+			return (-1, -1);
+		tried[best] = 1;
+		(bx, by) := (best % f.width, best / f.width);
+		rows[by][bx] = '#';
+		round := walkall(f, rows, w.x, w.y);
+		rows[by][bx] = '.';
+		m := 0;
+		for(i = 0; i < len round; i++)
+			if(round[i] >= 0)
+				m++;
+		if(m == n - 1)
+			return (bx, by);
+	}
+}
+
+plain(c: int): int
+{
+	return c == '#' || c == '.' || c == ',' || c == 'E' || c == '~';
+}
+
+# Whether nothing stands between two cells.
+insight(rows: array of string, x, y, x2, y2: int): int
+{
+	(dx, dy) := (x2 - x, y2 - y);
+	n := 4 * (abs(dx) + abs(dy));
+	for(i := 1; i < n; i++){
+		c := rows[(2 * y * n + n + 2 * dy * i) / (2 * n)][(2 * x * n + n + 2 * dx * i) / (2 * n)];
+		if(c == '#' || c == '+' || c == '=' || c == 'O' || c == 'D' || c >= '1' && c <= '4')
+			return 0;
+	}
+	return 1;
 }
 
 isperson(p: ref TownPlace): int
@@ -3027,6 +3930,11 @@ chest(g: ref State, item: string): string
 		level := 1;
 		if(g.walk != nil && g.walk.f != nil && g.walk.f.depth > 1)
 			level = g.walk.f.depth;
+		# what is kept higher up is better
+		up := exploremod->level(g.walk.f, g.walk.x, g.walk.y) - 1;
+		if(up > 3)
+			up = 3;
+		level += up;
 		forced := "";
 		if(item == "hoard")
 			forced = "epic";
@@ -3076,7 +3984,7 @@ trailfloor(seed, mode: int): (ref Explore->Floor, int, int, int, int)
 	f := ref Explore->Floor(id, "The outside path", 0,
 		w, h,
 		rate, calm, encs, "", chests, "", map, "tree",
-		int 16rFFF0D0FF, 20, 4, 170, 12, seed, 1);
+		int 16rFFF0D0FF, 20, 4, 170, 12, seed, 1, nil);
 	return (f, sx, sy, ex, ey);
 }
 
@@ -3092,7 +4000,7 @@ townfloor(cat: ref Data->Catalog, seed: big): ref Explore->Floor
 	return ref Explore->Floor("town", t.name, 0, w, h,
 		0, t.calm, nil, "", nil, "",
 		m, t.material, t.lightcolor, t.lightpower,
-		t.lightrange, t.ambient, t.fog, t.roomseed, 1);
+		t.lightrange, t.ambient, t.fog, t.roomseed, 1, nil);
 }
 
 entertown(g: ref State): string
@@ -3538,6 +4446,43 @@ search(g: ref State): ref Explore->Step
 	if(st != nil && st.kind == Explore->SECRET)
 		sync(g);
 	return st;
+}
+
+# A Wayfarer on their feet, passing a wall that is a door, may feel the air
+# move: who does, and the door's cell, or -1.  Each of them does or does not
+# at each door, surer the more they have learnt.
+draught(g: ref State): (string, int)
+{
+	inits();
+	if(g == nil || g.run == nil || g.walk == nil || g.walk.f == nil || g.walk.f.depth < 1)
+		return ("", -1);
+	rows := g.walk.rows;
+	w := g.walk.f.width;
+	for(d := 0; d < 4; d++)
+		for(e := 0; e < 5; e++){
+			# from where they stand, or a step on, a wall beside
+			(x, y) := (g.walk.x, g.walk.y);
+			if(e < 4){
+				(sx, sy) := exploremod->deltas(e);
+				x += sx;
+				y += sy;
+			}
+			if(y < 1 || x < 1 || y >= len rows - 1 || x >= w - 1 || rows[y][x] == '#' || rows[y][x] == 'D')
+				continue;
+			(dx, dy) := exploremod->deltas(d);
+			at := (y + dy) * w + x + dx;
+			if(rows[y + dy][x + dx] != 'D' || exploremod->isopened(g.walk, at))
+				continue;
+			for(i := 0; i < len g.run.party; i++){
+				m := g.run.party[i];
+				if(m == nil || m.c == nil || m.c.hp <= 0 || m.c.calling != "Wayfarer")
+					continue;
+				h := ((g.walk.f.roomseed ^ (at * 16r45D9F3B) ^ (i * 16r119DE1F3)) & 16r7FFFFFFF) >> 8;
+				if(h % 100 < 50 + m.c.level)
+					return (m.c.name, at);
+			}
+		}
+	return ("", -1);
 }
 
 trap(g: ref State, index: int): (string, int)

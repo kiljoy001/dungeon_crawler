@@ -29,6 +29,15 @@ Save: module
 		name: string;
 	};
 
+	# Something that is so because the party did it, or it befell them:
+	# "took", by whom, of what, where, and the visit to town (restocks)
+	# it is news on.  What the chronicle says is not kept: see Lore.
+	Fact: adt
+	{
+		verb, who, what, place: string;
+		day: int;
+	};
+
 	Run: adt
 	{
 		seed: big;
@@ -37,7 +46,7 @@ Save: module
 		floor: string;
 		x, y, facing, steps, calmsteps, complete: int;
 		trailseed, trailmode: int;
-		playtime: big;
+		playtime: big;		# steps taken in all; steps is this floor's
 		party: array of ref Member;
 		bag: list of (string, int);
 		floors: list of ref Explore->FloorState;
@@ -47,6 +56,7 @@ Save: module
 		# restocked: ("trade:item", count).
 		sold: list of (string, int);
 		quests: list of ref Quest;
+		facts: list of ref Fact;	# oldest first
 	};
 
 	encode:	fn(r: ref Run): string;

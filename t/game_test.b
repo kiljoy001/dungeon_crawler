@@ -62,7 +62,7 @@ init(nil: ref Draw->Context, nil: list of string)
 		finish(t);
 		return;
 	}
-	fl := data->findfloor(cat, "upper-stair");
+	fl := tofloor(data->findfloor(cat, "upper-stair"));
 	t.assert(fl != nil, "floor");
 	if(fl == nil){ finish(t); return; }
 	walk := explore->new(fl);
@@ -74,7 +74,7 @@ init(nil: ref Draw->Context, nil: list of string)
 	st := rng->save(rs);
 	run := ref Save->Run(big 77, st, 0, fl.id, walk.x, walk.y,
 		walk.facing, walk.steps, walk.calm, 0, 0, 0, big 0,
-		party, nil, walk.state :: nil, nil, nil, nil, nil);
+		party, nil, walk.state :: nil, nil, nil, nil, nil, nil);
 	e := save->store(dir, run);
 	t.assert(e == nil, "store setup");
 
@@ -144,12 +144,12 @@ init(nil: ref Draw->Context, nil: list of string)
 		t.assert(step != nil, "menu move before save");
 		(gm, em) := game->menu(g, "save", dir);
 		t.assert(gm != nil && em == nil, "menu save");
-		step = game->move(g, 1, 0);
-		t.assert(step != nil, "menu move after save");
+		step = game->move(g, -1, 0);	# back: the stair warden stands ahead
+		t.assert(step != nil && step.kind == Explore->MOVED, "menu move after save");
 		(gm2, em2) := game->menu(g, "load", dir);
 		t.assert(gm2 != nil && em2 == nil, "menu load");
 		if(gm2 != nil)
-			t.asserteq(gm2.walk.x, g.walk.x - 1, "menu load restores position");
+			t.asserteq(gm2.walk.x, g.walk.x + 1, "menu load restores position");
 		(gm3, em3) := game->menu(g, "quit", dir);
 		t.assert(gm3 != nil && em3 != nil, "unknown menu action refused");
 
@@ -1129,8 +1129,7 @@ init(nil: ref Draw->Context, nil: list of string)
 		t.assert(game->expedition(gw) == nil, "start expedition");
 		t.assert(game->descend(gw) == nil, "enter upper-stair B1");
 		t.assertseq(gw.walk.f.id, "upper-stair", "starts on upper-stair B1");
-		w1 := gw.walk.f.width;
-		h1 := gw.walk.f.height;
+		(w1, h1) := groundsize(gw.walk.f);
 		# Descend through the full randomized multi-floor biome stack
 		floors := 1;
 		while(game->descend(gw) == nil && floors < 20)
@@ -1142,7 +1141,8 @@ init(nil: ref Draw->Context, nil: list of string)
 				gw.run.party[pi].c.level = 5;
 		t.assert(game->expedition(gw) == nil, "start lv5 expedition");
 		t.assert(game->descend(gw) == nil, "enter lv5 upper-stair B1");
-		t.assert(gw.walk.f.width == w1 && gw.walk.f.height == h1,
+		(w2, h2) := groundsize(gw.walk.f);
+		t.assert(w2 == w1 && h2 == h1,
 			"a higher party level does not widen the floor");
 		# Exercise shrine, fountain, and trap handlers
 		smsg := game->shrine(gw, 17);
@@ -1208,6 +1208,14 @@ bagcount(bag: list of (string, int), id: string): int
 	return 0;
 }
 
+# A floor's own size, its upper levels left out.
+groundsize(f: ref Explore->Floor): (int, int)
+{
+	if(len f.levels > 0)
+		return (f.levels[0].w, f.levels[0].h);
+	return (f.width, f.height);
+}
+
 tofloor(f: ref Data->Floor): ref Explore->Floor
 {
 	if(f == nil)
@@ -1215,7 +1223,7 @@ tofloor(f: ref Data->Floor): ref Explore->Floor
 	return ref Explore->Floor(f.id, f.name, f.depth, f.width, f.height,
 		f.rate, f.calm, f.encounters, f.fixedgroup, f.chests, f.boss, f.map,
 		f.material, f.lightcolor, f.lightpower, f.lightrange, f.ambient,
-		f.fog, f.roomseed, f.outdoor);
+		f.fog, f.roomseed, f.outdoor, nil);
 }
 
 finish(t: ref T)

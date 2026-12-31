@@ -132,7 +132,7 @@ init(nil: ref Draw->Context, nil: list of string)
 				nforeign++;
 		}
 	}
-	t.asserteq(nmend, 21, "all of the Mender's skills are hers to list");
+	t.asserteq(nmend, 23, "all of the Mender's skills are hers to list");
 	t.asserteq(nforeign, 0, "no foreign class skills listed");
 
 	# Selecting each member is in range; no crash on a single tab.
@@ -388,9 +388,9 @@ init(nil: ref Draw->Context, nil: list of string)
 		ia = screen->tapTown(il2, 0, 0, il2.retire.x+2, il2.retire.y+2);
 		t.assert(ia != nil && ia.kind == T_LEAVE, "or left");
 		b = draw9->new(rw, 600);
-		screen->drawTown(b, il2, nil, nil, nil, 40, 0, 0, 0, "", "inn", "Maren", "Staying?");
+		screen->drawTown(b, il2, nil, nil, nil, 40, 0, 0, 0, "", "inn", "Isolde", "Staying?");
 		iby := draw9->bytes(b);
-		t.assert(drew(iby, "STAY THE NIGHT") && drew(iby, "Maren") && drew(iby, "THE INN"), "the inn asks");
+		t.assert(drew(iby, "STAY THE NIGHT") && drew(iby, "Isolde") && drew(iby, "THE INN"), "the inn asks");
 	}
 
 	# A long shelf has pages, and every ware is on one of them.

@@ -43,6 +43,7 @@ History: module
 		relics: list of ref Relic;
 		events: list of string;
 		sealers: list of ref Sealer;
+		nouns: list of (string, string);	# what is so of each of data/nouns.tab: (noun, fact)
 		made: int;	# its people's names are made, not the catalog's
 	};
 
@@ -67,6 +68,7 @@ History: module
 	# elbow"; and a floor's name inside a sentence: "the upper stair".
 	called:	fn(name: string): string;
 	midplace:	fn(place: string): string;
+	placename:	fn(place: string): string;	# without its " (B3)"
 
 	# A rumor hook: (topic, text).  The text names a lost relic and
 	# the floor it sleeps on, but not where on that floor.

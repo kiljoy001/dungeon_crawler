@@ -362,6 +362,17 @@ encode(r: ref Run): string
 		put(e, "truth", string rr.truth);
 		tab.entries = appendentry(tab.entries, e);
 	}
+	for(kl := r.facts; kl != nil; kl = tl kl){
+		f := hd kl;
+		e := newentry();
+		put(e, "kind", "fact");
+		put(e, "verb", f.verb);
+		put(e, "who", f.who);
+		put(e, "name", f.what);
+		put(e, "place", f.place);
+		put(e, "day", string f.day);
+		tab.entries = appendentry(tab.entries, e);
+	}
 	# Stamp the checksum last: hash the text with the field
 	# blank, then write the hash into the same field.
 	put(meta, "checksum", "");
@@ -598,6 +609,19 @@ decode(text: string): (ref Run, string)
 	quests: list of ref Quest;
 	for(; back != nil; back = tl back)
 		quests = hd back :: quests;
+	# Saves before the town heard news have no facts.
+	fback, facts: list of ref Fact;
+	for(l = tab.entries; l != nil; l = tl l){
+		e := hd l;
+		if(vtab->get(e, "kind") != "fact")
+			continue;
+		if(vtab->get(e, "verb") == "")
+			return (nil, "save: bad fact");
+		fback = ref Fact(vtab->get(e, "verb"), vtab->get(e, "who"), vtab->get(e, "name"),
+			vtab->get(e, "place"), atoi(vtab->get(e, "day"))) :: fback;
+	}
+	for(; fback != nil; fback = tl fback)
+		facts = hd fback :: facts;
 	floor := vtab->get(meta, "floor");
 	if(floor == "")
 		return (nil, "save: no current floor");
@@ -624,7 +648,7 @@ decode(text: string): (ref Run, string)
 		atoi(vtab->get(meta, "complete")),
 		trailseed, trailmode,
 		big vtab->get(meta, "playtime"),
-		party, bag, floors, loot, rumors, sold, quests), nil);
+		party, bag, floors, loot, rumors, sold, quests, facts), nil);
 }
 
 # ---- files --------------------------------------------------------

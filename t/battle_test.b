@@ -331,6 +331,15 @@ init(nil: ref Draw->Context, nil: list of string)
 	t.asserteq(battle->reaches(st, 4, "", 0), 1, "the back row strikes the party");
 	st.units[0].c.weapon = bowid();
 	t.asserteq(battle->reaches(st, 0, "", 4), 1, "an arrow reaches the back row");
+	for(wl := "healer-staff" :: "spark-wand" :: "clouded-orb" :: "clay-beads" :: "knell-bell" :: "reed-staff" :: nil; wl != nil; wl = tl wl){
+		st.units[0].c.weapon = hd wl;
+		t.asserteq(battle->reaches(st, 0, "", 4), 1, "what is cast from reaches the back row");
+		t.asserteq(battle->reaches(st, 0, "cleave", 4), 0, "but not a blow struck with it");
+	}
+	for(wl = "iron-sword" :: "boar-spear" :: "cracked-mace" :: "clay-censer" :: "field-scalpel" :: nil; wl != nil; wl = tl wl){
+		st.units[0].c.weapon = hd wl;
+		t.asserteq(battle->reaches(st, 0, "", 4), 0, "what is struck with does not");
+	}
 	st.units[0].c.weapon = "";
 	for(tn := 0; tn < len st.order; tn++)
 		if(st.order[tn] == 0)
@@ -531,15 +540,18 @@ init(nil: ref Draw->Context, nil: list of string)
 	}
 
 	st = battle->start(mm, ee, cat, bag(0), rng->new(big 23));
-	cha := rules->statindex("charisma");
-	cha0 := rules->effective_stat(st.units[1].c, cha);
+	kinds := array[] of {"physical", "magic", "psycho"};
+	sure := array[len kinds] of int;
+	for(k := 0; k < len kinds; k++)
+		sure[k] = battle->hitchance(st, 1, 0, ref Rules->Ability("", "", kinds[k], "agility", "one", "", "", 0, 0, 0, 90, nil, "", "both", "", ""));
 	a = ref Action(PSYCHO, "sanctuary-bell", "", 1);
 	t.assert(battle->valid(st, a) == nil, "enervation valid");
 	ev = battle->act(st, a);
 	t.asserteq(rules->haseffect(st.units[1].c, "enervate"), 1,
 		"enervation applied");
-	t.assert(rules->effective_stat(st.units[1].c, cha) < cha0,
-		"enervation saps presence");
+	for(k = 0; k < len kinds; k++)
+		t.asserteq(battle->hitchance(st, 1, 0, ref Rules->Ability("", "", kinds[k], "agility", "one", "", "", 0, 0, 0, 90, nil, "", "both", "", "")),
+			sure[k] - 30, "enervated, a foe misses more with what is " + kinds[k]);
 
 	# Weapon families carry status chances: blades bleed,
 	# blunt stuns, axes maim (hp cap), fire burns.
@@ -747,6 +759,7 @@ init(nil: ref Draw->Context, nil: list of string)
 	}
 
 	# The Mender heals the standing and raises the fallen.
+	drawsout(t);
 	{
 		(mp, me) := onemender(41);
 		ms := battle->start(mp, me, cat, bag(0), rng->new(big 41));
@@ -1241,6 +1254,8 @@ boomerangs(t: ref T)
 	t.assert(c * 100 / b > kc * 100 / kb + 12, "a boomerang crits more often than knives");
 	(nil, nil, hurt) = throws(t, "warden", "iron-elbow", 0);
 	t.asserteq(hurt, 3, "the heavy boomerang takes the front row");
+	(nil, nil, hurt) = throws(t, "warden", "iron-elbow", 2);
+	t.asserteq(hurt, 12, "or flies over it to the back one");
 
 	wd := rules->newcharacter("Wd", "warden", Rules->Stats(30, 30, 20, 14, 14), "");
 	wf := rules->newcharacter("Wf", "wayfarer", Rules->Stats(30, 30, 20, 14, 14), "");
@@ -1305,6 +1320,34 @@ oneringer(seed: int): (array of ref Member, array of ref Data->Enemy)
 	e := array[1] of ref Data->Enemy;
 	e[0] = data->findenemy(cat, "grout-rat");
 	return (m, e);
+}
+
+# The Mender draws out what burns and sickens, from one or from all, and is
+# not let waste the magic on the well.
+drawsout(t: ref T)
+{
+	(m, e) := onemender(1);
+	m[0].c.stats.agility = 90;
+	st := battle->start(m, e, cat, bag(0), rng->new(big 5));
+	for(n := 0; n < 20 && battle->current(st) != 0; n++)
+		battle->act(st, ref Battle->Action(Battle->GUARD, "", "", battle->current(st)));
+	t.asserteq(battle->current(st), 0, "the mender's turn comes");
+	st.units[0].c.magic = 60;
+	ward := st.units[1].c;
+	one := ref Battle->Action(Battle->MAGIC, "draw-out", "", 1);
+	t.assert(battle->valid(st, one) != nil, "there is nothing to draw out of the well");
+	rules->addeffect(ward, data->findeffect(cat, "poison"));
+	rules->addeffect(ward, data->findeffect(cat, "warded"));
+	t.assert(battle->valid(st, ref Battle->Action(Battle->MAGIC, "draw-out", "", 0)) != nil, "nor of one who is not the sick one");
+	t.assert(battle->valid(st, one) == nil, "a poisoned friend can be helped");
+	was := st.units[0].c.magic;
+	battle->act(st, one);
+	t.assert(!rules->haseffect(ward, "poison"), "the poison is drawn out");
+	t.assert(st.units[0].c.magic < was, "for magic");
+	all := data->findability(cat, "clean-linen");
+	t.assert(!rules->canuse(st.units[0].c, all), "doing it for everyone takes more will");
+	st.units[0].c.stats.willpower = 48;
+	t.assert(rules->canuse(st.units[0].c, all), "and is learned in time");
 }
 
 onemender(seed: int): (array of ref Member, array of ref Data->Enemy)

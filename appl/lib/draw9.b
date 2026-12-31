@@ -43,7 +43,7 @@ grow(b: ref Batch, n: int)
 
 new(w, h: int): ref Batch
 {
-	return ref Batch(array[16384] of byte, 0, w, h, 0, 1, 2);
+	return ref Batch(array[16384] of byte, 0, w, h, 0, big 0, 1, 2);
 }
 
 reset(b: ref Batch)

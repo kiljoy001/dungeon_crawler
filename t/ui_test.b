@@ -185,11 +185,11 @@ init(nil: ref Draw->Context, nil: list of string)
 	# empty and the hint names the action.
 	pf := ref Explore->Floor("portal-ui", "Portal", 1, 5, 4,
 		0, 0, nil, "", nil, "", "#####\n#...#\n#.P.#\n#####", "stone",
-		0, 20, 4, 170, 12, 7, 0);
+		0, 20, 4, 170, 12, 7, 0, nil);
 	pw := explore->newat(pf, 2, 2);
 	# The card says what the party is after, and which way from how it faces.
 	gf := ref Explore->Floor("town", "Town", 0, 5, 5, 0, 0, nil, "", nil, "",
-		"#####\n#.G.#\n#...#\n#.E.#\n#####", "", 0, 0, 0, 0, 0, 0, 1);
+		"#####\n#.G.#\n#...#\n#.E.#\n#####", "", 0, 0, 0, 0, 0, 0, 1, nil);
 	gw := explore->new(gf);
 	ways := array[] of {"AHEAD", "LEFT", "BEHIND", "RIGHT"};
 	for(gi := 0; gi < 4; gi++){
@@ -199,7 +199,7 @@ init(nil: ref Draw->Context, nil: list of string)
 		t.assertseq(gway, ways[gi], "and is told which way it is");
 	}
 	tf := ref Explore->Floor("trail", "Trail", 0, 5, 4, 0, 0, nil, "", nil, "",
-		"#####\n#..>#\n#HE.#\n#####", "", 0, 0, 0, 0, 0, 0, 1);
+		"#####\n#..>#\n#HE.#\n#####", "", 0, 0, 0, 0, 0, 0, 1, nil);
 	(gwhat, nil) := ui->guide(explore->new(tf));
 	t.assertseq(gwhat, "THE VAULT STAIR", "on the trail it is after the stair");
 	gf.id = "upper-stair";
@@ -213,7 +213,7 @@ init(nil: ref Draw->Context, nil: list of string)
 	t.assertseq(psub, "DEEP PORTAL - TAP LOOK OR PRESS E TO DROP",
 		"standing in a portal shows the drop hint");
 	uf := ref Explore->Floor("upper-stair", "Stair", 1, 5, 4, 0, 0, nil, "", nil, "",
-		"##<##\n#E..#\n#..>#\n#####", "stone", 0, 0, 0, 0, 0, 0, 0);
+		"##<##\n#E..#\n#..>#\n#####", "stone", 0, 0, 0, 0, 0, 0, 0, nil);
 	uw := explore->newat(uf, 2, 1);
 	uw.facing = Explore->NORTH;
 	(pverb, nil, psub) = ui->contextInfo(uw);
@@ -226,7 +226,7 @@ init(nil: ref Draw->Context, nil: list of string)
 
 	# The town's doors say what they are.
 	df := ref Explore->Floor("town", "Threshold", 0, 5, 5, 0, 0, nil, "", nil, "",
-		"#####\n#WA.#\n#...#\n#.K.#\n#####", "", 0, 0, 0, 0, 0, 0, 1);
+		"#####\n#WA.#\n#...#\n#.K.#\n#####", "", 0, 0, 0, 0, 0, 0, 1, nil);
 	dw := explore->newat(df, 1, 1);
 	dw.facing = Explore->NORTH;
 	(pverb, nil, psub) = ui->contextInfo(dw);
@@ -301,6 +301,30 @@ init(nil: ref Draw->Context, nil: list of string)
 		drawn[2 + mk] = len draw9->bytes(b);
 	}
 	t.assert(drawn[1] < drawn[0] / 2 && drawn[3] < drawn[2], "a maze has no map");
+
+	# A floor of many levels says which one the party is on, and says it anew
+	# when a ladder takes them to another.
+	tall := ref *walk.f;
+	tall.name = "The Drowned Cistern (B3)";
+	tall.width = 10;
+	tall.height = 3;
+	tall.map = "##########\n#(..##)..#\n##########";
+	tall.levels = array[] of { ref Explore->Level(0, 0, 5, 3, 0, 0), ref Explore->Level(5, 0, 5, 3, 0, 0) };
+	tw := explore->newat(tall, 2, 1);
+	t.assertseq(ui->wherename(tw), "The Drowned Cistern (B3 L1)", "the header names the level");
+	ui->drawExplore(b, l, tw, nil, 0, nil);
+	draw9->reset(b);
+	ui->drawExploreMap(b, l, tw);
+	stepBytes := len draw9->bytes(b);
+	(tw.x, tw.y) = (6, 1);
+	t.assertseq(ui->wherename(tw), "The Drowned Cistern (B3 L2)", "and the one a ladder goes to");
+	draw9->reset(b);
+	ui->drawExploreMap(b, l, tw);
+	climbBytes := len draw9->bytes(b);
+	draw9->reset(b);
+	tw.x = 7;
+	ui->drawExploreMap(b, l, tw);
+	t.assert(climbBytes > len draw9->bytes(b) + 200 && stepBytes > 0, "a climb writes the header again, and a step does not");
 
 	b = draw9->new(600, 1024);
 	title := ui->titleLayout(600, 1024);
@@ -390,7 +414,7 @@ tofloor(f: ref Data->Floor): ref Explore->Floor
 	return ref Explore->Floor(f.id, f.name, f.depth, f.width, f.height,
 		f.rate, f.calm, f.encounters, f.fixedgroup, f.chests, f.boss, f.map,
 		f.material, f.lightcolor, f.lightpower, f.lightrange, f.ambient,
-		f.fog, f.roomseed, f.outdoor);
+		f.fog, f.roomseed, f.outdoor, nil);
 }
 
 inrect(r: Rect, w, h: int): int

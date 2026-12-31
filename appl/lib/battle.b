@@ -286,8 +286,8 @@ covered(st: ref State, i: int): int
 	return 0;
 }
 
-# Steel and fists reach the front row; spells, mind arts and arrows
-# reach them all.
+# Steel and fists reach the front row; spells, mind arts, arrows,
+# thrown boomerangs, and staves, wands and their like reach them all.
 reaches(st: ref State, actor: int, ability: string, target: int): int
 {
 	inits();
@@ -301,14 +301,25 @@ reaches(st: ref State, actor: int, ability: string, target: int): int
 		ab = basicability(st, c);
 	else
 		ab = datamod->findability(st.cat, ability);
-	wt := weapontype(datamod->finditem(st.cat, c.weapon));
-	return ab == nil || (ab.class != "physical" && ab.arm == "") || wt == "bow" ||
-		(wt == "boomerang" && ab.id == "");
+	it := datamod->finditem(st.cat, c.weapon);
+	return ab == nil || (ab.class != "physical" && ab.arm == "") || weapontype(it) == "bow" ||
+		((thrown(it) || castfrom(it)) && ab.id == "");
+}
+
+# What is not struck with but cast from where one stands, as it is drawn
+# (WEAPONS, webgpu/moves.js), in whoever's hands.
+castfrom(it: ref Rules->Item): int
+{
+	case weapontype(it) {
+	"staff" or "wand" or "orb" or "beads" or "handbell" or "chime-staff" =>
+		return 1;
+	}
+	return 0;
 }
 
 # Boomerangs: they fly along a whole row and back, and find the weak
-# spot often, but no single blow of them is a great one.  The light one
-# goes over the front row; the heavy one is steel like any other.
+# spot often, but no single blow of them is a great one.  Light or
+# heavy, they can be thrown over the front row.
 CRITMORE:	con 25;		# in a hundred, over the thrower's own
 CRITMULT:	con 125;	# where others do 150 or 175
 LIGHTSHARE:	con 1350;	# of the blow, to each it passes
@@ -491,7 +502,7 @@ ownstats(st: ref State, u: ref Combatant): Rules->Stats
 # hero has over it is a point more, up to DODGEMOST.
 DODGEMOST: con 60;
 
-hitchance(st: ref State, actor, target: int, ab: ref Rules->Ability): int
+aimed(st: ref State, actor, target: int, ab: ref Rules->Ability): int
 {
 	inits();
 	a := st.units[actor];
@@ -505,6 +516,20 @@ hitchance(st: ref State, actor, target: int, ab: ref Rules->Ability): int
 	if(edge < 0)
 		edge /= 2;
 	return rulesmod->clamp(base - edge, 100 - DODGEMOST, 98);
+}
+
+# Whoever is enervated misses more, with whatever they attack: it comes off
+# last, below even what the nimblest dodge.
+MISSMOST:	con 90;
+
+hitchance(st: ref State, actor, target: int, ab: ref Rules->Ability): int
+{
+	inits();
+	n := aimed(st, actor, target, ab);
+	off := rulesmod->unsteady(st.units[actor].c);
+	if(off > 0)
+		n = max(100 - MISSMOST, n - off);
+	return n;
 }
 
 # A foe takes the first move of a fight from the party only by being more
@@ -1091,6 +1116,26 @@ gives(cat: ref Data->Catalog, ab: ref Rules->Ability): ref Rules->Effect
 	return e;
 }
 
+cures(cat: ref Data->Catalog, ab: ref Rules->Ability): int
+{
+	if(ab == nil || ab.effect == "")
+		return 0;
+	e := datamod->findeffect(cat, ab.effect);
+	return e != nil && e.kind == Rules->CURE;
+}
+
+# Whether any of those it would reach is losing health turn by turn.
+curable(st: ref State, actor: int, ab: ref Rules->Ability, target: int): int
+{
+	for(i := 0; i < len st.units; i++){
+		u := st.units[i];
+		if(u.side == st.units[actor].side && u.c.hp > 0 &&
+			(ab.target == "all-allies" || i == target) && rulesmod->tickeffects(u.c) > 0)
+			return 1;
+	}
+	return 0;
+}
+
 # One hero raises another with health of their own.
 give(st: ref State, actor, target: int, e: ref Rules->Effect): list of ref Event
 {
@@ -1192,6 +1237,14 @@ applyeffect(st: ref State, actor: int, target: int, ab: ref Rules->Ability): lis
 		return nil;
 	if(e.kind == Rules->DRAIN || e.kind == Rules->GIVE)
 		return nil;	# instant, handled with the damage
+	if(e.kind == Rules->CURE){
+		if(st.units[actor].side != st.units[target].side || rulesmod->cure(st.units[target].c) == 0)
+			return nil;
+		st.units[actor].threat += rulesmod->charmaxhp(st.units[target].c) / 10;
+		cv := ev(EVEFFECT, actor, target, 0, e.id);
+		logev(st, cv);
+		return cv :: nil;
+	}
 	statv := 0;
 	i := rulesmod->statindex(ab.stat);
 	if(i >= 0)
@@ -1796,6 +1849,8 @@ valid(st: ref State, a: ref Action): string
 			return "ability needs a living ally";
 		if(ab.target == "ally-down" && !validtarget(st, actor, a.target, PARTY, 1))
 			return "ability needs an ally";
+		if(cures(st.cat, ab) && !curable(st, actor, ab, a.target))
+			return "nobody burns, bleeds or is poisoned";
 		if(gives(st.cat, ab) != nil){
 			if(st.units[a.target].c.hp > 0)
 				return "ability needs a downed ally";

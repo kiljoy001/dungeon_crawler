@@ -6,6 +6,7 @@ d9: Draw9;
 materialimpl: Material;
 roomimpl: Room;
 datamod: Data;
+exploremod: Explore;
 
 BG:		con int 16r101018FF;
 CEIL:		con int 16r242434FF;
@@ -48,6 +49,8 @@ inits()
 		roomimpl = load Room Room->PATH;
 	if(datamod == nil)
 		datamod = load Data Data->PATH;
+	if(exploremod == nil)
+		exploremod = load Explore Explore->PATH;
 }
 
 scene(vw, vh, maxdepth: int): ref Scene
@@ -154,6 +157,8 @@ cast(w: ref Explore->Walk, col: int, s: ref Scene): ref Ray
 			mapx >= len w.rows[mapy])
 			return ref Ray(dist, side, '#', mapx, mapy, 0);
 		c := int w.rows[mapy][mapx];
+		if((c == 'O' && w.f.depth > 0) || (c == 'r' && w.rows[w.y][w.x] != 'r' && w.rows[w.y][w.x] != 'U'))
+			c = '#';	# a pillar, or the wall under a gallery
 		if(c == '#' || c == '~' || c == '<' || (c >= '1' && c <= '4') ||
 			(c == '+' && !doorpassed(w, mapx, mapy))){
 			if((c >= '1' && c <= '4') || c == '<')
@@ -1323,10 +1328,16 @@ mapcells(b: ref Draw9->Batch, cell, mx, my: int, walk: ref Explore->Walk, x0, y0
 				continue;
 			colr := MAPFLOOR;
 			case c {
-			'#' or '~' =>
+			'#' or '~' or 'O' =>
 				colr = MAPWALL;
 			'+' or '=' or 'D' or '1' to '4' =>
 				colr = MAPDOOR;
+			'o' =>
+				colr = int 16r26304AFF;	# a hall below
+			'(' or ')' =>
+				colr = int 16rFF9A3CFF;	# a ladder to another level
+			'r' =>
+				colr = int 16r9A8CC8FF;	# a gallery overhead
 			'K' =>
 				colr = int 16rFFF08AFF;	# the town board
 			'F' =>
@@ -1376,11 +1387,29 @@ mapmark(b: ref Draw9->Batch, cell, mx, my: int, walk: ref Explore->Walk)
 	}
 }
 
+# The map shows the level the party is on, and no other.
+onelevel(w: ref Explore->Walk): ref Explore->Walk
+{
+	if(w.f == nil || len w.f.levels < 2)
+		return w;
+	l := w.f.levels[exploremod->level(w.f, w.x, w.y) - 1];
+	rows := array[l.h] of string;
+	seen := array[l.h] of string;
+	for(y := 0; y < l.h; y++){
+		rows[y] = w.rows[l.y + y][l.x:l.x + l.w];
+		seen[y] = w.state.seen[l.y + y][l.x:l.x + l.w];
+	}
+	st := ref *w.state;
+	st.seen = seen;
+	return ref Explore->Walk(w.f, rows, w.x - l.x, w.y - l.y, w.facing, st, w.steps, w.calm);
+}
+
 automap(b: ref Draw9->Batch, x, y, w, h: int, walk: ref Explore->Walk)
 {
 	inits();
 	if(b == nil || walk == nil || w < 4 || h < 4)
 		return;
+	walk = onelevel(walk);
 	(cell, mx, my, cols, rows) := mapgrid(x, y, w, h, walk);
 	if(cell == 0)
 		return;
@@ -1395,6 +1424,7 @@ automapturn(b: ref Draw9->Batch, x, y, w, h: int, walk: ref Explore->Walk)
 	inits();
 	if(b == nil || walk == nil || w < 4 || h < 4)
 		return;
+	walk = onelevel(walk);
 	(cell, mx, my, cols, rows) := mapgrid(x, y, w, h, walk);
 	if(cell == 0)
 		return;

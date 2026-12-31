@@ -11,6 +11,7 @@ include "testing.m";
 
 include "save.m";
 	rules: Rules;
+	data: Data;
 
 include "keepers.m";
 	keepers: Keepers;
@@ -91,6 +92,21 @@ init(nil: ref Draw->Context, nil: list of string)
 	t.assertseq(keepers->faceof(Keepers->INNKEEPER), "inn", "the innkeeper has a face");
 	t.assertseq(keepers->faceof("Watchman Vance"), "guard", "as has the gate's guard");
 	t.assertseq(keepers->faceof("no one"), "", "no one has none");
+	t.assertseq(keepers->faceof("Maren of Threshold"), "villager", "and Maren, one of her own");
+	data = load Data Data->PATH;
+	(cat, err) := data->loaddir("/data");
+	if(err != nil){
+		t.assert(0, "load /data: " + err);
+		finish(t);
+		return;
+	}
+	twice := "";
+	trades = array[] of { "smith", "goods", "relief", "camp", "inn", "pub" };
+	for(i = 0; i < len trades; i++)
+		for(l := cat.npcs; l != nil; l = tl l)
+			if((hd l).name == keepers->name(trades[i]))
+				twice = (hd l).name;
+	t.assertseq(twice, "", "no one is behind a counter and out in the street as well");
 	finish(t);
 }
 

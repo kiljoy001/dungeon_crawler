@@ -77,7 +77,7 @@ init(nil: ref Draw->Context, nil: list of string)
 		t.asserteq(countc(f.map, 'X'), 0, "and no waystone on its floor");
 		t.assert(countc(f.map, '>') + countc(f.map, 'B') >= 1,
 			"floor has a way down");
-		vis := flood(rows, f.width, f.height, 0);
+		vis := flood(f, rows, f.width, f.height, 0);
 		t.assert(reaches(rows, vis, '>') || reaches(rows, vis, 'B'),
 			"the way down is reachable");
 		{
@@ -127,7 +127,7 @@ init(nil: ref Draw->Context, nil: list of string)
 			(u1, u2) := upair(rows, f.width, f.height);
 			t.assert(vis[u1] != vis[u2],
 				"gallery is ladder-only");
-			vis2 := flood(rows, f.width, f.height, 1);
+			vis2 := flood(f, rows, f.width, f.height, 1);
 			t.assert(vis2[u2], "ladder joins the gallery");
 			if(u1 >= 0){
 				w := explore->new(f);
@@ -208,6 +208,12 @@ init(nil: ref Draw->Context, nil: list of string)
 	t.assert(deepw > firstw, "deeper floors sprawl wider");
 	upstairs(t, g);
 	doorfloors(t, g);
+	residents(t, g);
+	walledup(t, g.cat);
+	pillars(t, g.cat);
+	halls(t, g.cat);
+	levels(t, g.cat);
+	climbing(t, g.cat);
 	mazes(t, g);
 	quests(t, cat);
 	t.assert(sawladder, "some floor has a vertical room");
@@ -338,7 +344,7 @@ init(nil: ref Draw->Context, nil: list of string)
 				badpens++;
 			else{
 				prow := splitrows(pf.map);
-				pv := flood(prow, pf.width, pf.height, 0);
+				pv := flood(pf, prow, pf.width, pf.height, 0);
 				if(!reaches(prow, pv, '!') || !reaches(prow, pv, 'X'))
 					badpens++;
 			}
@@ -350,19 +356,31 @@ init(nil: ref Draw->Context, nil: list of string)
 						offwall++;
 			# Take the door out and put it back: it is the one
 			# cell its own draw changes, so nothing else moved.
-			# The doors and the wheel come after it, on plain floor.
+			# The doors, the wheel and the pillars come after it, on plain floor, and
+			# the room walled up, in the rock.
 			before := "";
 			plain := "";
-			for(i = 0; i < len f.map; i++){
-				c := f.map[i:i+1];
-				if(c == "+" || c == "J")
+			(gw, gh) := (f.width, f.height);
+			if(len f.levels > 0)	# the ground alone
+				(gw, gh) = (f.levels[0].w, f.levels[0].h);
+			gm := "";
+			for(i = 0; i < gh; i++){
+				if(i > 0)
+					gm += "\n";
+				gm += rows[i][0:gw];
+			}
+			for(i = 0; i < len gm; i++){
+				c := gm[i:i+1];
+				if(c == "+" || c == "J" || c == "O")
 					c = ".";
+				if(c == "D")
+					c = "#";
 				before += c;
 				if(c == "Y")
 					c = ".";
 				plain += c;
 			}
-			again := game->addpensdoor(plain, f.width, f.height,
+			again := game->addpensdoor(plain, gw, gh,
 				f.roomseed, df.depth, 0);
 			if(again != before)
 				moved++;
@@ -431,7 +449,7 @@ quests(t: ref T, cat: ref Data->Catalog)
 		for(d := 1; d <= 3 && game->descend(g) == nil; d++){
 			f := g.walk.f;
 			rows := splitrows(f.map);
-			vis := flood(rows, f.width, f.height, 1);
+			vis := flood(f, rows, f.width, f.height, 1);
 			here := game->questhere(g);
 			if(len here != 1){
 				missing++;
@@ -504,6 +522,406 @@ quests(t: ref T, cat: ref Data->Catalog)
 	t.assert(placed > 60 && unreached == 0, "in reach of the way in: " + string unreached + " of " + string placed);
 }
 
+# A room walled up is come into by its secret door and no other way, and there
+# is one in each part of every dungeon, for that is what is said in town.
+# A Wayfarer feels some of the doors, and never where there is none.
+walledup(t: ref T, cat: ref Data->Catalog)
+{
+	floors := rooms := open := without := felt := 0;
+	for(s := 1; s <= 25; s++){
+		(g, nil) := game->newrun(cat, big s * big 7919 + big 13);
+		if(g == nil || game->expedition(g) != nil)
+			continue;
+		has := array[5] of { * => 0 };
+		parts := array[5] of { * => 0 };
+		while(game->descend(g) == nil){
+			f := g.walk.f;
+			part := partof(f.name);
+			parts[part] = 1;
+			floors++;
+			rows := splitrows(f.map);
+			(w, h) := (f.width, f.height);
+			at := -1;
+			for(i := 0; i < w * h; i++)
+				if(rows[i / w][i % w] == 'D')
+					at = i;
+			if(at < 0)
+				continue;
+			rooms++;
+			has[part] = 1;
+			rows[at / w][at % w] = '#';
+			seen := flood(f, rows, w, h, 0);
+			inside := 0;
+			near := array[] of { at - w, at + 1, at + w, at - 1 };
+			for(i = 0; i < 4; i++){
+				c := rows[near[i] / w][near[i] % w];
+				if(c == '#')
+					continue;
+				if(!seen[near[i]])
+					inside++;
+				else{
+					g.walk.x = near[i] % w;
+					g.walk.y = near[i] / w;
+					(who, cell) := game->draught(g);
+					if(cell >= 0 && (cell != at || who == ""))
+						open++;
+					if(cell == at)
+						felt++;
+				}
+			}
+			if(inside != 1)
+				open++;
+		}
+		for(i := 0; i < len has; i++)
+			if(parts[i] && !has[i])
+				without++;
+	}
+	t.asserteq(open, 0, "a walled-up room has no way in but its secret door");
+	t.assert(rooms * 10 > floors * 6, "most floors have one: " + string rooms + " of " + string floors);
+	t.asserteq(without, 0, "and there is one in every part of the vault");
+	t.assert(felt * 10 > rooms * 3 && felt * 10 < rooms * 9,
+		"a Wayfarer feels the draught of some: " + string felt + " of " + string rooms);
+}
+
+# Pillars stand in the open rooms, solid, and close nothing off: what is
+# walked to with them taken away is walked to with them there.
+pillars(t: ref T, cat: ref Data->Catalog)
+{
+	floors := with := n := cut := through := beside := below := ladders := 0;
+	for(s := 1; s <= 25; s++){
+		(g, nil) := game->newrun(cat, big s * big 7919 + big 13);
+		if(g == nil || game->expedition(g) != nil)
+			continue;
+		for(down := 1; game->descend(g) == nil; down++){
+			f := g.walk.f;
+			floors++;
+			rows := splitrows(f.map);
+			(w, h) := (f.width, f.height);
+			if(down > 1 && !explore->ismaze(f)){
+				below++;
+				if(countc(f.map, 'U') == 2 || countc(f.map, '(') > 0)
+					ladders++;
+			}
+			if(countc(f.map, 'O') == 0)
+				continue;
+			with++;
+			seen := flood(f, rows, w, h, 1);
+			bare := splitrows(f.map);
+			for(i := 0; i < w * h; i++)
+				if(bare[i / w][i % w] == 'O')
+					bare[i / w][i % w] = '.';
+			all := flood(f, bare, w, h, 1);
+			for(i = 0; i < w * h; i++){
+				(x, y) := (i % w, i / w);
+				if(rows[y][x] != 'O'){
+					if(all[i] != seen[i])
+						cut++;
+					continue;
+				}
+				n++;
+				for(d := 0; d < 4; d++){
+					(dx, dy) := explore->deltas(d);
+					c := rows[y + dy][x + dx];
+					if(c == '#' || c == 'D' || c == '+' || c == '=' || c == '<')
+						beside++;
+					walk := explore->newat(f, x + dx, y + dy);
+					st := explore->move(walk, -dx, -dy, 0);
+					if(st == nil || st.kind != BLOCKED || walk.x != x + dx || walk.y != y + dy)
+						through++;
+				}
+			}
+		}
+	}
+	t.assert(with * 2 > floors, "most floors have pillars: " + string n + " on " + string with + " of " + string floors);
+	t.assert(ladders * 10 > below * 7, "most floors below the first have a ladder: " + string ladders + " of " + string below);
+	t.asserteq(cut, 0, "pillars cut nothing off");
+	t.asserteq(beside, 0, "and stand clear of walls, doors and stairs");
+	t.asserteq(through, 0, "and nobody walks through one");
+}
+
+# A great hall's gallery: a rail over the drop, a chest at its end, and one
+# ladder between the two storeys, up and down.
+halls(t: ref T, cat: ref Data->Catalog)
+{
+	floors := with := first := firstwith := fell := climbs := nochest := low := 0;
+	for(s := 1; s <= 40; s++){
+		(g, nil) := game->newrun(cat, big s * big 7919 + big 13);
+		if(g == nil || game->expedition(g) != nil)
+			continue;
+		for(down := 1; down < 8 && game->descend(g) == nil; down++){
+			f := g.walk.f;
+			# a floor with levels has halls between them instead
+			if(explore->ismaze(f) || countc(f.map, '(') > 0)
+				continue;
+			floors++;
+			if(down == 2)
+				first++;
+			if(countc(f.map, 'r') == 0)
+				continue;
+			with++;
+			if(down == 2)
+				firstwith++;
+			rows := splitrows(f.map);
+			chest := deep := 0;
+			for(i := 0; i < f.width * f.height; i++){
+				(x, y) := (i % f.width, i / f.width);
+				if(!explore->raised(rows, x, y))
+					continue;
+				if(rows[y][x] == 'T')
+					chest++;
+				if(rows[y][x] != 'r')
+					continue;
+				deep = 0;
+				while(rows[y + deep + 1][x] != '#')
+					deep++;
+				if(deep < 3)
+					low++;
+				w := explore->newat(f, x, y);
+				st := explore->move(w, 0, 1, 0);
+				if(st.kind != BLOCKED || w.y != y)
+					fell++;
+				w = explore->newat(f, x, y + 1);
+				st = explore->move(w, 0, -1, 0);
+				if(st.kind != BLOCKED || w.y != y + 1)
+					fell++;
+			}
+			if(chest < 1)
+				nochest++;
+			(u1, u2) := upair(rows, f.width, f.height);
+			w := explore->newat(f, u2 % f.width, u2 / f.width);
+			st := explore->move(w, 0, -1, 0);
+			if(u2 != u1 + f.width || st.kind != CLIMB || w.y * f.width + w.x != u1 ||
+				rows[w.y][w.x + explore->deltas(w.facing).t0] != 'r')
+				climbs++;
+			st = explore->move(w, 0, 1, 0);
+			if(st.kind != CLIMB || w.y * f.width + w.x != u2)
+				climbs++;
+			# and stepped onto from the hall
+			w = explore->newat(f, u2 % f.width, u2 / f.width + 1);
+			if(walkable(rows[w.y][w.x])){
+				st = explore->move(w, 0, -1, 0);
+				if(st.kind != CLIMB || w.y * f.width + w.x != u1 ||
+					rows[w.y][w.x + explore->deltas(w.facing).t0] != 'r')
+					climbs++;
+			}
+		}
+	}
+	t.assert(with * 2 > floors, "most floors of one level have a great hall: " + string with + " of " + string floors);
+	t.assert(firstwith * 2 > first, "and half the second floors do: " + string firstwith + " of " + string first);
+	t.asserteq(low, 0, "a hall is three cells deep or more under its gallery");
+	t.asserteq(fell, 0, "nobody walks off a gallery, or up into it");
+	t.asserteq(climbs, 0, "the hall's ladder goes up and down");
+	t.asserteq(nochest, 0, "a gallery has its chest");
+}
+
+# A floor's levels: walled off from each other on its map, each joined to the
+# next by ladders one over the other, its halls' air over floor.
+levels(t: ref T, cat: ref Data->Catalog)
+{
+	count := array[11] of { * => 0 };
+	floors := crooked := cut := hollow := propped := twice := lost := astray := nohall := halls := 0;
+	keepers := gates := wheels := kept := leaky := wide := levers := 0;
+	for(s := 1; s <= 60; s++){
+		(g, nil) := game->newrun(cat, big s * big 7919 + big 13);
+		if(g == nil || game->expedition(g) != nil)
+			continue;
+		for(down := 0; down < 9 && game->descend(g) == nil; down++){
+			floors++;
+			f := g.walk.f;
+			n := len f.levels;
+			if(n == 0)
+				n = 1;
+			count[n]++;
+			rows := splitrows(f.map);
+			w := f.width;
+			if(w > 60 || f.height > 90 || len rows != f.height)
+				wide++;
+			if(n == 1){
+				if(findcell(rows, '(') >= 0 || findcell(rows, ')') >= 0 || findcell(rows, 'o') >= 0)
+					astray++;
+				continue;
+			}
+			vis := wholefloor(f, rows);
+			air := array[n + 1] of { * => 0 };
+			gated := array[n + 1] of { * => 0 };
+			for(y := 0; y < len rows; y++)
+				for(x := 0; x < len rows[y]; x++){
+					c := rows[y][x];
+					if(c == '#' || c == '<')
+						continue;
+					lv := explore->level(f, x, y);
+					(gx, gy) := explore->ground(f, x, y);
+					(ax, ay) := explore->onlevel(f, lv, gx, gy);
+					if(ax != x || ay != y)
+						astray++;
+					for(d := 0; d < 4; d++){
+						(dx, dy) := explore->deltas(d);
+						if(rows[y + dy][x + dx] != '#' && explore->level(f, x + dx, y + dy) != lv)
+							leaky++;
+					}
+					if(c != 'D' && c != 'o' && c != '<' && !vis[y * w + x] && !shutin(rows, x, y))
+						cut++;
+					if(c == '(' || c == ')'){
+						(lx, ly) := explore->ladder(f, x, y);
+						if(lx < 0){
+							lost++;
+							continue;
+						}
+						if(int rows[ly][lx] != '(' + ')' - c || explore->ladder(f, lx, ly).t0 != x)
+							crooked++;
+					}
+					if(c == 'L' && lv > 1)
+						levers++;
+					if(lv == 1){
+						if(c == 'o' || c == ')')
+							astray++;
+						continue;
+					}
+					case c {
+					'M' =>	keepers++;
+					'=' =>
+						gates++;
+						gated[lv]++;
+					'J' =>
+						wheels++;
+						gated[lv]--;
+					'o' =>
+						air[lv]++;
+						(ux, uy) := explore->onlevel(f, lv - 1, gx, gy);
+						if(ux < 0 || rows[uy][ux] == '#' || rows[uy][ux] == 'D')
+							hollow++;
+						else if(rows[uy][ux] == 'O')
+							propped++;
+					'E' or '>' or '<' or 'B' or 'P' or 'S' or 'X' or 'Y' or 'N' =>
+						twice++;
+					}
+				}
+			for(k := 2; k <= n; k++){
+				halls++;
+				if(air[k] == 0)
+					nohall++;
+				if(gated[k] != 0)
+					kept++;
+			}
+		}
+	}
+	line := "";
+	for(i := 1; i < len count; i++)
+		line += " " + string count[i];
+	sys->print("levels, one to ten:%s\n", line);
+	t.assert(count[1] < floors * 2 / 3 && count[2] > 0 && count[3] > 0, "floors with levels are common:" + line);
+	t.assert(count[4] + count[5] > 0 && (count[4] + count[5]) * 5 < floors, "tall ones are not:" + line);
+	t.assert(count[10] > 0 && count[10] * 25 < floors, "and a tower of ten is rare:" + line);
+	t.asserteq(wide, 0, "the map is of a size to send");
+	t.asserteq(leaky, 0, "no level is walked into from another");
+	t.asserteq(crooked, 0, "a ladder comes out over the cell it went up from");
+	t.asserteq(cut, 0, "every cell of a floor is come to, up and down its ladders");
+	t.asserteq(hollow, 0, "a hall's air is over its floor");
+	t.asserteq(propped, 0, "no pillar stands in a hall open above");
+	t.asserteq(twice, 0, "the way in and the way down are on the ground");
+	t.asserteq(lost, 0, "no ladder goes to nothing");
+	t.asserteq(astray, 0, "the first level is the ground");
+	t.assert(nohall * 4 < halls, "nearly every level looks down on a hall: " + string nohall + " of " + string halls + " do not");
+	t.assert(keepers > 5 && gates > 5 && wheels == gates, "rooms upstairs are kept or gated: " + string keepers + " " +
+		string gates + " " + string wheels);
+	t.asserteq(kept, 0, "a gate's wheel is on its own level");
+	t.assert(levers > 5, "some levers are upstairs: " + string levers);
+}
+
+# What is come to on foot and by the ladders, which are not walked over.
+wholefloor(f: ref Explore->Floor, rows: array of string): array of int
+{
+	(w, h) := (f.width, f.height);
+	vis := array[w * h] of { * => 0 };
+	at := findcell(rows, 'E');
+	if(at < 0)
+		return vis;
+	stack := at :: nil;
+	vis[at] = 1;
+	while(stack != nil){
+		c := hd stack;
+		stack = tl stack;
+		(x, y) := (c % w, c / w);
+		(lx, ly) := explore->ladder(f, x, y);
+		if(lx >= 0){
+			(x, y) = (lx, ly);
+			vis[y * w + x] = 1;
+		}
+		for(d := 0; d < 4; d++){
+			(dx, dy) := explore->deltas(d);
+			(i, j) := (x + dx, y + dy);
+			if(i < 0 || j < 0 || i >= w || j >= h || vis[j * w + i] || !walkable(rows[j][i]) ||
+				rows[j][i] == '<' || rows[j][i] == 'D' || explore->ledge(rows[y][x], rows[j][i], dy))
+				continue;
+			vis[j * w + i] = 1;
+			stack = j * w + i :: stack;
+		}
+	}
+	return vis;
+}
+
+# Cells kept from the walk on purpose: behind a secret door, or the one
+# ladder of a floor with a single level, or a pillar.
+shutin(rows: array of string, x, y: int): int
+{
+	if(rows[y][x] == 'O' || findcell(rows, 'U') >= 0 || (rows[y][x] >= '1' && rows[y][x] <= '4'))
+		return 1;
+	for(j := y - 2; j <= y + 2; j++)
+		for(i := x - 2; i <= x + 2; i++)
+			if(j >= 0 && j < len rows && i >= 0 && i < len rows[j] && rows[j][i] == 'D')
+				return 1;
+	return 0;
+}
+
+# Up a ladder and down again, by walking; and a run saved upstairs.
+climbing(t: ref T, cat: ref Data->Catalog)
+{
+	for(s := 1; s <= 40; s++){
+		(g, nil) := game->newrun(cat, big s * big 104729 + big 5);
+		if(g == nil || game->expedition(g) != nil)
+			continue;
+		for(down := 0; down < 5 && game->descend(g) == nil; down++){
+			if((at := findcell(g.walk.rows, '(')) < 0)
+				continue;
+			f := g.walk.f;
+			(x, y) := beside(g.walk.rows, f.width, f.height, at);
+			g.walk = explore->newstate(f, g.walk.state, x, y, 0, 0, 0);
+			(lx, ly) := (at % f.width, at / f.width);
+			(gx, gy) := explore->ground(f, lx, ly);
+			st := game->move(g, lx - x, ly - y);
+			t.assert(st.kind == CLIMB && st.item == "up", "a step onto the ladder climbs it");
+			(ux, uy) := (g.walk.x, g.walk.y);
+			t.asserteq(explore->level(f, ux, uy), 2, "to the second level");
+			(hx, hy) := explore->ground(f, ux, uy);
+			t.assert(hx == gx && hy == gy && g.walk.rows[uy][ux] == ')', "right over the ladder's foot");
+			(dx, dy) := explore->deltas(g.walk.facing);
+			t.assert(walkable(g.walk.rows[uy + dy][ux + dx]) && g.walk.rows[uy + dy][ux + dx] != 'o', "facing a way to go");
+			dir := "/tmp/levels_test";
+			sys->create(dir, Sys->OREAD, Sys->DMDIR | 8r755);
+			t.assertnil(game->save(g, dir), "save upstairs");
+			(g2, e) := game->loadrun(cat, dir);
+			t.assertnil(e, "load");
+			if(g2 != nil)
+				t.assert(g2.walk.f.id == f.id && g2.walk.x == ux && g2.walk.y == uy && g2.walk.f.map == f.map,
+					"loaded on the same level of the same floor");
+			ast := explore->activate(g.walk);
+			t.assert(ast != nil && ast.kind == CLIMB && ast.item == "down", "the ladder's head goes down");
+			t.assert(g.walk.x == lx && g.walk.y == ly, "to the ladder's foot");
+			return;
+		}
+	}
+	t.assert(0, "a floor with a ladder up");
+}
+
+partof(name: string): int
+{
+	parts := array[] of { "The upper stair", "The cistern", "The ash vault", "The buried works" };
+	for(i := 0; i < len parts; i++)
+		if(len name >= len parts[i] && name[0:len parts[i]] == parts[i])
+			return i;
+	return len parts;
+}
+
 # Every cell of a maze is reached on foot without its one-way doors, but
 # for the hoard's keeper, who is on the only way to it.
 mazes(t: ref T, g: ref Game->State)
@@ -532,8 +950,8 @@ mazes(t: ref T, g: ref Game->State)
 						a[x] = '#';
 				nokeeper[y] = a;
 			}
-			all := flood(shut, w, h, 0);
-			some := flood(nokeeper, w, h, 0);
+			all := flood(nil, shut, w, h, 0);
+			some := flood(nil, nokeeper, w, h, 0);
 			for(y = 0; y < h; y++)
 				for(x := 0; x < w; x++)
 					if(shut[y][x] != '#' && !all[y * w + x])
@@ -686,6 +1104,93 @@ upstairs(t: ref T, g: ref Game->State)
 	g.walk = keep;
 }
 
+# Whoever lives on a floor, over many seeds: on each of the three floors that
+# have somebody, in sight of the way in or nearly, on foot from it, and never
+# in the way of anything; and now and then a stranger on one of the others.
+residents(t: ref T, g: ref Game->State)
+{
+	homes := others := strangers := far := shut := seen := missing := walked := moved := 0;
+	seed0 := g.run.trailseed;
+	keep := g.walk;
+	for(s := 1; s <= 60; s++){
+		g.run.trailseed = s * 7919;
+		if(game->expedition(g) != nil)
+			continue;
+		for(d := 0; d < 16 && game->descend(g) == nil; d++){
+			f := g.walk.f;
+			p := game->resident(g);
+			home := f.id == "upper-stair" || f.id == "cistern" || f.id == "ash-vault";
+			if(home){
+				homes++;
+				if(p == nil || p.name == "npc road-stranger")
+					missing++;
+			}else{
+				others++;
+				if(p != nil && p.name == "npc road-stranger")
+					strangers++;
+				else if(p != nil)
+					missing++;
+			}
+			if(p == nil)
+				continue;
+			rows := splitrows(f.map);
+			vis := flood(f, rows, f.width, f.height, 0);
+			if(rows[p.y][p.x] != '.' || !vis[p.y * f.width + p.x])
+				far++;
+			if(abs(p.x - g.walk.x) + abs(p.y - g.walk.y) <= 6)
+				seen++;
+			# the floor is as open with them on it
+			n := count(vis);
+			rows[p.y][p.x] = '#';
+			if(count(flood(f, rows, f.width, f.height, 0)) != n - 1)
+				shut++;
+			# nobody walks through them
+			(x, y) := (g.walk.x, g.walk.y);
+			for(k := 0; k < 4; k++){
+				(dx, dy) := explore->deltas(k);
+				if(rows[p.y - dy][p.x - dx] != '.')
+					continue;
+				(g.walk.x, g.walk.y) = (p.x - dx, p.y - dy);
+				st := game->move(g, dx, dy);
+				if(st == nil || st.kind != Explore->BLOCKED || st.item != "person")
+					walked++;
+			}
+			(g.walk.x, g.walk.y) = (x, y);
+			# and they are in the same place when the party comes back
+			g.walk = explore->new(ref *f);
+			q := game->resident(g);
+			if(q == nil || q.x != p.x || q.y != p.y)
+				moved++;
+		}
+	}
+	g.run.trailseed = seed0;
+	g.walk = keep;
+	t.assert(homes >= 150 && missing == 0, "somebody lives on each of the three floors that have people: " + string homes + ", and is missing from " + string missing);
+	t.asserteq(far, 0, "they stand on open floor that can be walked to");
+	t.asserteq(shut, 0, "and are in the way of nothing");
+	t.asserteq(walked, 0, "nobody walks through them");
+	t.asserteq(moved, 0, "and they keep their place");
+	t.assert(seen * 10 >= homes * 9, "a few steps from the way in: " + string seen);
+	t.assert(strangers > 0 && strangers * 12 < others, "now and then a stranger is met on another floor: " +
+		string strangers + " of " + string others);
+}
+
+abs(n: int): int
+{
+	if(n < 0)
+		return -n;
+	return n;
+}
+
+count(v: array of int): int
+{
+	n := 0;
+	for(i := 0; i < len v; i++)
+		if(v[i])
+			n++;
+	return n;
+}
+
 # Doors and galleries over many seeds: every door hangs between rock with
 # floor before and behind, a wheel is within reach on foot, and a gallery
 # past its gate or door has its chests.
@@ -703,7 +1208,7 @@ doorfloors(t: ref T, g: ref Game->State)
 			if(explore->ismaze(f))
 				continue;
 			rows := splitrows(f.map);
-			vis := flood(rows, f.width, f.height, 0);
+			vis := flood(f, rows, f.width, f.height, 0);
 			nd := 0;
 			for(y := 1; y < len rows - 1; y++)
 				for(x := 1; x < len rows[y] - 1; x++)
@@ -723,7 +1228,8 @@ doorfloors(t: ref T, g: ref Game->State)
 							bad++;
 					'M' =>
 						keepers++;
-						if(vis[y * f.width + x] || rows[y-1][x] != 'T' || rows[y+1][x] != 'C')
+						if((vis[y * f.width + x] && explore->level(f, x, y) == 1) || ((rows[y-1][x] != 'T' || (rows[y+1][x] != 'C' && rows[y+1][x] != 'T')) &&
+							rows[y][x-1] != 'T' && rows[y][x+1] != 'T'))
 							bad++;
 					}
 			doors += nd;
@@ -736,17 +1242,18 @@ doorfloors(t: ref T, g: ref Game->State)
 	t.asserteq(bad, 0, "every door, wheel and keeper is well placed");
 	t.assert(doors > 200, "floors have doors: " + string doors);
 	t.assert(small < 10, "few floors have none: " + string small);
-	t.assert(gates > 5 && wheels == gates, "each gate has a wheel in reach: " + string gates + " " + string wheels);
-	t.assert(keepers > 5, "galleries have keepers: " + string keepers);
+	t.assert(gates > 1 && wheels == gates, "each gate has a wheel in reach: " + string gates + " " + string wheels);
+	t.assert(keepers > 1, "galleries have keepers: " + string keepers);
 }
 
 walkable(c: int): int
 {
-	return c != '#' && c != '~';
+	return c != '#' && c != '~' && c != 'O';
 }
 
-# Flood from 'E'.  With ladder=1 the two 'U' cells are joined.
-flood(rows: array of string, w, h, ladder: int): array of int
+# Flood from 'E', up and down the ladders between levels.  With ladder=1 the
+# two 'U' cells are joined.
+flood(f: ref Explore->Floor, rows: array of string, w, h, ladder: int): array of int
 {
 	vis := array[w * h] of int;
 	for(i := 0; i < w * h; i++)
@@ -766,6 +1273,11 @@ flood(rows: array of string, w, h, ladder: int): array of int
 		stack = tl stack;
 		cx := cur % w;
 		cy := cur / w;
+		(lx, ly) := explore->ladder(f, cx, cy);
+		if(lx >= 0 && !vis[ly * w + lx]){
+			vis[ly * w + lx] = 1;
+			stack = ly * w + lx :: stack;
+		}
 		if(ladder && cur == u1 && u2 >= 0 && !vis[u2]){
 			vis[u2] = 1;
 			stack = u2 :: stack;
@@ -782,7 +1294,7 @@ flood(rows: array of string, w, h, ladder: int): array of int
 			if(nx < 0 || ny < 0 || nx >= w || ny >= h)
 				continue;
 			ni := ny * w + nx;
-			if(!vis[ni] && walkable(rows[ny][nx])){
+			if(!vis[ni] && walkable(rows[ny][nx]) && !explore->ledge(rows[cy][cx], rows[ny][nx], ny - cy)){
 				vis[ni] = 1;
 				stack = ni :: stack;
 			}

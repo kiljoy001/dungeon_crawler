@@ -191,6 +191,18 @@ init(nil: ref Draw->Context, nil: list of string)
 	t.asserteq(rules->requirementmet(c, cleave.requires), 1, "cleave requirement met");
 	weak := rules->newcharacter("Weak", "none", Stats(10, 10, 10, 10, 10), "");
 	t.asserteq(rules->requirementmet(weak, cleave.requires), 0, "cleave requirement missed");
+	weak.bonus.physical = 90;
+	t.asserteq(rules->requirementmet(weak, cleave.requires), 0, "gear does not teach a skill");
+	weak.bonus.physical = 0;
+
+	# What burns, bleeds or sickens is drawn out, and nothing else.
+	ill := rules->newcharacter("Ill", "warden", w, "");
+	rules->addeffect(ill, ref Effect("sear", "Searing", Rules->DOT, "", 0, 3, 3, 35, ""));
+	rules->addeffect(ill, ref Effect("poison", "Poisoned", Rules->DOT, "", 0, 2, 5, 45, ""));
+	rules->addeffect(ill, ref Effect("warded", "Warded", Rules->WARD, "", 0, 35, 3, 100, ""));
+	t.asserteq(rules->cure(ill), 2, "a cure takes the burning and the poison");
+	t.assert(rules->haseffect(ill, "warded") && rules->tickeffects(ill) == 0, "and leaves the ward");
+	t.asserteq(rules->cure(ill), 0, "there is nothing to cure twice");
 	t.asserteq(rules->canuse(c, cleave), 1, "canuse threshold");
 	t.asserteq(rules->canuse(weak, cleave), 0, "canuse locked");
 

@@ -7,6 +7,7 @@ include "spice.m";
 include "loot.m";
 
 datamod: Data;
+exploremod: Explore;
 rngmod: Rng;
 spicemod: Spice;
 lootmod: Loot;
@@ -15,6 +16,8 @@ inits()
 {
 	if(datamod == nil)
 		datamod = load Data Data->PATH;
+	if(exploremod == nil)
+		exploremod = load Explore Explore->PATH;
 	if(rngmod == nil)
 		rngmod = load Rng Rng->PATH;
 	if(spicemod == nil)
@@ -69,6 +72,11 @@ cellopened(w: ref Explore->Walk, x, y: int): int
 
 hintfor(w: ref Explore->Walk, x, y: int): string
 {
+	up := exploremod->level(w.f, x, y) - exploremod->level(w.f, w.x, w.y);
+	if(up > 0)
+		return "up the ladder";
+	if(up < 0)
+		return "down the ladder";
 	dx := x - w.x;
 	dy := y - w.y;
 	d := dx;

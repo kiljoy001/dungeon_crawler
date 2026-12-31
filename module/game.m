@@ -49,6 +49,7 @@ Game: module
 	deepdrop:	fn(g: ref State): string;
 	droptarget:	fn(g: ref State): ref Explore->Floor;
 	search:	fn(g: ref State): ref Explore->Step;
+	draught:	fn(g: ref State): (string, int);	# a Wayfarer by a secret door: who, and its cell
 	trap:	fn(g: ref State, index: int): (string, int);
 	shrine:	fn(g: ref State, index: int): string;
 	fountain:	fn(g: ref State, index: int): (string, int);
@@ -80,6 +81,11 @@ Game: module
 	entertown:	fn(g: ref State): string;
 	# How often the town has restocked: the days of the party's life there.
 	restocks:	fn(g: ref State): int;
+	# Who stands on the floor the party is on, below ground: "npc stair-warden"
+	# and their cell, a few steps from the way in and in nobody's way.
+	resident:	fn(g: ref State): ref TownPlace;
+	STRANGE: con 25;	# one floor in so many, of those with nobody, has the road stranger
+	isperson:	fn(p: ref TownPlace): int;	# one of the town's people, not a landmark
 	rest:	fn(g: ref State): string;
 	recallskill:	fn(g: ref State): string;
 	# Shops' shelves: what a trade sets out when it restocks, what is

@@ -159,6 +159,7 @@ Screen: module
 	confirmLayout:	fn(w, h: int): ref ConfirmLayout;
 	drawConfirm:	fn(b: ref Draw9->Batch, l: ref ConfirmLayout,
 			prompt: string);
+	drawYesNo:	fn(b: ref Draw9->Batch, l: ref ConfirmLayout);
 	tapConfirm:	fn(l: ref ConfirmLayout, x, y: int): int;
 
 	callingkit:	fn(c: ref Data->Calling): string;

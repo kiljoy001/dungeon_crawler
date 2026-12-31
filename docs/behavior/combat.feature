@@ -77,6 +77,13 @@ Feature: Fights are turn-based and end with a results screen
     # proves: dungeon_crawler/t/battle_test.b :: a ward takes a third off a blow
     # proves: dungeon_crawler/t/battleui_test.b :: a ward is shown on the hero's card
 
+  Scenario: Enervation makes every kind of attack miss more
+    Given monsters facing a Cantor
+    When the Cantor sings Enervation and it takes hold
+    Then for three turns what they strike, cast or sing is thirty in a hundred likelier to miss
+    # proves: dungeon_crawler/t/battle_test.b :: enervation applied
+    # proves: dungeon_crawler/t/battle_test.b :: enervated, a foe misses more with what is
+
   Scenario: Backlash is sung over a whole row
     Given foes in a front row and a back row
     When a Cantor sings Backlash or Great requiem at one of them
@@ -152,7 +159,8 @@ Feature: Fights are turn-based and end with a results screen
     Given a fight with a monster in the front row and one behind it
     When a hero aims a blade, or a weapon art, at the back row
     Then the blow is refused, the turn is not used up, and the screen says the front row is in the way
-    And a spell, a mind art or an arrow can be aimed at either row
+    And a spell, a mind art, an arrow or a thrown boomerang can be aimed at either row
+    And so can the plain attack of a staff, a wand, an orb, beads, a hand bell or a chime staff, whoever holds it
     And once the front row has fallen anything can reach the back row
     And three or four monsters of one kind also stand in two rows
     # proves: dungeon_crawler/t/battle_test.b :: a blade does not reach the back row
@@ -161,6 +169,9 @@ Feature: Fights are turn-based and end with a results screen
     # proves: dungeon_crawler/t/battle_test.b :: a spell reaches every row
     # proves: dungeon_crawler/t/battle_test.b :: a mind art reaches every row
     # proves: dungeon_crawler/t/battle_test.b :: an arrow reaches the back row
+    # proves: dungeon_crawler/t/battle_test.b :: what is cast from reaches the back row
+    # proves: dungeon_crawler/t/battle_test.b :: but not a blow struck with it
+    # proves: dungeon_crawler/t/battle_test.b :: what is struck with does not
     # proves: dungeon_crawler/t/battle_test.b :: with the front row down the back row is open
     # proves: dungeon_crawler/t/battle_test.b :: four of a kind stand two and two
     # proves: dungeon_crawler/t/battleui_test.b :: a tap on the back row says what is in the way
@@ -347,8 +358,9 @@ Feature: Fights are turn-based and end with a results screen
     Given a warden with a heavy boomerang and a wayfarer with a light one
     When each is judged for the weapons of their calling
     Then each is trained in their own and not in the other's
-    And the heavy one takes the front row first
+    And the heavy one takes either row, as the light one does
     # proves: dungeon_crawler/t/battle_test.b :: the heavy boomerang takes the front row
+    # proves: dungeon_crawler/t/battle_test.b :: or flies over it to the back one
     # proves: dungeon_crawler/t/battle_test.b :: the heavy boomerang is the warden's
     # proves: dungeon_crawler/t/battle_test.b :: the light boomerang is the wayfarer's
 

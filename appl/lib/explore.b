@@ -72,14 +72,29 @@ reveal(w: ref Walk)
 {
 	if(indark(w))
 		return;
-	for(dy := -3; dy <= 3; dy++)
-		for(dx := -3; dx <= 3; dx++){
-			if(dx*dx + dy*dy > 9)
+	here := level(w.f, w.x, w.y);
+	far := 3;
+	if(raised(w.rows, w.x, w.y) || overlooks(w.rows, w.x, w.y))
+		far = 6;	# the whole hall is laid out below
+	for(dy := -far; dy <= far; dy++)
+		for(dx := -far; dx <= far; dx++){
+			if(dx*dx + dy*dy > far*far)
 				continue;
 			x := w.x + dx;
 			y := w.y + dy;
-			if(x < 0 || y < 0 || y >= len w.rows || x >= len w.rows[y])
+			if(x < 0 || y < 0 || y >= len w.rows || x >= len w.rows[y] || level(w.f, x, y) != here)
 				continue;
+			# over the rail, the hall below
+			for(k := here - 1; k > 0 && w.rows[y][x] == 'o'; k--){
+				(gx, gy) := ground(w.f, x, y);
+				(x, y) = onlevel(w.f, k, gx, gy);
+				if(x < 0)
+					break;
+			}
+			if(x < 0)
+				continue;
+			if(level(w.f, x, y) != here)
+				w.state.seen[w.y + dy] = setcell(w.state.seen[w.y + dy], w.x + dx, 'o');
 			ch := int w.rows[y][x];
 			idx := y * w.f.width + x;
 			# Secret doors ('D') look like walls and traps ('^') look like floor until discovered
@@ -99,7 +114,7 @@ walkable(rows: array of string, x, y: int): int
 	if(y < 0 || y >= len rows || x < 0 || x >= len rows[y])
 		return 0;
 	c := int rows[y][x];
-	return c != '#' && c != '~' && c != 'D' && c != '<' && oneway(c) < 0;
+	return c != '#' && c != '~' && c != 'D' && c != 'O' && c != '<' && c != 'o' && oneway(c) < 0;
 }
 
 new(f: ref Floor): ref Walk
@@ -153,6 +168,100 @@ newat(f: ref Floor, x, y: int): ref Walk
 	w := ref Walk(f, rows, x, y, NORTH, st, 0, 0);
 	reveal(w);
 	return w;
+}
+
+# A great hall is two storeys high, with a railed gallery ('r') along its back
+# wall. Over the rail there is only the drop, and between the ladder's two
+# ends, the one right below the other, only the ladder.  Nor does anyone walk
+# out over the rail of a hall on a level below.
+ledge(a, b, dy: int): int
+{
+	return b == 'o' || dy != 0 && ((a == 'r') != (b == 'r') || (a == 'U' && b == 'U'));
+}
+
+overlooks(rows: array of string, x, y: int): int
+{
+	for(d := 0; d < 4; d++){
+		(dx, dy) := deltas(d);
+		(i, j) := (x + dx, y + dy);
+		if(j >= 0 && j < len rows && i >= 0 && i < len rows[j] && rows[j][i] == 'o')
+			return 1;
+	}
+	return 0;
+}
+
+level(f: ref Floor, x, y: int): int
+{
+	if(f != nil)
+		for(i := 0; i < len f.levels; i++){
+			l := f.levels[i];
+			if(x >= l.x && x < l.x + l.w && y >= l.y && y < l.y + l.h)
+				return i + 1;
+		}
+	return 1;
+}
+
+ground(f: ref Floor, x, y: int): (int, int)
+{
+	if(f == nil || len f.levels == 0)
+		return (x, y);
+	l := f.levels[level(f, x, y) - 1];
+	return (x - l.x + l.gx, y - l.y + l.gy);
+}
+
+onlevel(f: ref Floor, level, gx, gy: int): (int, int)
+{
+	if(f == nil || level < 1 || level > len f.levels)
+		return (-1, -1);
+	l := f.levels[level - 1];
+	x := gx - l.gx;
+	y := gy - l.gy;
+	if(x < 0 || y < 0 || x >= l.w || y >= l.h)
+		return (-1, -1);
+	return (l.x + x, l.y + y);
+}
+
+ladder(f: ref Floor, x, y: int): (int, int)
+{
+	if(f == nil || len f.levels == 0)
+		return (-1, -1);
+	at := y * (f.width + 1) + x;	# the map is its rows, a newline to each
+	if(x < 0 || x >= f.width || at < 0 || at >= len f.map)
+		return (-1, -1);
+	up := 1;
+	if(f.map[at] == ')')
+		up = -1;
+	else if(f.map[at] != '(')
+		return (-1, -1);
+	(gx, gy) := ground(f, x, y);
+	return onlevel(f, level(f, x, y) + up, gx, gy);
+}
+
+# Off a great hall's ladder the party looks along the gallery, or out into the
+# hall; off any other, the way it was looking.
+offladder(w: ref Walk)
+{
+	if(raised(w.rows, w.x, w.y)){
+		w.facing = WEST;
+		if(w.rows[w.y][w.x+1] == 'r')
+			w.facing = EAST;
+	}else if(raised(w.rows, w.x, w.y - 1) && w.rows[w.y-1][w.x] == 'U')
+		w.facing = SOUTH;
+}
+
+# The gallery is all of the row between its end walls, chest and ladder too.
+raised(rows: array of string, x, y: int): int
+{
+	if(y < 0 || y >= len rows || x < 0 || x >= len rows[y])
+		return 0;
+	row := rows[y];
+	for(i := x; i >= 0 && row[i] != '#'; i--)
+		if(row[i] == 'r')
+			return 1;
+	for(i = x; i < len row && row[i] != '#'; i++)
+		if(row[i] == 'r')
+			return 1;
+	return 0;
 }
 
 deltas(facing: int): (int, int)
@@ -255,7 +364,7 @@ leakpos(w: ref Walk, k: int): (int, int)
 		return (-1, -1);
 	for(y := 0; y < len w.rows; y++)
 		for(x := 0; x < len w.rows[y]; x++)
-			if(w.rows[y][x] == '.' || w.rows[y][x] == 'E'){
+			if((w.rows[y][x] == '.' || w.rows[y][x] == 'E') && level(w.f, x, y) == 1){
 				cells = (y * w.f.width + x) :: cells;
 				n++;
 			}
@@ -427,7 +536,17 @@ move(w: ref Walk, dx, dy: int, roll: int): ref Step
 	if(ny < 0 || ny >= len w.rows || nx < 0 || nx >= len w.rows[ny])
 		return step(BLOCKED, -1, 1, "", "");
 	cell := w.rows[ny][nx];
-	# a town's well ('O') stands in the way as a wall does
+	if(ledge(w.rows[w.y][w.x], cell, dy)){
+		if(cell != 'U' || w.rows[w.y][w.x] != 'U')
+			return step(BLOCKED, -1, 1, "ledge", "");
+		w.x = nx;
+		w.y = ny;
+		w.steps++;
+		offladder(w);
+		reveal(w);
+		return step(CLIMB, ny * w.f.width + nx, 1, "", "");
+	}
+	# a town's well, or a pillar below ('O'), stands in the way as a wall does
 	if(cell == '#' || cell == '~' || cell == 'O')
 		return step(BLOCKED, -1, 1, "", "");
 	# The town board stands in the way too, and is read by walking up to it.
@@ -522,13 +641,13 @@ move(w: ref Walk, dx, dy: int, roll: int): ref Step
 		w.state.opened = index :: w.state.opened;
 		return step(CHEST, index, 1, "hoard", "");
 	}
-	# A chain wheel, once turned, raises every gate on the floor.
+	# A chain wheel, once turned, raises every gate on its level.
 	if(cell == 'J' && !opened(w, index)){
 		w.state.opened = index :: w.state.opened;
 		n := 0;
 		for(gy := 0; gy < len w.rows; gy++)
 			for(gx := 0; gx < len w.rows[gy]; gx++)
-				if(w.rows[gy][gx] == '=' && isshut(w, gx, gy)){
+				if(w.rows[gy][gx] == '=' && isshut(w, gx, gy) && level(w.f, gx, gy) == level(w.f, nx, ny)){
 					w.state.opened = gy * w.f.width + gx :: w.state.opened;
 					n++;
 				}
@@ -558,6 +677,7 @@ move(w: ref Walk, dx, dy: int, roll: int): ref Step
 					(xx != nx || yy != ny)){
 					w.x = xx;
 					w.y = yy;
+					offladder(w);
 					reveal(w);
 					return step(CLIMB,
 						yy * w.f.width + xx,
@@ -565,6 +685,8 @@ move(w: ref Walk, dx, dy: int, roll: int): ref Step
 				}
 		return step(MOVED, index, 1, "", "");
 	}
+	if(cell == '(' || cell == ')')
+		return climb(w);
 	# (Deep portals also wait for activate; see below.)
 	if(cell == '>'){
 		left := leversleft(w);
@@ -638,6 +760,21 @@ move(w: ref Walk, dx, dy: int, roll: int): ref Step
 	return step(MOVED, index, 1, "", "");
 }
 
+# Up or down the ladder the party is on, to the level it leads to.
+climb(w: ref Walk): ref Step
+{
+	(x, y) := ladder(w.f, w.x, w.y);
+	if(x < 0)
+		return step(MOVED, w.y * w.f.width + w.x, 1, "", "");
+	way := "up";
+	if(w.rows[w.y][w.x] == ')')
+		way = "down";
+	(w.x, w.y) = (x, y);
+	faceopen(w);
+	reveal(w);
+	return step(CLIMB, y * w.f.width + x, 1, way, "");
+}
+
 # What the party is standing in, used on purpose: the pens' door
 # offers the way out, a vortex offers the drop, and plain
 # floor offers nothing.  Portals are entered by choice only.
@@ -650,6 +787,7 @@ activate(w: ref Walk): ref Step
 	case w.rows[w.y][w.x] {
 	'X' =>	return step(EXIT, index, 1, "", "");
 	'P' =>	return step(DEEPPORTAL, index, 1, "", "");
+	'(' or ')' =>	return climb(w);
 	}
 	return nil;
 }

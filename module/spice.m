@@ -23,6 +23,9 @@ Spice: module
 	drawh: fn(cat: ref Data->Catalog, category: string,
 		key: string): string;
 
+	# The text with each mark, as "{who}", put in words.
+	fill: fn(text: string, names: array of (string, string)): string;
+
 	# A person's name put together from syllables, three to
 	# seven letters: some 2,600 of them.  "" without an RNG.
 	person: fn(rng: ref Rng->State): string;

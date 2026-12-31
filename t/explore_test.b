@@ -204,7 +204,7 @@ init(nil: ref Draw->Context, nil: list of string)
 	townf := ref Explore->Floor("town", "Threshold", 0, 7, 5, 0, 0,
 		nil, "", nil, "",
 		"#######\n#E.S..#\n#.###.#\n#R...G#\n#######",
-		"stone", int 16rFFD8A0FF, 180, 5, 90, 30, 1, 0);
+		"stone", int 16rFFD8A0FF, 180, 5, 90, 30, 1, 0, nil);
 	t.assert(townf != nil, "town floor");
 	if(townf != nil){
 		w = explore->newat(townf, 2, 1);
@@ -293,7 +293,7 @@ init(nil: ref Draw->Context, nil: list of string)
 	smap := "#######\n#E.D..#\n#######";
 	sf := ref Explore->Floor("secret-test", "Secret", 1, 7, 3,
 		0, 0, nil, "", nil, "", smap, "stone",
-		0, 20, 4, 170, 12, 7, 0);
+		0, 20, 4, 170, 12, 7, 0, nil);
 	sw := explore->newat(sf, 1, 1);
 	ret = explore->search(sw);
 	t.asserteq(ret.kind, Explore->BLOCKED, "search finds nothing away from the door");
@@ -317,7 +317,7 @@ init(nil: ref Draw->Context, nil: list of string)
 	nmap := "#####\n#ENE#\n#####";
 	nf := ref Explore->Floor("notice-test", "Notice", 1, 5, 3,
 		0, 0, nil, "", nil, "", nmap, "stone",
-		0, 20, 4, 170, 12, 7, 0);
+		0, 20, 4, 170, 12, 7, 0, nil);
 	nw := explore->newat(nf, 1, 1);
 	ret = explore->move(nw, 1, 0, 0);
 	t.asserteq(ret.kind, Explore->NOTICE, "standing at a notice reads it");
@@ -332,7 +332,7 @@ init(nil: ref Draw->Context, nil: list of string)
 	kmap := "#####\n#EK.#\n#####";
 	kf := ref Explore->Floor("town", "Board", 0, 5, 3,
 		0, 0, nil, "", nil, "", kmap, "plaster",
-		0, 20, 4, 170, 12, 7, 0);
+		0, 20, 4, 170, 12, 7, 0, nil);
 	kw := explore->newat(kf, 1, 1);
 	kw.facing = Explore->EAST;
 	ret = explore->move(kw, 1, 0, 0);
@@ -345,7 +345,7 @@ init(nil: ref Draw->Context, nil: list of string)
 	# A shut door opens to a party that faces it, and is then a passage.
 	# rows: "#E+.#=.#J#" would touch; a hall keeps each apart.
 	df := ref Explore->Floor("door-test", "Doors", 1, 9, 3,
-		0, 0, ("grout-rat", 1) :: nil, "", nil, "", "#########\n#.+.=.JM#\n#########", "", 0, 0, 0, 0, 0, 0, 0);
+		0, 0, ("grout-rat", 1) :: nil, "", nil, "", "#########\n#.+.=.JM#\n#########", "", 0, 0, 0, 0, 0, 0, 0, nil);
 	dw := explore->newat(df, 1, 1);
 	dw.facing = WEST;
 	ds := explore->move(dw, 1, 0, 0);
@@ -376,7 +376,7 @@ init(nil: ref Draw->Context, nil: list of string)
 
 	# A maze's one-way door, spinner, darkness and hoard.
 	mf := ref Explore->Floor("maze-test", "Maze", 1, 10, 3,
-		0, 0, nil, "", nil, "", "##########\n#.2.Z.,,Q#\n##########", "", 0, 0, 0, 0, 0, 0, 0);
+		0, 0, nil, "", nil, "", "##########\n#.2.Z.,,Q#\n##########", "", 0, 0, 0, 0, 0, 0, 0, nil);
 	mz := explore->newat(mf, 1, 1);
 	mz.facing = EAST;
 	ms := explore->forward(mz, 0);
@@ -410,7 +410,7 @@ init(nil: ref Draw->Context, nil: list of string)
 	lmap := "######\n#E..>#\n#.##.#\n#..L.#\n######";
 	lf := ref Explore->Floor("lever-test", "Levers", 1, 6, 5,
 		0, 0, nil, "", nil, "", lmap, "stone",
-		0, 20, 4, 170, 12, 7, 0);
+		0, 20, 4, 170, 12, 7, 0, nil);
 	lw := explore->newat(lf, 1, 1);
 	ret = explore->move(lw, 1, 0, 0);
 	ret = explore->move(lw, 1, 0, 0);
@@ -437,7 +437,7 @@ init(nil: ref Draw->Context, nil: list of string)
 	pmap := "#####\n#EX.#\n#...#\n#####";
 	pf := ref Explore->Floor("portal-test", "Portal", 1, 5, 4,
 		0, 0, nil, "", nil, "", pmap, "stone",
-		0, 20, 4, 170, 12, 7, 0);
+		0, 20, 4, 170, 12, 7, 0, nil);
 	pw := explore->newat(pf, 1, 1);
 	ret = explore->move(pw, 1, 0, 0);
 	t.asserteq(ret.kind, MOVED, "a door out does not fire on step-on");
@@ -454,7 +454,7 @@ tofloor(f: ref Data->Floor): ref Explore->Floor
 	return ref Explore->Floor(f.id, f.name, f.depth, f.width, f.height,
 		f.rate, f.calm, f.encounters, f.fixedgroup, f.chests, f.boss, f.map,
 		f.material, f.lightcolor, f.lightpower, f.lightrange, f.ambient,
-		f.fog, f.roomseed, f.outdoor);
+		f.fog, f.roomseed, f.outdoor, nil);
 }
 
 finish(t: ref T)

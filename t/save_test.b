@@ -91,7 +91,9 @@ init(nil: ref Draw->Context, nil: list of string)
 		big 1830, party, bag, fstate :: nil, nil, rumors,
 		("goods:salve", 2) :: ("smith:short-sword", 1) :: nil,
 		ref Save->Quest(Save->QFIND, 4711, 3, 45, Save->QDONE, 99, "Ama Lind") ::
-		ref Save->Quest(Save->QHUNT, 12, 2, 52, Save->QTAKEN, 0, "Old Marrow") :: nil);
+		ref Save->Quest(Save->QHUNT, 12, 2, 52, Save->QTAKEN, 0, "Old Marrow") :: nil,
+		ref Save->Fact("took", "Ama Lind", "Odric's lantern", "the cistern", 2) ::
+		ref Save->Fact("lost", "Ama Lind", "", "the ash vault", 3) :: nil);
 
 	# Encode and decode the whole run.
 	text := save->encode(run);
@@ -108,6 +110,13 @@ init(nil: ref Draw->Context, nil: list of string)
 				sold++;
 		}
 		t.asserteq(sold, 2, "what left the shops' shelves is saved");
+		t.asserteq(len r2.facts, 2, "what the party has done is saved");
+		if(len r2.facts == 2){
+			f := hd r2.facts;
+			t.assert(f.verb == "took" && f.who == "Ama Lind" && f.what == "Odric's lantern" &&
+				f.place == "the cistern" && f.day == 2 && (hd tl r2.facts).verb == "lost",
+				"each thing as it was, in order");
+		}
 		t.assertseq(r2.floor, "upper-stair", "floor id");
 		t.asserteq(r2.x, 2, "x");
 		t.asserteq(r2.facing, 2, "facing");
@@ -230,7 +239,7 @@ init(nil: ref Draw->Context, nil: list of string)
 	# It must round-trip, or every load after an autosave fails.
 	marked := ref Run(big 9, state, 37, "upper-stair", 2, 1, 2, 12, 3, 0, 0, 0,
 		big 1830, party, bag, fstate :: nil, nil,
-		ref Rumor("stair-warden", "the stair down", "", 1, 1) :: rumors, nil, nil);
+		ref Rumor("stair-warden", "the stair down", "", 1, 1) :: rumors, nil, nil, nil);
 	mtext := save->encode(marked);
 	t.assert(len mtext > 0, "marker run encodes");
 	(rm, em) := save->decode(mtext);

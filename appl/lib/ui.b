@@ -17,6 +17,7 @@ prevVerb: string;
 prevMapFloor: string;
 prevMapX: int;
 prevMapY: int;
+prevLevel: int;	# the level the header names
 
 BG:	con int 16r0D0B0AFF;
 CARD:	con int 16r201B18FF;
@@ -162,6 +163,16 @@ fitscale(label: string, w: int): int
 	if(d9->textwidth(label, 2) <= w)
 		return 2;
 	return 1;
+}
+
+# Someone's name and trade, or the name alone where there is no room for both.
+calledin(name: string, w: int): string
+{
+	if(d9->textwidth(name, 1) > w)
+		for(i := 1; i + 5 <= len name; i++)
+			if(name[i:i + 5] == " THE ")
+				return name[0:i];
+	return name;
 }
 
 # As narrow as the panel can be with its words at twice the size; what a
@@ -723,7 +734,7 @@ placeInfo(w: ref Explore->Walk): (string, string, string)
 	nx := w.x + dx;
 	ny := w.y + dy;
 	aheadwall := ny < 0 || ny >= len w.rows || nx < 0 || nx >= len w.rows[ny] ||
-		w.rows[ny][nx] == '#' || w.rows[ny][nx] == '~';
+		w.rows[ny][nx] == '#' || w.rows[ny][nx] == '~' || w.rows[ny][nx] == 'O';
 	if(w.y >= 0 && w.y < len w.rows && w.x >= 0 && w.x < len w.rows[w.y]){
 		cur := w.rows[w.y][w.x];
 		# Standing in a deep portal: the drop is a choice made
@@ -779,6 +790,12 @@ placeInfo(w: ref Explore->Walk): (string, string, string)
 			return ("DRINK", "FOUNTAIN AHEAD - BLESSING OR CURSE?", "DRINK");
 		if(ac == '>')
 			return ("DOWN", "STAIRS DOWN - CLICK DOWN OR PRESS W", "DESCEND");
+		if(ac == '(')
+			return ("UP", "LADDER UP - PRESS W TO CLIMB", "UP A LEVEL");
+		if(ac == ')')
+			return ("DOWN", "LADDER DOWN - PRESS W TO CLIMB", "DOWN A LEVEL");
+		if(ac == 'o')
+			return ("", "", "THE HALL BELOW");
 		if(ac == '<')
 			return ("UP", "STAIRS UP - CLICK UP OR PRESS W", "CLIMB");
 		if(ac == 'P')
@@ -824,9 +841,13 @@ guide(w: ref Explore->Walk): (string, string)
 		rows = w.rows;
 	}else if(len w.f.id > 5 && w.f.id[0:5] == "shop-")
 		return ("EXPLORE", "");
+	else if(exploremod->level(w.f, w.x, w.y) > 1){
+		goal = ')';
+		what = "THE LADDER DOWN";
+	}
 	for(y := 0; y < len rows; y++)
 		for(x := 0; x < len rows[y]; x++){
-			if(rows[y][x] != goal)
+			if(rows[y][x] != goal || exploremod->level(w.f, x, y) != exploremod->level(w.f, w.x, w.y))
 				continue;
 			dx := x - w.x;
 			dy := y - w.y;
@@ -965,7 +986,7 @@ drawExploreStatus(b: ref d9->Batch, l: ref Layout, w: ref Explore->Walk,
 		d9->rect(b, ax + aw - 1, ay, 1, ah, bcol);
 		d9->text(b, ax + 8, ay + 7, 1, DIM, "ACTION");
 		if(verb != ""){
-			d9->text(b, ax + 8, ay + 21, 1, GOLD, sub);
+			d9->text(b, ax + 8, ay + 21, 1, GOLD, calledin(sub, aw - 16));
 			key := " / W";
 			if(verb == "TALK")
 				key = " / E";
@@ -1032,13 +1053,27 @@ drawMap(b: ref d9->Batch, l: ref Layout, w: ref Explore->Walk)
 		1, DIM, s);
 }
 
+# A floor's name, with the level the party is on when it has more than one.
+wherename(w: ref Explore->Walk): string
+{
+	where := w.f.name;
+	if(len w.f.levels > 1 && where != "" && where[len where - 1] == ')')
+		where = where[0:len where - 1] + " L" + string exploremod->level(w.f, w.x, w.y) + ")";
+	return where;
+}
+
 # Repaint only the minimap well.  A step changes the player dot and the
 # facing label and nothing else, so the rest of the HUD can stay on screen.
+# A ladder changes the level as well, which the header names.
 drawExploreMap(b: ref d9->Batch, l: ref Layout, w: ref Explore->Walk)
 {
 	inits();
 	if(b == nil || l == nil || w == nil || w.f == nil)
 		return;
+	if(exploremod->level(w.f, w.x, w.y) != prevLevel){
+		prevLevel = exploremod->level(w.f, w.x, w.y);
+		drawHeader(b, l.w, l.header.h, wherename(w));
+	}
 	drawContextHint(b, l, w);
 	if(w.f.id == prevMapFloor && w.x == prevMapX && w.y == prevMapY &&
 		w.rows != nil && len w.rows > 0){
@@ -1092,7 +1127,8 @@ drawExploreMode(b: ref d9->Batch, l: ref Layout, w: ref Explore->Walk,
 	prevMapFloor = "";
 	prevMapX = -1;
 	prevMapY = -1;
-	drawHeader(b, l.w, l.header.h, w.f.name);
+	prevLevel = exploremod->level(w.f, w.x, w.y);
+	drawHeader(b, l.w, l.header.h, wherename(w));
 	drawContextHint(b, l, w);
 
 	if(!view3d)
@@ -1364,6 +1400,8 @@ drawMessage(b: ref d9->Batch, l: ref Layout, s: string, more: int)
 		d9->text(b, x + 16, ty + k * MSGLINE, MSGSCALE, FG, hd ll);
 		k++;
 	}
+	if(more < 0)
+		return;		# a question: its answers are below
 	# The mark at the foot: more to read, or a tap to close.
 	col := MSGEDGE;
 	if(more)

@@ -197,9 +197,11 @@ Feature: Town talk has a purpose
     Then the shop's own keeper is shown by name and says something to the point
     And of a thing to wear, who in the party could use it, or that none of them can yet
     And they see when a hero is down or badly hurt
+    And no one is behind a counter and out in the street as well
     And no shop in town opens with an empty shelf
     # proves: dungeon_crawler/t/game_test.b :: every shop in town has something to sell
     # proves: dungeon_crawler/t/keepers_test.b :: each shop has its own keeper
+    # proves: dungeon_crawler/t/keepers_test.b :: no one is behind a counter and out in the street as well
     # proves: dungeon_crawler/t/keepers_test.b :: a keeper says who in the party can use a thing
     # proves: dungeon_crawler/t/keepers_test.b :: and does not say so of one who cannot
     # proves: dungeon_crawler/t/keepers_test.b :: a keeper sees who is down
@@ -259,3 +261,50 @@ Feature: Town talk has a purpose
     # proves: dungeon_crawler/t/pub_test.b :: every quarter of a town is built its own way, and the square of stone
     # proves: dungeon_crawler/t/pub_test.b :: and its history says why
     # proves: dungeon_crawler/t/pub_test.b :: another history builds another town
+
+  Scenario: Those who walk about the town are somebody
+    Given a run's town, and five of its six trades out in the street: a lamplighter, a water carrier, one of the watch, a mason, a shroud maker, a clerk
+    Then each has a name, somebody of theirs who went down and did not come up, a friend in the town, and an opinion of the faction
+    And they are the same people for the same run, and other people in another
+    When the party stands by one and presses talk
+    Then they say who they are, and the next time something else, in words of their own trade
+    And nobody says the same words twice until they have no more to tell
+    # proves: dungeon_crawler/t/lore_test.b :: each trade has words of its own
+    # proves: dungeon_crawler/t/lore_test.b :: the town's people know their facts and say them
+    # proves: dungeon_crawler/t/lore_test.b :: names differ from town to town
+    # proves: dungeon_crawler/t/app_test.b :: one who walks about can be talked to
+    # proves: dungeon_crawler/t/app_test.b :: and says who they are
+
+  Scenario: They go about their errands
+    Given the streets of the town, and the well, the square, the shops, the pub, the barn and the gate to go between
+    When time passes
+    Then each walks the streets from one errand to the next, and stands a while at each
+    And no two are ever in one place, nor any in a wall, on the party or on one with a place of their own
+    When the party stops beside one
+    Then they stay to be talked to
+    When the party walks into one
+    Then they change places with it
+    # proves: dungeon_crawler/t/folk_test.b :: they keep to the streets, one to a place
+    # proves: dungeon_crawler/t/folk_test.b :: each of them goes from one errand to another
+    # proves: dungeon_crawler/t/folk_test.b :: one the party stands by stays to be talked to
+    # proves: dungeon_crawler/t/folk_test.b :: and they change places
+    # proves: dungeon_crawler/t/app_test.b :: the town scene says where those who walk about are
+
+  Scenario: The town knows things, and some of it is wrong
+    Given what the chronicle says: who sealed what and where, whose seal has failed, what lies below yet, who raised the town and who fought over it
+    When the party asks about the town
+    Then each of its people knows some of it, the same for the same run
+    And some of them have it wrong
+    And they send the party to a friend who knows what they do not
+    # proves: dungeon_crawler/t/lore_test.b :: some of it is wrong
+    # proves: dungeon_crawler/t/lore_test.b :: and they send the party to one another
+
+  Scenario: What the party does is known in town
+    Given a party that has brought up a seal's relic, beaten a boss, or carried one of its own out
+    Then it is written down once, and saved with the run
+    When the party comes back to town
+    Then the watch has it from the gate at once, and the rest as it goes from mouth to mouth, all of them by the next visit
+    And they speak of it before anything else, those with places of their own among them
+    # proves: dungeon_crawler/t/lore_test.b :: the town's people know their facts and say them
+    # proves: dungeon_crawler/t/save_test.b :: what the party has done is saved
+    # proves: dungeon_crawler/t/save_test.b :: each thing as it was, in order
